@@ -1,0 +1,23 @@
+export interface AppRoute {
+  path: string;
+  label: string;
+  description: string;
+}
+
+export const APP_ROUTES: AppRoute[] = [
+  { path: "/", label: "Dashboard", description: "Overall learning progress, mastery overview, and personalized recommendations (planned for Phase 19)." },
+  { path: "/topics", label: "Learning Topics", description: "Systematic curriculum, concept map, and prerequisite-aware topic browser (planned for Phase 3 & 6)." },
+  { path: "/tutor", label: "AI Tutor", description: "Personalized lectures, independent summaries, and permanent/temporary AI chats (planned for Phase 6 & 7)." },
+  { path: "/assessments", label: "Assessments", description: "Theoretical MCQs, conceptual questions, output prediction, and dry-run tracing (planned for Phase 9)." },
+  { path: "/coding-lab", label: "Coding Lab", description: "Integrated C++, Python, and future Java coding workspace with isolated execution (planned for Phase 11 & 12)." },
+  { path: "/code-library", label: "Code Library", description: "Locally saved student code, version history, and topic associations (planned for Phase 14)." },
+  { path: "/revision", label: "Quick Revision", description: "Quick revision references and six personalized revision modes (planned for Phase 18)." },
+  { path: "/analytics", label: "Learning Analytics", description: "Multidimensional skill evidence, recurring mistakes, and learning history (planned for Phase 15)." },
+  { path: "/chat-history", label: "Chat History", description: "Saved permanent topic-based AI conversations (planned for Phase 6)." },
+  { path: "/settings", label: "Settings", description: "Theme, explicit learning preferences, local AI configuration, and storage paths (planned for Phase 2 & 20)." },
+];
+
+export function matchRoute(pathname: string): AppRoute | null {
+  const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  return APP_ROUTES.find((r) => r.path === normalized) ?? null;
+}
