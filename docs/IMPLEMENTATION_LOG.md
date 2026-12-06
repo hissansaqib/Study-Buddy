@@ -198,3 +198,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 48 tests in ... — OK (skipped=1)`.
+
+### P04-T01 — Define the Common Learning Event and Attempt Contract
+- **Status**: Complete
+- **Changes**:
+  - Created `docs/LEARNING_EVENT_CONTRACT.md` defining the common event/attempt envelope, 10-type initial event taxonomy, skill-dimension semantics, `(student_id, idempotency_key)` idempotency & UTC timestamp rules, and temporary-chat privacy boundaries.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no database models, migrations, APIs, or runtime event producers added.
