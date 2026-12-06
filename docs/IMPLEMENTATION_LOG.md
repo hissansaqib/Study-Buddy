@@ -91,3 +91,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no database tables, migrations, APIs, or UI pages created.
+
+### P03-T02 — Define Language-Neutral Concepts
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 6 defining the language-neutral `Concept` model, immutable `id`/`slug` identity, `N:M` topic/subtopic mapping, explicit cross-language mapping rules and exceptions, separation of conceptual vs. syntax vs. implementation evidence, and unresolved decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01; no database tables, migrations, APIs, or seed data created.

@@ -65,3 +65,40 @@ In subsequent Phase 3 tasks (`P03-T02`/`P03-T03`), both `cpp-variables-and-types
 2. **Multi-Subject Topics:** Whether a `Topic` strictly belongs to one `Subject` (`1:N`) or may appear under multiple subjects (`N:M`).
 3. **Difficulty Taxonomy:** Exact enum values for `difficulty_level` (e.g., `beginner`, `intermediate`, `advanced`).
 4. **Retirement Semantics:** Whether retired curriculum units use `is_active` / `archived_at` soft-archiving to preserve historical student progress.
+
+---
+
+## 6. Language-Neutral Concept Model (`P03-T02`)
+
+### 6.1 Concept Definition & Identity
+A **Concept** represents a stable, language-neutral programming idea or learning unit (e.g., *Variables and Data Types*, *Conditional Branching*, *Iteration / Loops*, *Pointers and Memory Addresses*).
+- **Immutable Identity:** Each `Concept` has an immutable internal `id` and a stable, language-neutral `slug` (e.g., `concept-variables-and-data-types`).
+- **Rename Independence:** Updating a `Concept`'s human-readable `title` or `description` never alters its `id` or `slug`.
+- **Lifecycle & Archival:** Retired concepts use soft-archival (`is_active` / `archived_at`) rather than hard deletion so historical learning evidence and cross-language links remain intact.
+- **Duplicate Prevention:** `concepts.slug` is globally unique; new concepts must be checked against existing canonical slugs and descriptions before creation rather than inferred from topic titles.
+
+### 6.2 Concept-to-Hierarchy Relationships
+- A `Concept` is **not** owned by a `ProgrammingLanguage`. It may optionally be grouped under a broad `Subject` for browsing, or remain cross-subject.
+- **Many-to-Many (`N:M`) Mapping:** One `Concept` can link to multiple language-specific `Topic` or `Subtopic` implementations (e.g., one C++ topic and one Python topic), and a broader `Concept` may be supported by multiple topics/subtopics within the same language.
+
+### 6.3 Cross-Language Mapping Rules & Exceptions
+- **Explicit Mapping Only:** Similarly named topics in C++ and Python are **never** assumed equivalent automatically; links must be declared explicitly.
+- **Shared Concept Example (`concept-variables-and-data-types`):**
+  - Links to `cpp-variables-and-types` (static typing, explicit primitive sizes, `const`, `auto`) **and** `python-variables-and-types` (dynamic typing, object references, type hints).
+  - Both implementations remain distinct `Topic` rows with their own subtopics and content.
+- **Language-Specific Exceptions:**
+  - *Single-language concept:* A concept such as `concept-manual-memory-management` may exist only in C++ (`cpp-pointers-and-memory`) with no Python implementation.
+  - *Unmapped topic:* A language-specific topic (e.g., `python-list-comprehensions`) may exist without a shared cross-language concept until/unless a broader concept is defined.
+
+### 6.4 Separation of Learning Evidence
+Learning evidence is strictly separated across three dimensions:
+1. **Language-neutral conceptual understanding** (e.g., understanding what a variable or scope is).
+2. **Language-specific syntax knowledge** (e.g., C++ `int x = 5;` vs. Python `x = 5`).
+3. **Language-specific code construction and debugging ability** (e.g., writing and debugging valid C++ or Python programs).
+
+Mastery of a concept in Python **never** automatically grants mastery of its C++ syntax or implementation.
+
+### 6.5 Unresolved Decisions (Deferred to Implementation)
+1. **Concept-to-Subject Cardinality:** Whether `Concept` has an optional primary `subject_id` or relies purely on `Topic` links for subject grouping.
+2. **Granularity:** Whether `Concept` links primarily at the `Topic` level, `Subtopic` level, or both.
+3. **Concept-to-Concept Hierarchy:** Whether concepts themselves need parent/child grouping (e.g., *Control Flow* → *Loops*) in addition to prerequisites (`P03-T04`).
