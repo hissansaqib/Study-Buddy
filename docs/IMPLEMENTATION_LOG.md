@@ -214,3 +214,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no database models, migrations, APIs, or runtime code added.
+
+### P04-T03 — Define Event Identity, Idempotency, Schema Versioning and Timestamp Rules
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 8 finalizing backend-generated UUIDv4 `event_id`, `(student_id, idempotency_key)` canonical SHA-256 payload equivalence & concurrency handling, immutable `schema_version` with read-time adapters, and UTC `occurred_at`/`recorded_at` validation & `(occurred_at, recorded_at, event_id)` tie-breaking.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.

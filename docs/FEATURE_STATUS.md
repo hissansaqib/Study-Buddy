@@ -38,7 +38,8 @@
 | `P03-T12` | Implement topic completion and learning-path navigation (`894c8d1`) | **Verified** | `TopicCompletion` + `0003_topic_completion` + `/api/curriculum/progress` & `complete` + `TopicsPage` nav; `43` backend passed (`1` skipped), `7/7` frontend + `vite build` |
 | `P03-T13` | Implement repeatable curriculum seed and import (`7ee3bda`) | **Verified** | `curriculum_import.py` + CLI (`--dry-run`, cycle/ref validation, immutable `ContentVersion`); `47` backend passed (`1` skipped) |
 | `P04-T01` | Define common learning event and attempt contract (`ff9383a`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` created (envelope, 10-type taxonomy, idempotency, privacy) |
-| `P04-T02` | Define typed event details for each learning activity | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Sections 6–7 (10 typed payloads, validation & evaluation semantics) |
+| `P04-T02` | Define typed event details for each learning activity (`19e0f38`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Sections 6–7 (10 typed payloads, validation & evaluation semantics) |
+| `P04-T03` | Define event identity, idempotency, schema versioning & timestamp rules | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 8 (backend UUID, SHA-256 idempotency, read-time versioning, UTC ordering) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
