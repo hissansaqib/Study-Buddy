@@ -51,7 +51,8 @@
 | `P05-T02` | Implement LLM runtime configuration and availability status (`2409b1a`, `7ca4b5c`) | **Verified** | `check_status()` + `GET /api/ai/status`; `56` backend passed (`1` skipped), `7/7` frontend + `vite build` |
 | `P05-T03` | Implement minimal local AI test request/response path (`06b1b59`, `76caa78`) | **Verified** | `POST /api/ai/test` (explicit-only, sanitized errors, no warm-up/persistence); `60` backend tests (`1` skipped) |
 | `P05-T04` | Centralize prompt templates and assign versions (`9c5c4e7`) | **Verified** | `PromptTemplateRegistry` (`prompt_templates.py`), `ai_diagnostic` v1; `63` backend tests (`1` skipped) |
-| `P05-T05` | Implement context assembly through explicit services | **Verified** | `AIRequestContext` + `assemble_ai_context()` (`ai_context.py`); `2/2` focused tests passing |
+| `P05-T05` | Implement context assembly through explicit services (`c8212b8`) | **Verified** | `AIRequestContext` + `assemble_ai_context()` (`ai_context.py`); `65` backend tests (`1` skipped) |
+| `P05-T06` | Define structured request/response schemas for AI task families | **Verified** | `AITaskRequest`, `AITaskResponse`, `AIProvenance` (`schemas/ai.py`, 11 task families); `2/2` focused tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

@@ -62,3 +62,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Explicit AI Context Assembly (P05-T05)
 - `backend/tests/test_ai_context.py` (`AIContextTests`): verifies deterministic context-free `diagnostic` assembly, explicit `topic_slug` curriculum lookup, and safe missing-topic handling without fabricating data, persisting context, rendering prompts, or calling `LLMProvider`.
+
+### Structured AI Task Schemas (P05-T06)
+- `backend/tests/test_ai_schemas.py` (`AISchemaTests`): verifies `AITaskRequest`, `AITaskResponse`, and `AIProvenance` across the 11 `AITaskFamily` literals, strict `extra="forbid"`, bounded text/collection lengths, and exact `template_version` provenance.

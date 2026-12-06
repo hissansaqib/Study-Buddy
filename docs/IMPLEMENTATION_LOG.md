@@ -324,3 +324,11 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_context.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_context -v` (from `backend/`): `Ran 2 tests — OK`.
+
+### P05-T06 — Define Structured Request/Response Schemas for Major AI Task Families
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/ai.py` defining `AITaskFamily` (11 task families), `AIProvenance`, `AITaskRequest`, and `AITaskResponse` with `extra="forbid"` and bounded fields, separate from `LLMRequest`/`LLMResponse` and `POST /api/ai/test`.
+  - Added `backend/tests/test_ai_schemas.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_schemas -v` (from `backend/`): `Ran 2 tests — OK`.
