@@ -238,3 +238,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T06 — Separate Immutable Source Attempts from Derived Evidence
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 11 separating immutable source events from `DerivedEvidence` records and `LearningProfile` projections, defining versioned/retry-safe reprocessing, supersession, and atomic source-persistence boundaries.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.

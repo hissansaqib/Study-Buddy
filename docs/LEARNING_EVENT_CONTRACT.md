@@ -207,3 +207,24 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 - **Evaluation Method:** `deterministic` results carry higher confidence than `ai` interpretations; `pending` / `unknown` / `unavailable` outcomes contribute **no** positive mastery signal.
 - **Hint & Attempt Context:** Solution reveal (`solution_revealed=True`) or repeated failed attempts cap positive attribution for `independent_performance`.
 - **No Mastery Formulas:** One successful attempt never proves mastery; raw events remain immutable facts separate from downstream profile projections.
+
+---
+
+## 11. Immutable Source Events vs. Derived Evidence & Profile Projections (`P04-T06`)
+
+### 11.1 Immutable Source-Event Boundaries
+- **Permanent Immutable Facts:** `event_id`, `student_id`, `event_type`, `schema_version`, `idempotency_key`, `occurred_at`, `recorded_at`, `source_module`, `evidence_origin`, curriculum/content-version references, submitted `details`, and original evaluation/provenance fields are **never** overwritten after persistence.
+- **Correction Policy:** Corrections or reevaluations create a new linked record referencing the original `event_id` rather than mutating the original row.
+
+### 11.2 Derived Evidence Records
+- One source event may produce `0`, `1`, or `N` **DerivedEvidence** records (distinct from raw source events).
+- Conceptual fields: `evidence_id`, `source_event_id`, `student_id`, curriculum references, `skill_dimension`, `classification` (e.g., `demonstrated_strength`, `recurring_misconception`, `syntax_gap`, `hint_dependent`), `confidence_status`, `derivation_method`, `rule_or_model_version`, `created_at`, `superseded_by_evidence_id` (nullable), and `explanation_provenance`.
+
+### 11.3 Student Profile Projections
+- **LearningProfile** projections aggregate active (non-superseded) `DerivedEvidence` into explainable views of strengths, areas needing improvement, conceptual vs. language-specific abilities, recurring mistakes, hint reliance, and insufficient-evidence states—without defining numerical mastery formulas.
+- Every projection conclusion must trace back to its supporting `DerivedEvidence` and `source_event_id`s.
+
+### 11.4 Reprocessing, Correction & Consistency Boundaries
+- **Atomicity & Separation:** Source-event persistence commits atomically first; derivation runs subsequently/asynchronously. A derivation failure never rolls back or destroys a recorded source event.
+- **Idempotency & Versioning:** Reprocessing a source event under a new `rule_or_model_version` creates new `DerivedEvidence` records and marks prior records as superseded (`superseded_by_evidence_id`) without duplicating source events or destroying historical auditability.
+- **Pending / Failed States:** Consumers distinguish recorded source events from `pending` or `failed` derivation states.
