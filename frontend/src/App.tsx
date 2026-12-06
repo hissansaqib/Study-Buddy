@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { APP_ROUTES, matchRoute } from "./routes.ts";
-import { getInitialTheme, saveTheme, type Theme } from "./theme.ts";
+import { getInitialTheme, resolveTheme, saveTheme, type Theme } from "./theme.ts";
 import { StatusState } from "./components/StatusState.tsx";
+import { SettingsPage } from "./components/SettingsPage.tsx";
+import {
+  ensureLocalStudentAndSettings,
+  patchSettings,
+  type SettingsPatch,
+  type StudentSettings,
+} from "./api/client.ts";
 import {
   loadingBackendState,
   offlineBackendState,
@@ -16,6 +23,9 @@ export default function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   const [backend, setBackend] = useState<BackendState>(() => loadingBackendState());
+  const [settings, setSettings] = useState<StudentSettings | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState<boolean>(true);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -28,20 +38,50 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const checkHealth = useCallback(() => {
+  const initializeApp = useCallback(async () => {
     setBackend(loadingBackendState());
-    fetch(`${API_BASE}/api/health`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<HealthResponse>;
-      })
-      .then((data) => setBackend(onlineBackendState(data)))
-      .catch((err: Error) => setBackend(offlineBackendState(err.message)));
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try {
+      const healthRes = await fetch(`${API_BASE}/api/health`);
+      if (!healthRes.ok) throw new Error(`HTTP ${healthRes.status}`);
+      const healthData = (await healthRes.json()) as HealthResponse;
+      setBackend(onlineBackendState(healthData));
+
+      const { settings: loaded } = await ensureLocalStudentAndSettings(API_BASE);
+      setSettings(loaded);
+      setTheme(resolveTheme(loaded.theme));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      setBackend(offlineBackendState(msg));
+      setSettingsError(msg);
+    } finally {
+      setSettingsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    checkHealth();
-  }, [checkHealth]);
+    void initializeApp();
+  }, [initializeApp]);
+
+  const handleSaveSettings = async (patch: SettingsPatch) => {
+    const updated = await patchSettings(patch, API_BASE);
+    setSettings(updated);
+    setTheme(resolveTheme(updated.theme));
+  };
+
+  const toggleTheme = async () => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    if (settings) {
+      try {
+        const updated = await patchSettings({ theme: next }, API_BASE);
+        setSettings(updated);
+      } catch {
+        // Keep local theme if backend is temporarily unreachable
+      }
+    }
+  };
 
   const navigate = (e: MouseEvent<HTMLAnchorElement>, path: string) => {
     e.preventDefault();
@@ -51,7 +91,6 @@ export default function App() {
     }
   };
 
-  const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   const activeRoute = matchRoute(pathname);
 
   return (
@@ -77,18 +116,28 @@ export default function App() {
             })}
           </ul>
         </nav>
-        <button type="button" className="theme-toggle" onClick={toggleTheme}>
+        <button type="button" className="theme-toggle" onClick={() => void toggleTheme()}>
           Theme: {theme === "dark" ? "Dark" : "Light"} (Switch)
         </button>
       </aside>
 
       <main className="main-content">
         {activeRoute ? (
-          <StatusState
-            variant="empty"
-            title={activeRoute.label}
-            message={activeRoute.description}
-          />
+          activeRoute.path === "/settings" ? (
+            <SettingsPage
+              settings={settings}
+              loading={settingsLoading}
+              error={settingsError}
+              onRetry={() => void initializeApp()}
+              onSave={handleSaveSettings}
+            />
+          ) : (
+            <StatusState
+              variant="empty"
+              title={activeRoute.label}
+              message={activeRoute.description}
+            />
+          )
         ) : (
           <StatusState
             variant="not-found"
@@ -116,7 +165,7 @@ export default function App() {
               title="Backend Unavailable"
               message={`Local backend is unreachable (${backend.errorMessage ?? "network error"}).`}
               actionLabel="Retry Connection"
-              onAction={checkHealth}
+              onAction={() => void initializeApp()}
             />
           )}
           {backend.kind === "online" && backend.health && (

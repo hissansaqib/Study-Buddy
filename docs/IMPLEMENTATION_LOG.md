@@ -35,5 +35,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `unittest discover -s tests -v` (`3/3` passing on temporary SQLite DB: pragmas, CRUD/FK/unique/`ON DELETE RESTRICT`, and Alembic `upgrade`/`downgrade`/`re-upgrade`). Real user DB untouched.
 
 ## `2026-12-06` — `P02-T03`: Implement Student Identity and Settings API
+- **Commit:** `2440e90`
 - **Summary:** Added Pydantic schemas (`backend/app/schemas/student.py`), repository (`backend/app/repositories/student_repo.py`), and FastAPI routers (`GET/POST/PATCH /api/student`, `GET/PATCH /api/settings`) registered in `backend/app/main.py`.
 - **Checks:** `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB: 404 on missing student, 201 create + 409 duplicate, 200 GET/PATCH, default settings, partial updates, 422 enum rejection). Real user DB untouched.
+
+## `2026-12-06` — `P02-T04`: Integrate Frontend with Student Identity and Persistent Settings
+- **Summary:** Created typed API client (`frontend/src/api/client.ts`) with in-flight deduplication for `ensureLocalStudentAndSettings()`; added `SettingsPage.tsx` and `resolveTheme()` (`frontend/src/theme.ts`); wired startup initialization and settings persistence into `App.tsx`.
+- **Checks:** `npm run build` (`2.71s`), `npm test` (`6/6` passing), and backend `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB). Real user DB untouched.

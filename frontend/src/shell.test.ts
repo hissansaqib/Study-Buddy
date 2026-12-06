@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { APP_ROUTES, matchRoute } from "./routes.ts";
-import { getInitialTheme, saveTheme, THEME_STORAGE_KEY } from "./theme.ts";
+import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./theme.ts";
+import {
+  ApiError,
+  ensureLocalStudentAndSettings,
+  patchSettings,
+  resetInitLock,
+} from "./api/client.ts";
 import {
   loadingBackendState,
   offlineBackendState,
@@ -50,4 +56,66 @@ test("backend health state transitions handle loading, online, and offline", () 
   });
   assert.equal(online.kind, "online");
   assert.equal(online.health?.status, "ok");
+});
+
+test("resolveTheme handles system, light, and dark preferences", () => {
+  assert.equal(resolveTheme("system", true), "dark");
+  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(resolveTheme("dark", false), "dark");
+  assert.equal(resolveTheme("light", true), "light");
+});
+
+test("ensureLocalStudentAndSettings creates student on 404 and deduplicates concurrent calls", async () => {
+  resetInitLock();
+  let postCount = 0;
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url.endsWith("/api/student") && method === "GET") {
+      return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+    }
+    if (url.endsWith("/api/student") && method === "POST") {
+      postCount += 1;
+      return new Response(
+        JSON.stringify({ id: "s1", display_name: "Student", is_active: true, created_at: "2026-12-06T00:00:00Z", updated_at: "2026-12-06T00:00:00Z" }),
+        { status: 201 }
+      );
+    }
+    if (url.endsWith("/api/settings") && method === "GET") {
+      return new Response(
+        JSON.stringify({
+          id: "set1",
+          student_id: "s1",
+          theme: "light",
+          preferred_explanation_style: "balanced",
+          preferred_difficulty: "beginner",
+          preferred_language: "python",
+          workspace_dir: null,
+          backup_dir: null,
+          created_at: "2026-12-06T00:00:00Z",
+          updated_at: "2026-12-06T00:00:00Z",
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`Unexpected call: ${method} ${url}`);
+  }) as typeof fetch;
+
+  const [a, b] = await Promise.all([
+    ensureLocalStudentAndSettings("http://127.0.0.1:8000", mockFetch),
+    ensureLocalStudentAndSettings("http://127.0.0.1:8000", mockFetch),
+  ]);
+  assert.equal(postCount, 1);
+  assert.equal(a.student.id, "s1");
+  assert.equal(b.settings.theme, "light");
+});
+
+test("patchSettings throws ApiError on failed save", async () => {
+  const failingFetch = (async () =>
+    new Response(JSON.stringify({ detail: "Validation error" }), { status: 422 })) as typeof fetch;
+
+  await assert.rejects(
+    () => patchSettings({ theme: "dark" }, "http://127.0.0.1:8000", failingFetch),
+    (err: unknown) => err instanceof ApiError && err.status === 422
+  );
 });
