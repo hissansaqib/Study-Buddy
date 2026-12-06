@@ -189,3 +189,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 44 tests in 32.534s — OK (skipped=1)` (`43` passed, `1` skipped).
   - Frontend: `npm test` (`7/7` passed) and `npm run build` (`tsc -b && vite build` succeeded in `3.08s`).
+
+### P03-T13 — Implement Repeatable Curriculum Seed and Import Mechanism
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/curriculum_import.py` (`CurriculumImportPackage` JSON schema, `format_version=1`), `backend/app/services/curriculum_import.py` (`validate_curriculum_package`, `import_curriculum` with `--dry-run`, DFS cycle detection, cross-language & unapproved-AI checks, immutable `ContentVersion` protection), and `backend/app/cli/import_curriculum.py`.
+  - Added `backend/tests/test_curriculum_import.py`.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 48 tests in ... — OK (skipped=1)`.

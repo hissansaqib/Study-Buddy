@@ -35,7 +35,8 @@
 | `P03-T09` | Define content generation & validation lifecycle (`fe95872`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 13 (stages, structural vs educational validation, approval, auditability) |
 | `P03-T10` | Seed representative C++ and Python curriculum (`dc3544f`) | **Verified** | `curriculum.py` + `0002_curriculum` migration + `curriculum_seed.py`; `38` passed / `1` skipped |
 | `P03-T11` | Implement curriculum browsing and topic selection (`059c9a7`, `59d96f8`) | **Verified** | Read-only `/api/curriculum/*` endpoints + `/topics` & `/topics/:slug` UI; `42` backend passed (`1` skipped), `6/6` frontend + `vite build` |
-| `P03-T12` | Implement topic completion and learning-path navigation | **Verified** | `TopicCompletion` + `0003_topic_completion` + `/api/curriculum/progress` & `complete` + `TopicsPage` nav; `43` backend passed (`1` skipped), `7/7` frontend + `vite build` |
+| `P03-T12` | Implement topic completion and learning-path navigation (`894c8d1`) | **Verified** | `TopicCompletion` + `0003_topic_completion` + `/api/curriculum/progress` & `complete` + `TopicsPage` nav; `43` backend passed (`1` skipped), `7/7` frontend + `vite build` |
+| `P03-T13` | Implement repeatable curriculum seed and import | **Verified** | `curriculum_import.py` + CLI (`--dry-run`, cycle/ref validation, immutable `ContentVersion`); `47` backend passed (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
