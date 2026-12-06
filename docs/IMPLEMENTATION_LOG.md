@@ -254,3 +254,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T08 — Define Transaction Boundaries and Retry Behavior
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 13 defining `get_db()`/`transaction_scope(db)` ownership, verified `IntegrityError` race resolution, retryable vs. non-retryable errors, retry-safe derived-evidence states, and crash/restart/backup recovery.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.

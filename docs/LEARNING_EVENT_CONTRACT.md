@@ -255,3 +255,27 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 - **Student Isolation:** Every query is scoped to `student_id` (single local student identity).
 - **Filters:** `event_type`, `source_module`, `topic_id`, `subtopic_id`, `concept_id`, `language_slug`, `learning_objective_id`, `content_item_id`, `content_version_id`, `session_id`, `occurred_from`/`occurred_to`. Archived curriculum references remain queryable.
 - **Ordering & Pagination:** Deterministic `(occurred_at DESC, recorded_at DESC, event_id DESC)` with bounded `limit` (default `50`, max `200`) and cursor/offset pagination.
+
+---
+
+## 13. Transaction Boundaries, Concurrency & Retry Semantics (`P04-T08`)
+
+### 13.1 Source-Event Transaction Boundaries
+- **Ownership:** `get_db()` manages session lifecycle (yield, rollback on unhandled exception, close); `transaction_scope(db)` owns the atomic commit/rollback boundary for each logical write.
+- **Atomicity:** Validation runs before persistence; the immutable event row is inserted and committed once. Partial source events are never allowed, and results are returned only after commit succeeds.
+
+### 13.2 Concurrent Submission & `IntegrityError` Resolution
+- **Race Handling:** On `IntegrityError`, roll back the failed transaction and perform a fresh lookup by `(student_id, idempotency_key)` (or `event_id`):
+  - Stored row exists with **matching** canonical SHA-256 payload hash → return `replayed` (`200`).
+  - Stored row exists with **different** payload hash → return `conflict` (`409`).
+  - Never blindly treat `IntegrityError` as a replay without verifying the stored payload hash.
+- **SQLite Contention:** `PRAGMA busy_timeout=5000` handles short lock contention; persistent `OperationalError` / lock timeouts roll back and surface `persistence_failure` (`500`).
+
+### 13.3 Retry Semantics
+- **Retryable:** Transient DB lock/busy (`500`/`503`) and network timeouts — callers **must** reuse the exact same `idempotency_key` (and payload) with bounded exponential backoff (e.g., max 3 retries).
+- **Non-Retryable:** `invalid_payload`, `invalid_reference`, `unsupported_schema` (`422`), `conflict` (`409`), `unauthorized_student` (`404`) — require caller correction.
+
+### 13.4 Derived-Evidence Consistency & Recovery
+- **Independent States:** Derivation begins only after source-event commit and tracks `pending` → `processing` → `completed` | `failed`.
+- **Retry-Safe (Not Exactly-Once):** Derived writes use unique constraints on `(source_event_id, skill_dimension, rule_or_model_version)` so retries or restarts with `pending`/`failed` work never duplicate derived records.
+- **Crash & Backup Recovery:** Process crash before commit leaves no source event; crash after commit leaves the source event intact for idempotent retry or pending-derivation pickup on restart. Backup/restore preserves both source events and derived records via `VACUUM INTO` snapshot consistency.

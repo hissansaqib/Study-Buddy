@@ -43,7 +43,8 @@
 | `P04-T04` | Define evidence-to-curriculum references (`b7f8eed`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 9 (reference rules, valid/invalid combinations, attribution boundaries) |
 | `P04-T05` | Define skill dimensions and evidence attribution (`1b984b6`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 10 (8 skill dimensions, 10-event attribution, language boundaries) |
 | `P04-T06` | Separate immutable source attempts from derived evidence (`2bc4e37`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 11 (immutable events, `DerivedEvidence`, `LearningProfile`, reprocessing) |
-| `P04-T07` | Design central learning event recording and query service | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 12 (service/repo/API boundaries, workflow, queries, errors) |
+| `P04-T07` | Design central learning event recording and query service (`0c9620f`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 12 (service/repo/API boundaries, workflow, queries, errors) |
+| `P04-T08` | Define transaction boundaries and retry behavior | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 13 (`transaction_scope`, `IntegrityError` verification, retry & recovery) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
