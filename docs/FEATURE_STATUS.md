@@ -40,7 +40,8 @@
 | `P04-T01` | Define common learning event and attempt contract (`ff9383a`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` created (envelope, 10-type taxonomy, idempotency, privacy) |
 | `P04-T02` | Define typed event details for each learning activity (`19e0f38`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Sections 6–7 (10 typed payloads, validation & evaluation semantics) |
 | `P04-T03` | Define event identity, idempotency, schema versioning & timestamp rules (`1e4a747`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 8 (backend UUID, SHA-256 idempotency, read-time versioning, UTC ordering) |
-| `P04-T04` | Define evidence-to-curriculum references | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 9 (reference rules, valid/invalid combinations, attribution boundaries) |
+| `P04-T04` | Define evidence-to-curriculum references (`b7f8eed`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 9 (reference rules, valid/invalid combinations, attribution boundaries) |
+| `P04-T05` | Define skill dimensions and evidence attribution | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 10 (8 skill dimensions, 10-event attribution, language boundaries) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

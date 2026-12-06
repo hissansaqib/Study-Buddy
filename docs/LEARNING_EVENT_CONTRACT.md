@@ -169,3 +169,41 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 ### 9.3 Evidence Attribution Boundaries
 - Direct source (`source_module`), curriculum context (`topic_id`, `concept_id`, `learning_objective_id`), and downstream profile projections remain distinct.
 - An event provides evidence only for the explicitly referenced `concept_id` / `learning_objective_id`—never automatically fan-out-attributed to every concept mapped to a topic.
+
+---
+
+## 10. Skill Dimensions & Evidence Attribution (`P04-T05`)
+
+### 10.1 Skill-Dimension Taxonomy
+| Stable ID | Dimension | Scope | Measures | Does Not Measure |
+|---|---|---|---|---|
+| `conceptual_understanding` | Conceptual Understanding | Language-neutral | Grasp of programming ideas/models | Language syntax or compiler details |
+| `syntax_knowledge` | Syntax Knowledge | Language-specific | Valid language constructs & rules | Problem-solving or runtime debugging |
+| `code_construction` | Code Construction | Language-specific | Writing working code from requirements | Pure recall without coding |
+| `code_tracing` | Code Tracing | Language-specific | Predicting state/output step-by-step | Writing new programs from scratch |
+| `code_execution` | Code Execution | Language-specific | Compiling/running & interpreting runtime behavior | Conceptual transfer across languages |
+| `debugging_correction` | Debugging & Correction | Language-specific | Diagnosing & fixing errors in code | Initial greenfield design |
+| `problem_solving` | Problem Solving & Reasoning | Context-dependent | Decomposition, logic, edge-case reasoning | Language-specific syntax |
+| `independent_performance` | Independent Performance & Hint Reliance | Context-dependent | Solving without hints/solution reveal | Domain correctness alone |
+
+### 10.2 Event-to-Dimension Attribution (All 10 Event Types)
+- `assessment.mcq.attempted` → Primary: `conceptual_understanding` or `syntax_knowledge` (per objective); Secondary: `problem_solving`.
+- `assessment.conceptual.attempted` → Primary: `conceptual_understanding`; Secondary: `problem_solving`.
+- `assessment.output_prediction.attempted` → Primary: `code_tracing`; Secondary: `syntax_knowledge`, `conceptual_understanding`.
+- `assessment.code_tracing.attempted` → Primary: `code_tracing`; Secondary: `problem_solving`.
+- `coding.execution.attempted` → Primary: `code_execution`, `code_construction`; Secondary: `syntax_knowledge`.
+- `coding.debugging.attempted` → Primary: `debugging_correction`; Secondary: `code_execution`, `problem_solving`.
+- `tutor.hint.requested` → Primary: `independent_performance` (negative/reliance signal when `solution_revealed=True` or high `hint_stage`).
+- `revision.activity.completed` → Primary: `conceptual_understanding` or `syntax_knowledge` (per scope); Secondary: `independent_performance`.
+- `tutor.permanent_chat.signal_approved` → Primary: `conceptual_understanding` or `syntax_knowledge` (per `signal_category`).
+- `tutor.temporary_chat.signal_approved` → Primary: `conceptual_understanding` or `syntax_knowledge` (per `signal_category`, minimized).
+
+### 10.3 Language-Boundary Rules
+- Only `conceptual_understanding` (and language-neutral `problem_solving`) may aggregate across C++ and Python events for a shared `concept_id`.
+- `syntax_knowledge`, `code_construction`, `code_tracing`, `code_execution`, and `debugging_correction` are **strictly language-specific**; automatic cross-language mastery transfer is prohibited.
+- Unmapped language-specific topics contribute to their `topic_id` + `language_slug` without fabricating a shared `concept_id`.
+
+### 10.4 Evidence Quality & Confidence Boundaries
+- **Evaluation Method:** `deterministic` results carry higher confidence than `ai` interpretations; `pending` / `unknown` / `unavailable` outcomes contribute **no** positive mastery signal.
+- **Hint & Attempt Context:** Solution reveal (`solution_revealed=True`) or repeated failed attempts cap positive attribution for `independent_performance`.
+- **No Mastery Formulas:** One successful attempt never proves mastery; raw events remain immutable facts separate from downstream profile projections.

@@ -230,3 +230,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T05 — Define Skill Dimensions and Evidence Attribution
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 10 defining 8 stable skill dimensions, primary/secondary attribution for all 10 event types, strict cross-language boundaries, and evidence-quality/confidence rules.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
