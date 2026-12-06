@@ -332,3 +332,33 @@ Study Buddy separates **content role** from **content provenance** (`source_type
 ### 12.6 MVP vs. Later Scope
 - **MVP:** Canonical baseline delivery, safe fallback, and student-scoped personalized explanations/revision.
 - **Later Scope:** Cross-student adaptive sharing, automated regeneration pipelines, and advanced recommendation ranking.
+
+---
+
+## 13. Content Generation & Validation Lifecycle (`P03-T09`)
+
+### 13.1 Lifecycle Stages & Transitions
+1. **Creation / Import** → `draft`
+2. **Structural Validation** (automated, deterministic) → passes to `pending_review` (or `rejected` on failure)
+3. **Educational Validation & Review** → `published` (approved) or `rejected` (failed)
+4. **Correction** → creates a new immutable `ContentVersion` (`draft` → … → `published`)
+5. **Supersession / Archival** → prior `published` version transitions to `superseded` (when replaced) or `archived` (when retired)
+
+### 13.2 Structural vs. Educational Validation
+- **Structural Validation (Deterministic / Automated):** Verifies required fields, supported `content_type`, valid `Topic`/`Concept`/`LearningObjective` references, language metadata, code/output payload structure, provenance/`derived_from_version_id` integrity, and sequential `version_number`.
+- **Educational Validation (Human / Heuristic):** Verifies objective alignment, clarity, correctness, `difficulty_level` suitability, language-specific accuracy, question-key/rubric coherence, and safe code demonstration outputs.
+
+### 13.3 Approval Rules by Origin & Role
+- **Curated / Imported Canonical:** Requires structural validation + maintainer publication (`published`, `canonical`).
+- **AI-Generated Canonical:** Requires structural validation + **mandatory human review** (`source_type = ai_reviewed`, `published`, `canonical`). Unreviewed `ai_generated` content never becomes `canonical`.
+- **Personalized Content:** Requires structural validation and automated sanity checks; may be delivered **only** to the target `student_id` as `personalized` (never `canonical`).
+
+### 13.4 Failure, Correction & Auditability
+- **Validation / Review Failure:** Transitions to `rejected`; never delivered to students.
+- **Generation Timeout / Incomplete Output:** Discarded or marked `rejected`; system falls back to `canonical` `published` content (`P03-T08`).
+- **Post-Publication Error:** Fixed via a new `ContentVersion`; the old version becomes `superseded` while historical attempts remain bound to its `content_version_id`.
+- **Auditability:** Records `source_type`, `creator_type`, validation outcome, `review_decision`/`reviewed_at`, `derived_from_version_id`, and delivered `content_version_id` — without storing temporary-chat transcripts.
+
+### 13.5 Representative Examples & MVP Scope
+- **Examples:** Curated lecture passes structural check → `published`; imported item with missing `topic_id` → `rejected`; AI-generated lecture stays `pending_review` until human approval (`ai_reviewed` → `published`) or rejection (`rejected`); published question `v1` corrected via `v2` (`v1` → `superseded`); personalized variant referencing `v1` flagged stale when `v2` publishes.
+- **MVP vs. Future:** MVP enforces deterministic structural validation, human review for canonical AI content, safe fallback, and version traceability; automated LLM-judge scoring and batch review queues are future enhancements.

@@ -147,3 +147,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T07; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T09 — Define Content Generation and Validation Lifecycle
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 13 defining lifecycle stages and transitions, structural vs. educational validation, approval rules by origin/role, failure/correction/supersession behavior, auditability, representative examples, and MVP vs. future scope.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T08; no database models, migrations, APIs, UI, or seed data created.
