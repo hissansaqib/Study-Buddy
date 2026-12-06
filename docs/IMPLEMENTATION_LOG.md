@@ -316,3 +316,11 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_prompt_templates.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_prompt_templates tests.test_ai_diagnostic -v` (from `backend/`): `Ran 7 tests — OK`.
+
+### P05-T05 — Implement Context Assembly Through Explicit Services
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/ai_context.py` (`AIRequestContext`, `CurriculumContextRef`, `ContextSourceRef`, `assemble_ai_context()`) keeping context assembly separate from prompt rendering, DB writes, and LLM provider calls.
+  - Added `backend/tests/test_ai_context.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_context -v` (from `backend/`): `Ran 2 tests — OK`.

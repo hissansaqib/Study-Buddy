@@ -59,3 +59,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Centralized Versioned Prompt Templates (P05-T04)
 - `backend/tests/test_prompt_templates.py` (`PromptTemplateTests`): verifies `ai_diagnostic` v1 registration, explicit & default version lookup, unknown ID/version errors, missing variable rejection, deterministic rendering, immutable version coexistence, and `POST /api/ai/test` integration.
+
+### Explicit AI Context Assembly (P05-T05)
+- `backend/tests/test_ai_context.py` (`AIContextTests`): verifies deterministic context-free `diagnostic` assembly, explicit `topic_slug` curriculum lookup, and safe missing-topic handling without fabricating data, persisting context, rendering prompts, or calling `LLMProvider`.
