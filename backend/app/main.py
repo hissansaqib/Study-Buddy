@@ -9,6 +9,7 @@ from app.api.student import router as student_router
 from app.api.settings import router as settings_router
 from app.api.backup import router as backup_router
 from app.api.curriculum import router as curriculum_router
+from app.api.learning_events import router as learning_events_router
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_router)
     app.include_router(backup_router)
     app.include_router(curriculum_router)
+    app.include_router(learning_events_router)
     return app
 
 

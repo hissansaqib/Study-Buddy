@@ -270,3 +270,14 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T10 — Implement and Verify Representative Learning Event Recording and Retrieval
+- **Status**: Complete (Phase 4 Exit Gate: PASS)
+- **Changes**:
+  - Added `LearningEvent` (`learning_events`) in `backend/app/models/learning_event.py` + Alembic migration `0004_learning_events_add_learning_events_table.py`.
+  - Added `backend/app/schemas/learning_event.py`, `backend/app/services/learning_event_service.py`, and `backend/app/api/learning_events.py` (`POST /api/learning-events`, `GET /api/learning-events`), registered in `backend/app/main.py`.
+  - Added `backend/tests/test_learning_events.py` covering all 10 canonical event types, idempotent replay (`200`), payload conflict (`409`), concurrent duplicate submissions, temporary-chat privacy & size rejections (`422`), and restart persistence across separate `uvicorn` processes.
+  - Updated `backend/tests/test_db_lifecycle.py` for `0004_learning_events` head, `docs/FEATURE_STATUS.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 49 tests in ... — OK (skipped=1)`.
+  - Frontend: `npm test` (`7/7` passed) and `npm run build` (`tsc -b && vite build` succeeded).
