@@ -55,5 +55,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `unittest discover -s tests -v` (`17/17` passing: `3` transaction/rollback tests + `8` storage-path + `3` DB foundation + `3` API tests). Real user DB untouched.
 
 ## `2026-12-06` — `P02-T07`: Implement Local Data Backup and Export
-- **Summary:** Created `backend/app/services/backup_service.py` (`VACUUM INTO` snapshot, `PRAGMA integrity_check`, `manifest.json` v1 with SHA-256 checksums, managed-asset collection, concurrency lock, atomic `os.replace`) and `POST /api/backup` (`backend/app/api/backup.py`). Restore is not implemented yet.
-- **Checks:** `unittest discover -s tests -v` (`21/21` passing: `4` backup tests + `17` existing tests). Real user DB untouched.
+- **Commit:** `b518d4d` (verified `d81daa0`)
+- **Summary:** Created `backend/app/services/backup_service.py` (`VACUUM INTO` snapshot, `PRAGMA integrity_check`, `manifest.json` v1 with SHA-256 checksums, managed-asset collection, concurrency lock, atomic no-clobber `os.link`) and `POST /api/backup` (`backend/app/api/backup.py`).
+- **Checks:** `unittest discover -s tests -v` (`22` passed, `1` skipped). Real user DB untouched.
+
+## `2026-12-06` — `P02-T08`: Implement Safe Local Backup Restore
+- **Summary:** Created `backend/app/services/restore_service.py` (`restore_backup`) validating ZIP structure, `manifest.json` v1, sizes/SHA-256 checksums, path-traversal/duplicate/sidecar exclusions, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and `alembic_version` in a sibling staging directory before atomic `os.replace` into a new destination (never overwriting or auto-activating active DB).
+- **Checks:** `unittest discover -s tests -v` (`28` passed, `1` skipped: `6` new restore tests + `22` existing). Real user DB untouched.
