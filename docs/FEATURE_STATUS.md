@@ -19,7 +19,8 @@
 | `P02-T03` | Implement student identity and settings API (`2440e90`) | **Verified** | `GET/POST/PATCH /api/student` & `GET/PATCH /api/settings`, `6/6` backend tests passing |
 | `P02-T04` | Integrate frontend with student identity and persistent settings (`4360842`) | **Verified** | `api/client.ts`, `SettingsPage.tsx`, `6/6` frontend tests & `6/6` backend tests passing |
 | `P02-T05` | Centralize configurable local storage paths (`46aab9b`, `ee5df8a`) | **Verified** | `storage_paths.py` + `config.py` + `alembic/env.py`; `14/14` backend tests passing |
-| `P02-T06` | Standardize transaction boundaries & DB error handling | **Verified** | `transaction_scope(db)` + `SQLAlchemyError` handler; `17/17` backend tests passing |
+| `P02-T06` | Standardize transaction boundaries & DB error handling (`c0eb75a`) | **Verified** | `transaction_scope(db)` + `SQLAlchemyError` handler; `17/17` backend tests passing |
+| `P02-T07` | Implement local data backup and export | **Verified** | `backup_service.py` (`VACUUM INTO`, `manifest.json` SHA-256, `POST /api/backup`); `21/21` backend tests passing; restore pending `P02-T08` |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

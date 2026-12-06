@@ -50,5 +50,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `unittest discover -s tests -v` (`14/14` passing). Real user DB untouched.
 
 ## `2026-12-06` — `P02-T06`: Standardize Transaction Boundaries & DB Error Handling
+- **Commit:** `c0eb75a`
 - **Summary:** Added `transaction_scope(db)` in `backend/app/db/session.py`, standardized `student_repo.py` writes to commit once per logical operation, and added a global `SQLAlchemyError` handler in `backend/app/main.py` returning HTTP 500 without leaking internal SQL/paths.
 - **Checks:** `unittest discover -s tests -v` (`17/17` passing: `3` transaction/rollback tests + `8` storage-path + `3` DB foundation + `3` API tests). Real user DB untouched.
+
+## `2026-12-06` — `P02-T07`: Implement Local Data Backup and Export
+- **Summary:** Created `backend/app/services/backup_service.py` (`VACUUM INTO` snapshot, `PRAGMA integrity_check`, `manifest.json` v1 with SHA-256 checksums, managed-asset collection, concurrency lock, atomic `os.replace`) and `POST /api/backup` (`backend/app/api/backup.py`). Restore is not implemented yet.
+- **Checks:** `unittest discover -s tests -v` (`21/21` passing: `4` backup tests + `17` existing tests). Real user DB untouched.

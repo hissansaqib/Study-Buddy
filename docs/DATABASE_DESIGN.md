@@ -53,7 +53,7 @@ Phase 2 implements **only** local student identity and settings/preferences pers
 ## 3. SQLite Engine, Transactions & Backup Integrity
 - **Connection Pragmas:** Register a SQLAlchemy `connect` listener to execute `PRAGMA journal_mode=WAL;`, `PRAGMA foreign_keys=ON;`, and `PRAGMA busy_timeout=5000;`.
 - **Transaction Boundaries:** `get_db()` owns session lifecycle (always closes in `finally`, rolls back on exception). Write operations use `transaction_scope(db)` (`backend/app/db/session.py`) to commit **exactly once** at the logical boundary and roll back on any exception; read-only queries never commit. Unexpected `SQLAlchemyError`s are caught by a FastAPI exception handler (`backend/app/main.py`) returning HTTP `500` without leaking SQL/paths.
-- **Backup & Restore (`ADR-008`, `DATA-004`):** Coordinated backup using an application-level lock + `VACUUM INTO` + `manifest.json` (SHA-256 checksums, schema version) + staged restore with `PRAGMA integrity_check` and pre-restore safety copy.
+- **Backup (`P02-T07`, `ADR-008`, `DATA-004`):** `backend/app/services/backup_service.py` + `POST /api/backup` creates a `.zip` archive (`format_id: "study-buddy-backup"`, `format_version: 1`) containing `manifest.json` (UTC timestamp, SHA-256 checksums, sizes, relative paths only), `database/study_buddy.db` (consistent `VACUUM INTO` snapshot verified with `PRAGMA integrity_check`), and existing managed assets under `generated-content/` and `code/` (rejecting symlinks/escapes, excluding user `workspace_dir`/`backup_dir`). Uses a concurrency lock, temp-file + atomic `os.replace`, and never overwrites existing backups. **Restore is not implemented yet (`P02-T08`).**
 
 ---
 
