@@ -48,7 +48,8 @@
 | `P04-T09` | Define privacy and data-minimization rules for learning events (`64d3e58`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 14 (data classification, temp-chat privacy, logs/exports, retention) |
 | `P04-T10` | Implement and verify representative learning event recording & retrieval (`8b4aee2`, `4f3b361`) | **PASS** | `LearningEvent` + `0004_learning_events` + `/api/learning-events`; `48` backend passed (`1` skipped), `7/7` frontend + `vite build` |
 | `P05-T01` | Implement backend-owned local LLM provider adapter (`40cd107`) | **Verified** | `LLMProvider` + `OllamaProvider` (`llm_provider.py`, `config.py`), no cloud fallback; `5/5` mocked tests passing |
-| `P05-T02` | Implement LLM runtime configuration and availability status | **Verified** | `check_status()` + `GET /api/ai/status` (`ready`, `model_missing`, `runtime_unavailable`, `status_error`); `7/7` tests passing |
+| `P05-T02` | Implement LLM runtime configuration and availability status (`2409b1a`, `7ca4b5c`) | **Verified** | `check_status()` + `GET /api/ai/status`; `56` backend passed (`1` skipped), `7/7` frontend + `vite build` |
+| `P05-T03` | Implement minimal local AI test request/response path | **Verified** | `POST /api/ai/test` (explicit-only, fixed prompt, sanitized errors, no warm-up/persistence); `3/3` tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

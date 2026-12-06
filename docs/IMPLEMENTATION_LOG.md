@@ -299,3 +299,11 @@ Chronological, append-only record of implementation tasks.
   - Extended `backend/tests/test_llm_provider.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_llm_provider -v` (from `backend/`): `Ran 7 tests — OK`.
+
+### P05-T03 — Implement a Minimal Local AI Test Request/Response Path
+- **Status**: Complete
+- **Changes**:
+  - Added `POST /api/ai/test` and `get_llm_provider()` dependency in `backend/app/api/ai.py` using a fixed backend-owned diagnostic prompt (`DIAGNOSTIC_PROMPT`), 500-char response limit, sanitized failure responses, no logging of prompt/response, no DB persistence, and no automatic warm-up.
+  - Added `backend/tests/test_ai_diagnostic.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_diagnostic -v` (from `backend/`): `Ran 3 tests — OK`.
