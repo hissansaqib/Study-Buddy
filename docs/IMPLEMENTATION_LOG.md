@@ -246,3 +246,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T07 — Design the Central Learning Event Recording and Query Service
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 12 defining service/repository/API boundaries, the 7-step recording workflow (`created`/`replayed`/`conflict`/error taxonomy), `transaction_scope(db)` & `IntegrityError` race handling, and student-scoped paginated query interfaces.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.

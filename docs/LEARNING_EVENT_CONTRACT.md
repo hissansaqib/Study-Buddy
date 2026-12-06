@@ -228,3 +228,30 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 - **Atomicity & Separation:** Source-event persistence commits atomically first; derivation runs subsequently/asynchronously. A derivation failure never rolls back or destroys a recorded source event.
 - **Idempotency & Versioning:** Reprocessing a source event under a new `rule_or_model_version` creates new `DerivedEvidence` records and marks prior records as superseded (`superseded_by_evidence_id`) without duplicating source events or destroying historical auditability.
 - **Pending / Failed States:** Consumers distinguish recorded source events from `pending` or `failed` derivation states.
+
+---
+
+## 12. Central Learning Event Recording & Query Service (`P04-T07`)
+
+### 12.1 Service vs. Repository vs. API Boundaries
+- **Central Event Service (`learning_event_service`):** Orchestrates envelope validation, `schema_version` check, typed `details` + size/privacy validation, student/curriculum/content reference validation, canonical SHA-256 payload hashing, idempotency resolution, and transaction coordination (`transaction_scope(db)`).
+- **Repository (`learning_event_repo`):** Persistence-only SQLAlchemy queries (insert, lookup by `(student_id, idempotency_key)` or `event_id`, filtered/paginated reads).
+- **API Layer:** Maps service results/errors to HTTP status codes without exposing raw SQL, stack traces, or private chat content.
+
+### 12.2 Recording Workflow
+1. Validate envelope & `schema_version` (`unsupported_schema` → `422`).
+2. Validate typed `details`, size bounds (`<= 16 KB`), and temporary-chat approval (`invalid_payload` → `422`).
+3. Validate `student_id` (`unauthorized_student` / `404`) and curriculum/content references (`invalid_reference` → `422`).
+4. Compute canonical SHA-256 payload hash.
+5. Inside `transaction_scope(db)`, check `(student_id, idempotency_key)`:
+   - Not found → insert immutable row → return `created` (`201`).
+   - Found + matching hash → return existing `event_id` → `replayed` (`200`).
+   - Found + mismatched hash → raise `conflict` (`409`).
+   - Concurrent `IntegrityError` → rollback, re-read winning row, return `replayed` (`200`) or `conflict` (`409`).
+6. Unexpected DB error → rollback and raise sanitized `persistence_failure` (`500`).
+7. Derived-evidence processing runs **after** source-event commit, never coupled to source persistence.
+
+### 12.3 Query & Retrieval Interfaces
+- **Student Isolation:** Every query is scoped to `student_id` (single local student identity).
+- **Filters:** `event_type`, `source_module`, `topic_id`, `subtopic_id`, `concept_id`, `language_slug`, `learning_objective_id`, `content_item_id`, `content_version_id`, `session_id`, `occurred_from`/`occurred_to`. Archived curriculum references remain queryable.
+- **Ordering & Pagination:** Deterministic `(occurred_at DESC, recorded_at DESC, event_id DESC)` with bounded `limit` (default `50`, max `200`) and cursor/offset pagination.
