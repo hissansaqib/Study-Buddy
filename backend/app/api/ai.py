@@ -9,10 +9,10 @@ from app.services.llm_provider import (
     LLMTimeoutError,
     OllamaProvider,
 )
+from app.services.prompt_templates import prompt_registry
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
-DIAGNOSTIC_PROMPT = "Reply with the single word: OK."
 MAX_DIAGNOSTIC_RESPONSE_CHARS = 500
 
 
@@ -49,7 +49,8 @@ def get_ai_status(provider: LLMProvider = Depends(get_llm_provider)) -> LLMAvail
 
 @router.post("/test", response_model=AIDiagnosticResponse)
 def run_ai_diagnostic_test(provider: LLMProvider = Depends(get_llm_provider)) -> AIDiagnosticResponse:
-    req = LLMRequest(prompt=DIAGNOSTIC_PROMPT, temperature=0.0, max_tokens=32)
+    prompt_text = prompt_registry.get("ai_diagnostic", version=1).render()
+    req = LLMRequest(prompt=prompt_text, temperature=0.0, max_tokens=32)
     try:
         res = provider.generate(req)
     except LLMConnectionError:

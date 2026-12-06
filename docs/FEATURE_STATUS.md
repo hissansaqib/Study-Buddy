@@ -49,7 +49,8 @@
 | `P04-T10` | Implement and verify representative learning event recording & retrieval (`8b4aee2`, `4f3b361`) | **PASS** | `LearningEvent` + `0004_learning_events` + `/api/learning-events`; `48` backend passed (`1` skipped), `7/7` frontend + `vite build` |
 | `P05-T01` | Implement backend-owned local LLM provider adapter (`40cd107`) | **Verified** | `LLMProvider` + `OllamaProvider` (`llm_provider.py`, `config.py`), no cloud fallback; `5/5` mocked tests passing |
 | `P05-T02` | Implement LLM runtime configuration and availability status (`2409b1a`, `7ca4b5c`) | **Verified** | `check_status()` + `GET /api/ai/status`; `56` backend passed (`1` skipped), `7/7` frontend + `vite build` |
-| `P05-T03` | Implement minimal local AI test request/response path | **Verified** | `POST /api/ai/test` (explicit-only, fixed prompt, sanitized errors, no warm-up/persistence); `3/3` tests passing |
+| `P05-T03` | Implement minimal local AI test request/response path (`06b1b59`, `76caa78`) | **Verified** | `POST /api/ai/test` (explicit-only, sanitized errors, no warm-up/persistence); `60` backend tests (`1` skipped) |
+| `P05-T04` | Centralize prompt templates and assign versions | **Verified** | `PromptTemplateRegistry` (`prompt_templates.py`), `ai_diagnostic` v1 used by `POST /api/ai/test`; `7/7` focused tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

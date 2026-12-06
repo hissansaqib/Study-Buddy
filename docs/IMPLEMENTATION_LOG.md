@@ -307,3 +307,12 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_diagnostic.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_diagnostic -v` (from `backend/`): `Ran 3 tests — OK`.
+
+### P05-T04 — Centralize Prompt Templates and Assign Versions
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/prompt_templates.py` (`PromptTemplate`, `PromptTemplateRegistry`, `PromptTemplateNotFoundError`, `PromptRenderError`, and `prompt_registry` with `ai_diagnostic` v1).
+  - Updated `backend/app/api/ai.py` (`POST /api/ai/test`) to render `prompt_registry.get("ai_diagnostic", version=1)`.
+  - Added `backend/tests/test_prompt_templates.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_prompt_templates tests.test_ai_diagnostic -v` (from `backend/`): `Ran 7 tests — OK`.

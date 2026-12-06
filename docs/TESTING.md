@@ -56,3 +56,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Local AI Diagnostic Path (P05-T03)
 - `backend/tests/test_ai_diagnostic.py` (`AIDiagnosticTests`): verifies `POST /api/ai/test` with mocked `LLMProvider` (success + 500-char limit, `runtime_unavailable`/`model_missing`/`timeout`/`malformed_response`/`provider_error` sanitized handling, no generation during `GET /api/ai/status`, and failure-then-recovery). Diagnostic requests are strictly user-triggered (no warm-up, no persistence, and may temporarily consume significant system memory when run live).
+
+### Centralized Versioned Prompt Templates (P05-T04)
+- `backend/tests/test_prompt_templates.py` (`PromptTemplateTests`): verifies `ai_diagnostic` v1 registration, explicit & default version lookup, unknown ID/version errors, missing variable rejection, deterministic rendering, immutable version coexistence, and `POST /api/ai/test` integration.
