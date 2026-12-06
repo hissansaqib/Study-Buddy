@@ -82,6 +82,7 @@ class OllamaProviderTests(unittest.TestCase):
         def conn_err(req, timeout=None):
             raise urllib.error.URLError("connection refused")
 
+        logging.getLogger("app.services.llm_provider").disabled = False
         with self.assertLogs("app.services.llm_provider", level=logging.WARNING) as cm:
             with self.assertRaises(LLMConnectionError) as ctx:
                 OllamaProvider(urlopen_fn=conn_err).generate(LLMRequest(prompt=secret_prompt))
