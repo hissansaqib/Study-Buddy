@@ -72,3 +72,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 34 tests in 3.330s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
   - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.
+
+### P02-T10 — Phase 2 Final Exit-Gate Verification
+- **Status**: Complete (Phase 2 Exit Gate: PASS)
+- **Changes**:
+  - Added `backend/tests/test_phase2_exit_gate.py` verifying:
+    - Student & non-default settings persistence across separate `uvicorn` backend process restarts.
+    - Sanitized HTTP 500 `{"detail": "Internal database error."}` response on corrupt database over actual HTTP.
+  - Updated `docs/TESTING.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 36 tests in 7.317s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
+  - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.
