@@ -50,9 +50,22 @@ class LLMResponse:
     eval_count: int | None = None
 
 
+@dataclass(frozen=True)
+class LLMAvailabilityStatus:
+    status_code: str  # "ready" | "model_missing" | "runtime_unavailable" | "status_error"
+    runtime_available: bool
+    model_available: bool
+    message: str
+
+
+def _normalize_model_name(name: str) -> str:
+    return name if ":" in name else f"{name}:latest"
+
+
 class LLMProvider(Protocol):
     def generate(self, request: LLMRequest) -> LLMResponse: ...
     def is_available(self) -> bool: ...
+    def check_status(self) -> LLMAvailabilityStatus: ...
 
 
 class OllamaProvider:
@@ -74,12 +87,53 @@ class OllamaProvider:
         self._urlopen = urlopen_fn
 
     def is_available(self) -> bool:
+        return self.check_status().runtime_available
+
+    def check_status(self) -> LLMAvailabilityStatus:
         req = urllib.request.Request(f"{self.base_url}/api/tags", method="GET")
         try:
             with self._urlopen(req, timeout=min(self.timeout_seconds, 5.0)) as resp:
-                return getattr(resp, "status", 200) == 200
+                raw_bytes = resp.read()
         except Exception:
-            return False
+            return LLMAvailabilityStatus(
+                status_code="runtime_unavailable",
+                runtime_available=False,
+                model_available=False,
+                message="Local AI runtime is unreachable.",
+            )
+
+        try:
+            data = json.loads(raw_bytes.decode("utf-8"))
+            models = data.get("models")
+            if not isinstance(data, dict) or not isinstance(models, list):
+                raise ValueError("Invalid tags payload")
+            installed = {
+                _normalize_model_name(str(m["name"]))
+                for m in models
+                if isinstance(m, dict) and isinstance(m.get("name"), str)
+            }
+        except Exception:
+            return LLMAvailabilityStatus(
+                status_code="status_error",
+                runtime_available=True,
+                model_available=False,
+                message="Local AI runtime returned an unexpected status response.",
+            )
+
+        target = _normalize_model_name(self.default_model)
+        if target in installed:
+            return LLMAvailabilityStatus(
+                status_code="ready",
+                runtime_available=True,
+                model_available=True,
+                message="Local AI runtime and configured model are available.",
+            )
+        return LLMAvailabilityStatus(
+            status_code="model_missing",
+            runtime_available=True,
+            model_available=False,
+            message="Local AI runtime is reachable, but the configured model is not installed.",
+        )
 
     def generate(self, request: LLMRequest) -> LLMResponse:
         model = request.model or self.default_model

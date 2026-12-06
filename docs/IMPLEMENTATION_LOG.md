@@ -290,3 +290,12 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_llm_provider.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_llm_provider -v` (from `backend/`): `Ran 5 tests — OK`.
+
+### P05-T02 — Implement LLM Runtime Configuration and Availability Status
+- **Status**: Complete
+- **Changes**:
+  - Extended `backend/app/services/llm_provider.py` with `LLMAvailabilityStatus`, `_normalize_model_name()` (`:latest` tag handling), and `OllamaProvider.check_status()` (`ready` | `model_missing` | `runtime_unavailable` | `status_error`) using `GET /api/tags` without pulling models or triggering generation.
+  - Added read-only `GET /api/ai/status` in `backend/app/api/ai.py` and registered it in `backend/app/main.py`.
+  - Extended `backend/tests/test_llm_provider.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_llm_provider -v` (from `backend/`): `Ran 7 tests — OK`.

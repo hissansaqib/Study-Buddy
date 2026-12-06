@@ -50,3 +50,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Local LLM Provider Adapter (P05-T01)
 - `backend/tests/test_llm_provider.py` (`OllamaProviderTests`): 5 deterministic mocked-HTTP tests covering valid response + metadata normalization, `is_available()`, malformed JSON/missing `response`, connection/timeout/404 model-unavailable errors, configuration overrides, and no prompt leakage in logs or error messages.
+
+### LLM Availability Status (P05-T02)
+- `backend/tests/test_llm_provider.py` (`test_status_states_and_tag_matching`, `test_ai_status_endpoint_returns_sanitized_schema`): verifies `ready`, `model_missing`, `runtime_unavailable`, `status_error`, `:latest` tag normalization, and `GET /api/ai/status` response schema without triggering model generation or downloads.

@@ -112,6 +112,63 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertEqual(p.default_model, "custom-model:latest")
         self.assertEqual(p.timeout_seconds, 12.5)
 
+    def test_status_states_and_tag_matching(self) -> None:
+        # 1. Ready (exact tag)
+        ready_p = OllamaProvider(
+            default_model="qwen2.5-coder:7b",
+            urlopen_fn=lambda req, timeout=None: _FakeResponse(
+                json.dumps({"models": [{"name": "qwen2.5-coder:7b"}]}).encode("utf-8")
+            ),
+        )
+        s_ready = ready_p.check_status()
+        self.assertEqual(s_ready.status_code, "ready")
+        self.assertTrue(s_ready.runtime_available)
+        self.assertTrue(s_ready.model_available)
+
+        # 2. Tag matching (:latest normalization)
+        latest_p = OllamaProvider(
+            default_model="llama3",
+            urlopen_fn=lambda req, timeout=None: _FakeResponse(
+                json.dumps({"models": [{"name": "llama3:latest"}]}).encode("utf-8")
+            ),
+        )
+        self.assertEqual(latest_p.check_status().status_code, "ready")
+
+        # 3. Model missing
+        missing_p = OllamaProvider(
+            default_model="qwen2.5-coder:7b",
+            urlopen_fn=lambda req, timeout=None: _FakeResponse(
+                json.dumps({"models": [{"name": "other:7b"}]}).encode("utf-8")
+            ),
+        )
+        s_missing = missing_p.check_status()
+        self.assertEqual(s_missing.status_code, "model_missing")
+        self.assertTrue(s_missing.runtime_available)
+        self.assertFalse(s_missing.model_available)
+
+        # 4. Runtime unreachable
+        def fail_open(req, timeout=None):
+            raise urllib.error.URLError("refused")
+
+        s_down = OllamaProvider(urlopen_fn=fail_open).check_status()
+        self.assertEqual(s_down.status_code, "runtime_unavailable")
+        self.assertFalse(s_down.runtime_available)
+        self.assertFalse(s_down.model_available)
+
+        # 5. Malformed tags response
+        s_err = OllamaProvider(urlopen_fn=lambda req, timeout=None: _FakeResponse(b"{bad")).check_status()
+        self.assertEqual(s_err.status_code, "status_error")
+        self.assertTrue(s_err.runtime_available)
+        self.assertFalse(s_err.model_available)
+
+    def test_ai_status_endpoint_returns_sanitized_schema(self) -> None:
+        from app.api.ai import get_ai_status
+        res = get_ai_status()
+        self.assertIn(res.status_code, {"ready", "model_missing", "runtime_unavailable", "status_error"})
+        self.assertIsInstance(res.runtime_available, bool)
+        self.assertIsInstance(res.model_available, bool)
+        self.assertIsInstance(res.message, str)
+
 
 if __name__ == "__main__":
     unittest.main()
