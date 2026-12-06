@@ -217,3 +217,41 @@ export async function getCurriculumTopicDetail(
 ): Promise<TopicDetail> {
   return apiRequest<TopicDetail>(`/api/curriculum/topics/${encodeURIComponent(topicSlug)}`, {}, apiBase);
 }
+
+export interface CurriculumProgressSummary {
+  total_topics: number;
+  completed_count: number;
+  completed_topic_slugs: string[];
+}
+
+export interface TopicCompletionStatus {
+  topic_slug: string;
+  completed: boolean;
+  completed_at: string | null;
+}
+
+export async function getCurriculumProgress(apiBase = DEFAULT_API_BASE): Promise<CurriculumProgressSummary> {
+  return apiRequest<CurriculumProgressSummary>("/api/curriculum/progress", {}, apiBase);
+}
+
+export async function markTopicComplete(
+  topicSlug: string,
+  apiBase = DEFAULT_API_BASE,
+): Promise<TopicCompletionStatus> {
+  return apiRequest<TopicCompletionStatus>(
+    `/api/curriculum/topics/${encodeURIComponent(topicSlug)}/complete`,
+    { method: "POST" },
+    apiBase,
+  );
+}
+
+export async function undoTopicComplete(
+  topicSlug: string,
+  apiBase = DEFAULT_API_BASE,
+): Promise<TopicCompletionStatus> {
+  return apiRequest<TopicCompletionStatus>(
+    `/api/curriculum/topics/${encodeURIComponent(topicSlug)}/complete`,
+    { method: "DELETE" },
+    apiBase,
+  );
+}

@@ -8,6 +8,7 @@ from app.models.curriculum import (
     Subject,
     Subtopic,
     Topic,
+    TopicCompletion,
     TopicConcept,
     TopicPrerequisite,
 )

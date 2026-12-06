@@ -90,3 +90,15 @@ class TopicDetailResponse(BaseModel):
     learning_objectives: list[LearningObjectiveDetail]
     prerequisites: list[PrerequisiteDetail]
     content_items: list[PublishedContentDetail]
+
+
+class TopicCompletionStatus(BaseModel):
+    topic_slug: str
+    completed: bool
+    completed_at: str | None = None
+
+
+class CurriculumProgressSummary(BaseModel):
+    total_topics: int
+    completed_count: int
+    completed_topic_slugs: list[str]

@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import {
+  getCurriculumProgress,
   getCurriculumTopicDetail,
   listCurriculumLanguages,
   listCurriculumSubjects,
   listCurriculumTopics,
+  markTopicComplete,
+  undoTopicComplete,
   type LanguageSummary,
   type SubjectSummary,
   type TopicDetail,
   type TopicSummary,
 } from "../api/client.ts";
+import { getLearningPathContext } from "../learningPath.ts";
 import { StatusState } from "./StatusState.tsx";
 
 interface TopicsPageProps {
@@ -64,9 +68,12 @@ export function TopicsPage({
   const [languages, setLanguages] = useState<LanguageSummary[]>([]);
   const [selectedLang, setSelectedLang] = useState<string>(preferredLanguage || "python");
   const [topics, setTopics] = useState<TopicSummary[]>([]);
+  const [completedSlugs, setCompletedSlugs] = useState<string[]>([]);
   const [detail, setDetail] = useState<TopicDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [updatingCompletion, setUpdatingCompletion] = useState<boolean>(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,17 +101,20 @@ export function TopicsPage({
       setLoading(true);
       setError(null);
       try {
+        const subjectSlug = subjects[0]?.slug;
+        const [list, progress] = await Promise.all([
+          listCurriculumTopics({ subjectSlug, languageSlug: selectedLang }, apiBase),
+          getCurriculumProgress(apiBase),
+        ]);
+        if (!cancelled) {
+          setTopics(list);
+          setCompletedSlugs(progress.completed_topic_slugs);
+        }
         if (topicSlug) {
           const d = await getCurriculumTopicDetail(topicSlug, apiBase);
           if (!cancelled) setDetail(d);
         } else {
-          setDetail(null);
-          const subjectSlug = subjects[0]?.slug;
-          const list = await listCurriculumTopics(
-            { subjectSlug, languageSlug: selectedLang },
-            apiBase,
-          );
-          if (!cancelled) setTopics(list);
+          if (!cancelled) setDetail(null);
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load topics.");
@@ -125,16 +135,59 @@ export function TopicsPage({
   }
 
   if (topicSlug && detail) {
+    const isCompleted = completedSlugs.includes(detail.slug);
+    const pathCtx = getLearningPathContext(topics, detail.slug);
+    const unmetMandatory = detail.prerequisites.filter(
+      (p) => p.strength === "mandatory" && !completedSlugs.includes(p.topic_slug),
+    );
+
+    async function handleToggleComplete() {
+      if (!detail || updatingCompletion) return;
+      setUpdatingCompletion(true);
+      setCompletionError(null);
+      try {
+        const res = isCompleted
+          ? await undoTopicComplete(detail.slug, apiBase)
+          : await markTopicComplete(detail.slug, apiBase);
+        setCompletedSlugs((prev) =>
+          res.completed
+            ? Array.from(new Set([...prev, detail.slug]))
+            : prev.filter((s) => s !== detail.slug),
+        );
+      } catch (err) {
+        setCompletionError(err instanceof Error ? err.message : "Failed to update completion.");
+      } finally {
+        setUpdatingCompletion(false);
+      }
+    }
+
     return (
       <section className="card">
-        <button type="button" className="btn-secondary" onClick={() => onNavigateTopic(null)}>
-          ← Back to Topics
-        </button>
+        <div className="detail-toolbar">
+          <button type="button" className="btn-secondary" onClick={() => onNavigateTopic(null)}>
+            ← Back to Topics
+          </button>
+          <button
+            type="button"
+            className={isCompleted ? "btn-secondary" : "btn-primary"}
+            disabled={updatingCompletion}
+            onClick={handleToggleComplete}
+          >
+            {updatingCompletion ? "Saving..." : isCompleted ? "Completed (Undo)" : "Mark Complete"}
+          </button>
+        </div>
+        {completionError && <p className="error-text" role="alert">{completionError}</p>}
         <h2>{detail.title}</h2>
         <p className="muted">
           Difficulty: <strong>{detail.difficulty_level}</strong> · Scope:{" "}
           <strong>{detail.language_slug ?? "language-neutral"}</strong> · Order: #{detail.sort_order}
+          {pathCtx && ` · Topic ${pathCtx.index + 1} of ${pathCtx.total}`}
         </p>
+        {unmetMandatory.length > 0 && (
+          <p className="muted" role="note">
+            Unmet mandatory prerequisites: {unmetMandatory.map((p) => p.topic_title).join(", ")} (exploration remains open).
+          </p>
+        )}
         <p>{detail.description}</p>
 
         {detail.prerequisites.length > 0 && (
@@ -207,6 +260,25 @@ export function TopicsPage({
             ))
           )}
         </div>
+
+        {pathCtx && (
+          <nav className="path-nav" aria-label="Learning path navigation">
+            {pathCtx.previous ? (
+              <button type="button" className="btn-secondary" onClick={() => onNavigateTopic(pathCtx.previous!.slug)}>
+                ← Previous: {pathCtx.previous.title}
+              </button>
+            ) : (
+              <span className="muted">Start of learning path</span>
+            )}
+            {pathCtx.next ? (
+              <button type="button" className="btn-primary" onClick={() => onNavigateTopic(pathCtx.next!.slug)}>
+                Next: {pathCtx.next.title} →
+              </button>
+            ) : (
+              <span className="muted">End of learning path</span>
+            )}
+          </nav>
+        )}
       </section>
     );
   }
@@ -246,7 +318,8 @@ export function TopicsPage({
               <p>{t.description}</p>
               <p className="muted">
                 {t.difficulty_level} · {t.language_slug ?? "language-neutral"} · Order #{t.sort_order} ·{" "}
-                {t.subtopic_count} subtopics · {t.prerequisite_count} prerequisites
+                {t.subtopic_count} subtopics · {t.prerequisite_count} prerequisites ·{" "}
+                <strong>{completedSlugs.includes(t.slug) ? "Completed" : "Not completed"}</strong>
               </p>
             </article>
           ))}

@@ -155,3 +155,13 @@ class ContentVersion(Base):
     derived_from_version_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("content_versions.id", ondelete="RESTRICT"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TopicCompletion(Base):
+    __tablename__ = "topic_completions"
+    __table_args__ = (UniqueConstraint("student_id", "topic_id", name="uq_topic_completions_student_topic"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    student_id: Mapped[str] = mapped_column(String(36), ForeignKey("students.id", ondelete="RESTRICT"), nullable=False)
+    topic_id: Mapped[str] = mapped_column(String(36), ForeignKey("topics.id", ondelete="RESTRICT"), nullable=False)
+    completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

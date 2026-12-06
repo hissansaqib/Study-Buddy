@@ -178,3 +178,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 43 tests in 26.597s — OK (skipped=1)` (`42` passed, `1` skipped).
   - Frontend: `npm test` (`6/6` passed) and `npm run build` (`tsc -b && vite build` succeeded).
+
+### P03-T12 — Implement Topic Completion and Learning-Path Navigation Foundations
+- **Status**: Complete
+- **Changes**:
+  - Backend: Added `TopicCompletion` (`topic_completions`) in `backend/app/models/curriculum.py`, Alembic migration `0003_topic_completion_add_topic_completions_table.py`, and `GET /api/curriculum/progress`, `POST /api/curriculum/topics/{topic_slug}/complete`, `DELETE /api/curriculum/topics/{topic_slug}/complete` in `backend/app/api/curriculum.py` & `backend/app/schemas/curriculum.py`. Topic completion is student-declared progress only (distinct from evidence-based mastery).
+  - Frontend: Added completion API helpers in `frontend/src/api/client.ts`, `getLearningPathContext` in `frontend/src/learningPath.ts`, and completion badges, toggle control, unmet-prerequisite notice, and Previous/Next learning-path navigation in `frontend/src/components/TopicsPage.tsx`.
+  - Tests: Added `backend/tests/test_topic_completion.py`, updated `backend/tests/test_db_lifecycle.py` for `0003_topic_completion`, and added learning-path boundary tests in `frontend/src/shell.test.ts`.
+  - Docs: Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 44 tests in 32.534s — OK (skipped=1)` (`43` passed, `1` skipped).
+  - Frontend: `npm test` (`7/7` passed) and `npm run build` (`tsc -b && vite build` succeeded in `3.08s`).

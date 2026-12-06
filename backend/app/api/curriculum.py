@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db.session import get_db
+from app.db.session import get_db, transaction_scope
 from app.models.curriculum import (
     Concept,
     ContentItem,
@@ -13,17 +13,21 @@ from app.models.curriculum import (
     Subject,
     Subtopic,
     Topic,
+    TopicCompletion,
     TopicConcept,
     TopicPrerequisite,
 )
+from app.repositories.student_repo import get_local_student
 from app.schemas.curriculum import (
     ConceptDetail,
+    CurriculumProgressSummary,
     LanguageSummary,
     LearningObjectiveDetail,
     PrerequisiteDetail,
     PublishedContentDetail,
     SubjectSummary,
     SubtopicDetail,
+    TopicCompletionStatus,
     TopicDetailResponse,
     TopicSummary,
 )
@@ -210,3 +214,82 @@ def get_topic_detail(topic_slug: str, db: Session = Depends(get_db)) -> TopicDet
             for item, ver in content_rows
         ],
     )
+
+
+@router.get("/progress", response_model=CurriculumProgressSummary)
+def get_curriculum_progress(db: Session = Depends(get_db)) -> CurriculumProgressSummary:
+    total_topics = db.execute(select(func.count(Topic.id)).where(Topic.is_active.is_(True))).scalar_one()
+    student = get_local_student(db)
+    if student is None:
+        return CurriculumProgressSummary(
+            total_topics=total_topics,
+            completed_count=0,
+            completed_topic_slugs=[],
+        )
+    slugs = list(
+        db.execute(
+            select(Topic.slug)
+            .join(TopicCompletion, TopicCompletion.topic_id == Topic.id)
+            .where(TopicCompletion.student_id == student.id, Topic.is_active.is_(True))
+            .order_by(Topic.sort_order, Topic.slug)
+        ).scalars().all()
+    )
+    return CurriculumProgressSummary(
+        total_topics=total_topics,
+        completed_count=len(slugs),
+        completed_topic_slugs=slugs,
+    )
+
+
+@router.post("/topics/{topic_slug}/complete", response_model=TopicCompletionStatus)
+def mark_topic_complete(topic_slug: str, db: Session = Depends(get_db)) -> TopicCompletionStatus:
+    student = get_local_student(db)
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Local student profile not found.")
+    topic = db.execute(
+        select(Topic).where(Topic.slug == topic_slug, Topic.is_active.is_(True))
+    ).scalar_one_or_none()
+    if topic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.")
+
+    with transaction_scope(db):
+        existing = db.execute(
+            select(TopicCompletion).where(
+                TopicCompletion.student_id == student.id,
+                TopicCompletion.topic_id == topic.id,
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            existing = TopicCompletion(student_id=student.id, topic_id=topic.id)
+            db.add(existing)
+            db.flush()
+
+    return TopicCompletionStatus(
+        topic_slug=topic.slug,
+        completed=True,
+        completed_at=existing.completed_at.isoformat(),
+    )
+
+
+@router.delete("/topics/{topic_slug}/complete", response_model=TopicCompletionStatus)
+def undo_topic_complete(topic_slug: str, db: Session = Depends(get_db)) -> TopicCompletionStatus:
+    student = get_local_student(db)
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Local student profile not found.")
+    topic = db.execute(
+        select(Topic).where(Topic.slug == topic_slug, Topic.is_active.is_(True))
+    ).scalar_one_or_none()
+    if topic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.")
+
+    with transaction_scope(db):
+        existing = db.execute(
+            select(TopicCompletion).where(
+                TopicCompletion.student_id == student.id,
+                TopicCompletion.topic_id == topic.id,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            db.delete(existing)
+
+    return TopicCompletionStatus(topic_slug=topic.slug, completed=False, completed_at=None)

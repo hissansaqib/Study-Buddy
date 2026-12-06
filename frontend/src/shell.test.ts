@@ -119,3 +119,25 @@ test("patchSettings throws ApiError on failed save", async () => {
     (err: unknown) => err instanceof ApiError && err.status === 422
   );
 });
+
+import { getLearningPathContext } from "./learningPath.ts";
+
+test("getLearningPathContext handles first, middle, and last topic boundaries", () => {
+  const topics = [
+    { id: "1", slug: "t1", title: "T1", description: "", difficulty_level: "beginner" as const, sort_order: 1, language_slug: null, subtopic_count: 1, prerequisite_count: 0 },
+    { id: "2", slug: "t2", title: "T2", description: "", difficulty_level: "beginner" as const, sort_order: 2, language_slug: "python", subtopic_count: 1, prerequisite_count: 1 },
+    { id: "3", slug: "t3", title: "T3", description: "", difficulty_level: "intermediate" as const, sort_order: 3, language_slug: "python", subtopic_count: 0, prerequisite_count: 1 },
+  ];
+  const first = getLearningPathContext(topics, "t1");
+  assert.equal(first?.index, 0);
+  assert.equal(first?.previous, null);
+  assert.equal(first?.next?.slug, "t2");
+
+  const mid = getLearningPathContext(topics, "t2");
+  assert.equal(mid?.previous?.slug, "t1");
+  assert.equal(mid?.next?.slug, "t3");
+
+  const last = getLearningPathContext(topics, "t3");
+  assert.equal(last?.previous?.slug, "t2");
+  assert.equal(last?.next, null);
+});
