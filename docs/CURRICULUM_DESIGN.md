@@ -293,3 +293,42 @@ Every `ContentVersion` records minimal provenance:
 3. **Reviewed AI content:** After human approval, that version transitions to `published` with `source_type = ai_reviewed` and `review_decision = approved`.
 4. **Personalized variant:** A personalized explanation records `source_type = personalized` and `derived_from_version_id` pointing to canonical `v1`.
 5. **Historical assessment:** A student attempt linked to `question_item` `v1` remains traceable to `v1` after `v2` becomes `current_published_version_id`.
+
+---
+
+## 12. Canonical, Curated & Personalized/Generated Content (`P03-T08`)
+
+### 12.1 Content Role vs. Provenance
+Study Buddy separates **content role** from **content provenance** (`source_type` in `P03-T07`):
+- **Content Role (`content_role`):**
+  - `canonical` — Approved baseline curriculum resource shared across the application.
+  - `personalized` — Student-specific adaptation derived from an approved source version.
+- **Content Provenance (`source_type`):** `curated`, `ai_generated`, `ai_reviewed`, `personalized`, `imported`.
+
+### 12.2 Canonical Content Rules
+- **Eligibility:** Only `published`, validated versions with `source_type` in `{curated, imported, ai_reviewed}` may serve as `canonical` content. Unreviewed `ai_generated` content is never canonical.
+- **Immutability & History:** Canonical updates create a new immutable `ContentVersion`; historical learning/assessment records remain bound to their exact `content_version_id`.
+- **Missing Canonical Content:** If no `published` canonical version exists for a topic, the system reports an explicit empty/unavailable state and never silently substitutes unreviewed AI-generated material.
+
+### 12.3 Personalized Content Rules
+- **Derivation:** Personalized variants must reference their source `ContentItem` and exact `derived_from_version_id`.
+- **Isolation & Ownership:** In the MVP, personalized variants are scoped to a single `student_id` (not reused across other students) and never overwrite or auto-promote to `canonical`.
+- **Source Staleness:** When `derived_from_version_id` is `superseded`, the personalized variant is marked stale for review/regeneration.
+- **Privacy:** Temporary-chat interactions are never persisted as curriculum or personalized content.
+
+### 12.4 Selection & Fallback Behavior
+1. If personalization applies and a valid, non-stale `personalized` variant exists for the student, serve it.
+2. Otherwise, fall back to the `current_published_version_id` (`canonical`, `published`).
+3. Otherwise, return an explicit unavailable/empty state (never unapproved `ai_generated` drafts).
+
+### 12.5 Representative Examples
+1. **Curated canonical lecture:** `content_role = canonical`, `source_type = curated`, `status = published`.
+2. **AI-generated draft:** `source_type = ai_generated`, `status = pending_review` (excluded from canonical delivery).
+3. **Approved AI explanation:** `content_role = canonical`, `source_type = ai_reviewed`, `status = published`.
+4. **Personalized explanation:** `content_role = personalized`, `source_type = personalized`, `derived_from_version_id = <canonical v1>`.
+5. **Superseded source:** Canonical `v1` becomes `superseded` by `v2`; the personalized variant referencing `v1` is flagged stale and falls back to canonical `v2` until refreshed.
+6. **No canonical content:** Topic renders an explicit empty state rather than unreviewed AI output.
+
+### 12.6 MVP vs. Later Scope
+- **MVP:** Canonical baseline delivery, safe fallback, and student-scoped personalized explanations/revision.
+- **Later Scope:** Cross-student adaptive sharing, automated regeneration pipelines, and advanced recommendation ranking.

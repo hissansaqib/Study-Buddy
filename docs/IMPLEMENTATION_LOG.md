@@ -139,3 +139,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T06; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T08 — Define Canonical, Curated and Personalized/Generated Content
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 12 separating `content_role` (`canonical` | `personalized`) from `source_type` provenance, defining canonical eligibility, student-scoped personalized derivation/staleness, deterministic selection/fallback order, representative examples, and MVP vs. later scope.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T07; no database models, migrations, APIs, UI, or seed data created.

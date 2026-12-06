@@ -30,7 +30,8 @@
 | `P03-T04` | Define learning objectives and prerequisites (`e1bcce3`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 8 (`LearningObjective` + `Topic` prerequisite graph & cycle validation) |
 | `P03-T05` | Define learning levels and curriculum sequencing (`5a8e843`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 9 (`beginner`/`intermediate`/`advanced` levels, `sort_order`, free exploration) |
 | `P03-T06` | Define educational content types (`a896d55`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 10 (9 core content types, relationships, ordering, reuse, MVP alignment) |
-| `P03-T07` | Define content identity, versioning, status & provenance | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 11 (`ContentItem` vs `ContentVersion`, lifecycle states, provenance) |
+| `P03-T07` | Define content identity, versioning, status & provenance (`abe9a12`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 11 (`ContentItem` vs `ContentVersion`, lifecycle states, provenance) |
+| `P03-T08` | Define canonical, curated & personalized/generated content | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 12 (`content_role` vs `source_type`, canonical/personalized rules, fallback) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
