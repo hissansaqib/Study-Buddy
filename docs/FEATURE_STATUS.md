@@ -14,7 +14,8 @@
 | `P01-T04` | Shared UI states and shell verification (`79cb5a8`) | **Implemented** | Reusable `StatusState` (`loading`, `empty`, `error`, `not-found`, `offline`) + unit tests |
 | `P01-T05` | Final Phase 1 integration verification & exit gate (`04106c9`) | **Verified** | Build, unit tests (`3/3`), and backend `/api/health` passed |
 | `P01-T06` | Close Phase 1 after manual verification (`b547e82`) | **PASS** | Owner-verified manual browser checks (`2026-12-06`) + all automated checks passed; Phase 1 closed |
-| `P02-T01` | Inspect and design database foundation | **Implemented** | `docs/DATABASE_DESIGN.md` created; awaiting review before `P02-T02` |
+| `P02-T01` | Inspect and design database foundation (`e020889`) | **Verified** | `docs/DATABASE_DESIGN.md` created |
+| `P02-T02` | Implement SQLite infrastructure, MVP models & initial migration | **Verified** | WAL/FK/busy_timeout pragmas, `Student` & `StudentSettings`, `0001_initial`, `3/3` temp-DB tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

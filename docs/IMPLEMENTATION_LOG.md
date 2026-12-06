@@ -25,5 +25,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `npm run build` (`3.16s`), `npm test` (`3/3` passing), and live backend/frontend startup (`127.0.0.1:8000`, `127.0.0.1:5173`) passed.
 
 ## `2026-12-06` — `P01-T06`: Close Phase 1 After Manual Verification
+- **Commit:** `b547e82`
 - **Verdict:** **PASS** — Phase 1 closed.
 - **Verification:** Owner-verified manual browser checks (`2026-12-06`) confirmed all 10 routes, sidebar navigation/active highlighting, direct navigation/refresh, 404 + Dashboard return, Dark/Light theme persistence, `<768px` responsive layout, and backend online/offline/retry states. Automated `npm run build` and `npm test` (`3/3`) remain passing.
+
+## `2026-12-06` — `P02-T02`: Implement SQLite Infrastructure, MVP Models & Initial Migration
+- **Summary:** Added SQLite `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and `get_db()` transaction dependency (`backend/app/db/session.py`); created `Student` and `StudentSettings` models (`backend/app/models/student.py`) and initial Alembic migration `0001_initial` (`backend/alembic/versions/0001_initial.py`).
+- **Checks:** `unittest discover -s tests -v` (`3/3` passing on temporary SQLite DB: pragmas, CRUD/FK/unique/`ON DELETE RESTRICT`, and Alembic `upgrade`/`downgrade`/`re-upgrade`). Real user DB untouched.
