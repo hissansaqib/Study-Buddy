@@ -32,7 +32,8 @@
 | `P03-T06` | Define educational content types (`a896d55`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 10 (9 core content types, relationships, ordering, reuse, MVP alignment) |
 | `P03-T07` | Define content identity, versioning, status & provenance (`abe9a12`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 11 (`ContentItem` vs `ContentVersion`, lifecycle states, provenance) |
 | `P03-T08` | Define canonical, curated & personalized/generated content (`d4c574a`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 12 (`content_role` vs `source_type`, canonical/personalized rules, fallback) |
-| `P03-T09` | Define content generation & validation lifecycle | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 13 (stages, structural vs educational validation, approval, auditability) |
+| `P03-T09` | Define content generation & validation lifecycle (`fe95872`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 13 (stages, structural vs educational validation, approval, auditability) |
+| `P03-T10` | Seed representative C++ and Python curriculum | **Verified** | `curriculum.py` + `0002_curriculum` migration + `curriculum_seed.py`; `38` passed / `1` skipped |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

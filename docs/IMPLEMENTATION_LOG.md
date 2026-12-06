@@ -155,3 +155,15 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T08; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T10 — Seed a Small Representative C++ and Python Curriculum
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/models/curriculum.py` (10 tables: `subjects`, `programming_languages`, `topics`, `subtopics`, `concepts`, `topic_concepts`, `learning_objectives`, `topic_prerequisites`, `content_items`, `content_versions`) and registered them in `backend/app/models/__init__.py`.
+  - Generated Alembic migration `backend/alembic/versions/0002_curriculum_add_curriculum_schema.py`.
+  - Created `backend/app/services/curriculum_seed.py` (`seed_representative_curriculum`) idempotently seeding `programming-fundamentals`, `cpp` & `python`, 7 topics (including language-neutral `problem-decomposition` and unmapped `python-list-comprehensions`), 7 subtopics, 3 concepts (5 mappings), 3 learning objectives, 4 prerequisites, and 7 published canonical curated content items/versions.
+  - Added `backend/tests/test_curriculum_seed.py` and updated `backend/tests/test_db_lifecycle.py` for `0002_curriculum` head.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 39 tests in 9.957s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
+  - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.

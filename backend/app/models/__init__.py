@@ -1,3 +1,28 @@
 from app.models.student import Student, StudentSettings
+from app.models.curriculum import (
+    Concept,
+    ContentItem,
+    ContentVersion,
+    LearningObjective,
+    ProgrammingLanguage,
+    Subject,
+    Subtopic,
+    Topic,
+    TopicConcept,
+    TopicPrerequisite,
+)
 
-__all__ = ["Student", "StudentSettings"]
+__all__ = [
+    "Student",
+    "StudentSettings",
+    "Subject",
+    "ProgrammingLanguage",
+    "Topic",
+    "Subtopic",
+    "Concept",
+    "TopicConcept",
+    "LearningObjective",
+    "TopicPrerequisite",
+    "ContentItem",
+    "ContentVersion",
+]
