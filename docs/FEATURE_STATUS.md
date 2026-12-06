@@ -25,7 +25,8 @@
 | `P02-T09` | Verify fresh initialization, migration upgrade & recovery (`64ecb22`) | **Verified** | `test_db_lifecycle.py` + `test_restore.py`; `33` passed / `1` skipped |
 | `P02-T10` | Phase 2 final exit-gate verification (`fc47383`) | **PASS** | `test_phase2_exit_gate.py` (process-restart persistence + HTTP error); `35` passed / `1` skipped |
 | `P03-T01` | Define the curriculum hierarchy (`7920042`) | **Verified** | `docs/CURRICULUM_DESIGN.md` created (Subject, Language, Topic, Subtopic hierarchy) |
-| `P03-T02` | Define language-neutral concepts | **Verified** | `docs/CURRICULUM_DESIGN.md` updated with Concept model, cross-language mapping, and evidence separation |
+| `P03-T02` | Define language-neutral concepts (`13ee572`) | **Verified** | `docs/CURRICULUM_DESIGN.md` updated with Concept model, cross-language mapping, and evidence separation |
+| `P03-T03` | Link language-specific topics to shared concepts | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 7 (`Topic`-level `N:M` `Concept ↔ Topic` mapping model) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

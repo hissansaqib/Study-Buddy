@@ -102,3 +102,46 @@ Mastery of a concept in Python **never** automatically grants mastery of its C++
 1. **Concept-to-Subject Cardinality:** Whether `Concept` has an optional primary `subject_id` or relies purely on `Topic` links for subject grouping.
 2. **Granularity:** Whether `Concept` links primarily at the `Topic` level, `Subtopic` level, or both.
 3. **Concept-to-Concept Hierarchy:** Whether concepts themselves need parent/child grouping (e.g., *Control Flow* → *Loops*) in addition to prerequisites (`P03-T04`).
+
+---
+
+## 7. Concept-to-Curriculum Mapping Model (`P03-T03`)
+
+### 7.1 Mapping Granularity (Resolves T02 Open Decision #2)
+Concepts map **at the `Topic` level only** (`Concept ↔ Topic`).
+- **Reasoning:** Mapping at both `Topic` and `Subtopic` levels introduces redundant or conflicting links without MVP benefit. `Subtopic` units inherit conceptual context from their parent `Topic`; if a subtopic requires its own independent concept mapping, it can be modeled as a `Topic`.
+
+### 7.2 Mapping Cardinality
+- **Many-to-Many (`N:M`)** between `Concept` and `Topic`:
+  - One `Concept` may map to multiple `Topic` implementations (e.g., C++ and Python variants, or multiple narrower topics).
+  - One `Topic` may map to multiple `Concept` records.
+  - A `Topic` may remain **unmapped** (`0` concepts).
+  - A `Concept` may exist **before** any `Topic` implementation is linked (`0` topics).
+
+### 7.3 Mapping Semantics
+- A mapping declares an **intentional educational relationship**, never automatic equivalence based on matching topic names.
+- Different implementations may emphasize different aspects of a shared concept.
+- A mapping **never** implies identical syntax, runtime behavior, or transferable language-specific skills.
+- Unrelated topics must not be forced into a shared concept solely to create cross-language links.
+
+### 7.4 Representative Examples
+1. **Shared concept across C++ and Python:** `concept-variables-and-data-types` ↔ `cpp-variables-and-types` and `python-variables-and-types`.
+2. **C++-only concept:** `concept-manual-memory-management` ↔ `cpp-pointers-and-memory` (no Python topic).
+3. **Python-only unmapped topic:** `python-list-comprehensions` (0 concept mappings).
+4. **Broader concept across multiple narrower topics:** `concept-control-flow` ↔ `cpp-conditionals`, `cpp-loops`, `python-conditionals`, `python-loops`.
+5. **Topic covering multiple concepts:** `cpp-functions-and-scope` ↔ `concept-functions` and `concept-variable-scope`.
+
+### 7.5 Integrity & Lifecycle Rules
+- **No Duplicates:** `(concept_id, topic_id)` pairs must be unique.
+- **Valid References:** Mappings may only reference existing `Concept` and `Topic` identities.
+- **Archival & Deletion:** Archiving a `Concept` or retiring a `Topic` preserves existing mappings for historical auditability; concepts with historical educational significance must not be hard-deleted.
+- **Reviewability:** Mappings are explicit, auditable records reviewed when topic scope or curriculum content changes.
+
+### 7.6 Learning Evidence Implications
+- Conceptual understanding is attributed to the shared `Concept`.
+- Syntax knowledge and code construction/debugging ability remain attributed to the specific `ProgrammingLanguage` and `Topic`.
+- A mapping alone **never** transfers mastery or assessment results from one language to another.
+
+### 7.7 Status of T02 Open Decisions
+- **Resolved:** *Granularity* — resolved to `Topic`-level (`Concept ↔ Topic`).
+- **Still Open:** *Concept-to-Subject cardinality* (T02 #1) and *Concept-to-Concept hierarchy* (T02 #3), deferred to schema/prerequisite design.

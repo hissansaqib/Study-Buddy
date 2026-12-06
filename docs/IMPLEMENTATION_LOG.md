@@ -99,3 +99,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01; no database tables, migrations, APIs, or seed data created.
+
+### P03-T03 — Link Language-Specific Topics to Shared Concepts
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 7 defining `Topic`-level `N:M` `Concept ↔ Topic` mapping granularity, cardinality, semantics, 5 representative examples, integrity/lifecycle rules, learning-evidence separation, and resolution of T02 open decision #2.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 and P03-T02; no database models, migrations, APIs, UI, or seed data created.
