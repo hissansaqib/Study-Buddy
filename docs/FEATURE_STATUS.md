@@ -22,6 +22,9 @@
 | `P02-T06` | Standardize transaction boundaries & DB error handling (`c0eb75a`) | **Verified** | `transaction_scope(db)` + `SQLAlchemyError` handler; `17/17` backend tests passing |
 | `P02-T07` | Implement local data backup and export (`b518d4d`, `d81daa0`) | **Verified** | `backup_service.py` (`VACUUM INTO`, `manifest.json` SHA-256, `POST /api/backup`); `22` passed / `1` skipped |
 | `P02-T08` | Implement safe local backup restore | **Verified** | `restore_service.py` (full manifest/checksum/traversal/FK/integrity validation + sibling staging); `28` passed / `1` skipped |
+| `P02-T09` | Verify fresh initialization, migration upgrade & recovery (`64ecb22`) | **Verified** | `test_db_lifecycle.py` + `test_restore.py`; `33` passed / `1` skipped |
+| `P02-T10` | Phase 2 final exit-gate verification (`fc47383`) | **PASS** | `test_phase2_exit_gate.py` (process-restart persistence + HTTP error); `35` passed / `1` skipped |
+| `P03-T01` | Define the curriculum hierarchy | **Verified** | `docs/CURRICULUM_DESIGN.md` created (Subject, Language, Topic, Subtopic hierarchy) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

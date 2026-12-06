@@ -83,3 +83,11 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 36 tests in 7.317s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
   - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.
+
+### P03-T01 — Define the Curriculum Hierarchy
+- **Status**: Complete
+- **Changes**:
+  - Created `docs/CURRICULUM_DESIGN.md` defining `Subject`, `ProgrammingLanguage` (`cpp`, `python`), `Topic` (with optional `language_id` for language-neutral topics vs. language-specific variants), and `Subtopic`, along with stable `id`/`slug` identity, `sort_order`, uniqueness rules, architectural boundaries, and unresolved decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no database tables, migrations, APIs, or UI pages created.
