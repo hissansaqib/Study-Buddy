@@ -9,8 +9,9 @@
   - Communicates with the backend via `fetch` to `VITE_API_BASE_URL` (default `http://127.0.0.1:8000`).
 - **Backend (`backend/`):** FastAPI modular monolith running in an external CPython `3.12.10` virtual environment (`%LOCALAPPDATA%\StudyBuddy\venv`) on `127.0.0.1:8000`.
   - Exposes `GET /api/health` (`app/api/health.py`) with CORS enabled for local Vite origins.
-- **Persistence Foundation (`backend/app/db/`, `backend/alembic/`):**
-  - SQLAlchemy + Alembic configured to target `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive). No domain tables exist yet.
+- **Persistence Foundation (`backend/app/db/`, `backend/alembic/`, `backend/app/storage_paths.py`):**
+  - Centralized path resolution (`resolve_storage_paths()`) defaults to `%LOCALAPPDATA%\StudyBuddy` (`data\study_buddy.db`, `generated-content\`, `code\`), with env overrides (`STUDY_BUDDY_DATA_ROOT`, `STUDY_BUDDY_DB_PATH`, `STUDY_BUDDY_GENERATED_CONTENT_DIR`, `STUDY_BUDDY_CODE_DIR`, `STUDY_BUDDY_DATABASE_URL`).
+  - Only the DB parent directory is created on initialization; missing `LOCALAPPDATA` or inaccessible paths raise `StoragePathError` without silent fallback. No learning-domain tables exist yet.
 
 ## 2. Planned Architecture (Not Yet Implemented)
 - **Phase 2:** Database schema, migrations, single student profile, settings persistence, backup/restore.

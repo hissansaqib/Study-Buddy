@@ -13,7 +13,7 @@
 - **Install dependencies:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m pip install -r requirements.txt`
 - **Development server:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`
 - **Health endpoint check:** `Invoke-RestMethod -Uri http://127.0.0.1:8000/api/health`
-- **Automated backend tests:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m unittest discover -s tests -v` (runs against a temporary SQLite DB; never touches `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`).
+- **Automated backend tests:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m unittest discover -s tests -v` (runs against temporary directories/SQLite DBs only; covers DB foundation/migrations, Student & Settings API, and centralized storage-path resolution/expansion/error handling; never touches `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`).
 
 ## Manual Browser Smoke Verification Steps
 1. Start backend (`127.0.0.1:8000`) and frontend (`127.0.0.1:5173`).

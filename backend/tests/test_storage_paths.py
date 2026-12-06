@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,6 +71,26 @@ class StoragePathsTests(unittest.TestCase):
         cfg = Config(str(backend_dir / "alembic.ini"))
         self.assertEqual(cfg.get_main_option("sqlalchemy.url"), None)
         self.assertIn("StudyBuddy/data/study_buddy.db", settings.sqlalchemy_database_url)
+
+    def test_path_normalization_and_env_home_expansion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["SB_TEST_TMP"] = tmp
+            try:
+                raw = "%SB_TEST_TMP%\\sub\\..\\normalized"
+                self.assertEqual(normalize_path(raw), Path(tmp).resolve() / "normalized")
+            finally:
+                os.environ.pop("SB_TEST_TMP", None)
+
+            home_expanded = normalize_path("~/StudyBuddyTest")
+            self.assertEqual(home_expanded, (Path.home() / "StudyBuddyTest").resolve())
+
+    def test_inaccessible_db_parent_raises_storage_path_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            blocking_file = Path(tmp) / "not_a_dir"
+            blocking_file.write_text("x", encoding="utf-8")
+            bad_db_path = blocking_file / "study_buddy.db"
+            with self.assertRaises(StoragePathError):
+                ensure_db_parent_dir(bad_db_path)
 
 
 if __name__ == "__main__":
