@@ -113,6 +113,29 @@ class BackupServiceTests(unittest.TestCase):
         except BackupError as exc:
             self.assertIn("already exists", str(exc))
 
+    def test_concurrent_backup_lock_rejects_second_call(self) -> None:
+        from app.services import backup_service
+
+        backup_service._backup_lock.acquire()
+        try:
+            with self.assertRaises(BackupError) as ctx:
+                create_backup(self.paths, destination_dir=self.root / "backups_lock")
+            self.assertIn("already in progress", str(ctx.exception))
+        finally:
+            backup_service._backup_lock.release()
+
+    def test_symlink_in_managed_assets_is_rejected(self) -> None:
+        self.paths.code_dir.mkdir(parents=True, exist_ok=True)
+        outside = self.root / "outside.txt"
+        outside.write_text("secret", encoding="utf-8")
+        link_path = self.paths.code_dir / "escape.txt"
+        try:
+            os.symlink(outside, link_path)
+        except OSError:
+            self.skipTest("Symlink creation requires elevated/Developer Mode privileges on this Windows host.")
+        with self.assertRaises(BackupError):
+            create_backup(self.paths, destination_dir=self.root / "backups_sym")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -146,7 +146,13 @@ def create_backup(
                 }
                 zf.writestr("manifest.json", json.dumps(manifest, indent=2))
 
-        os.replace(temp_zip, final_zip)
+        try:
+            os.link(temp_zip, final_zip)
+        except FileExistsError as exc:
+            raise BackupError("Backup destination file already exists.") from exc
+        finally:
+            if temp_zip.exists():
+                temp_zip.unlink(missing_ok=True)
         temp_zip = None
         return BackupResult(
             filename=filename,
