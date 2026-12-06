@@ -1,13 +1,6 @@
-import os
 from pathlib import Path
 from pydantic_settings import BaseSettings
-
-
-def default_data_dir() -> Path:
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        return Path(local_app_data) / "StudyBuddy" / "data"
-    return Path.home() / ".studybuddy" / "data"
+from app.storage_paths import StoragePaths, resolve_storage_paths
 
 
 class Settings(BaseSettings):
@@ -19,14 +12,16 @@ class Settings(BaseSettings):
     db_path: str | None = None
 
     @property
+    def storage_paths(self) -> StoragePaths:
+        return resolve_storage_paths()
+
+    @property
     def resolved_db_path(self) -> Path:
-        if self.db_path:
-            return Path(self.db_path)
-        return default_data_dir() / "study_buddy.db"
+        return self.storage_paths.db_path
 
     @property
     def sqlalchemy_database_url(self) -> str:
-        return f"sqlite:///{self.resolved_db_path.as_posix()}"
+        return self.storage_paths.database_url
 
     @property
     def cors_origin_list(self) -> list[str]:

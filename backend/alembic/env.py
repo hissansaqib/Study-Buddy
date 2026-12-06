@@ -3,6 +3,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.config import settings
 from app.db.base import Base
+from app.storage_paths import ensure_db_parent_dir
 import app.models  # noqa: F401
 
 config = context.config
@@ -22,7 +23,8 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    settings.resolved_db_path.parent.mkdir(parents=True, exist_ok=True)
+    if config.get_main_option("sqlalchemy.url") == settings.sqlalchemy_database_url:
+        ensure_db_parent_dir(settings.resolved_db_path)
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

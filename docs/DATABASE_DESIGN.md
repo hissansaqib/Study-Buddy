@@ -7,8 +7,13 @@
 
 ---
 
-## 1. Existing Database Infrastructure Findings
-- **Path Configuration (`backend/app/config.py`):** Defaults to `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive, matching `ADR-008`).
+## 1. Existing Database Infrastructure & Canonical Storage Layout
+- **Centralized Path Resolution (`backend/app/storage_paths.py`, `backend/app/config.py`):**
+  - `data_root`: `STUDY_BUDDY_DATA_ROOT` → `%LOCALAPPDATA%\StudyBuddy` (raises `StoragePathError` if neither is set).
+  - **Database:** `STUDY_BUDDY_DB_PATH` → `<data_root>\data\study_buddy.db` (or `STUDY_BUDDY_DATABASE_URL` override).
+  - **Generated Content:** `STUDY_BUDDY_GENERATED_CONTENT_DIR` → `<data_root>\generated-content` (created only when needed, not on startup).
+  - **Saved Code:** `STUDY_BUDDY_CODE_DIR` → `<data_root>\code` (created only when needed, not on startup).
+  - **User Preferences vs. App Storage:** `workspace_dir` and `backup_dir` in `student_settings` remain user-selected preferences, distinct from application-managed storage roots.
 - **SQLAlchemy (`backend/app/db/session.py`):** Engine uses `check_same_thread=False`, **but** does not yet enable SQLite `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, or `PRAGMA busy_timeout=5000` on connection, and has no FastAPI `get_db()` transaction dependency.
 - **Alembic (`backend/alembic/env.py`):** Wired to `Base.metadata` and `settings.sqlalchemy_database_url`; `alembic/versions/` has no migrations yet.
 

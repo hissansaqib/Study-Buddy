@@ -17,7 +17,8 @@
 | `P02-T01` | Inspect and design database foundation (`e020889`) | **Verified** | `docs/DATABASE_DESIGN.md` created |
 | `P02-T02` | Implement SQLite infrastructure, MVP models & initial migration (`2388c4e`) | **Verified** | WAL/FK/busy_timeout pragmas, `Student` & `StudentSettings`, `0001_initial`, `3/3` temp-DB tests passing |
 | `P02-T03` | Implement student identity and settings API (`2440e90`) | **Verified** | `GET/POST/PATCH /api/student` & `GET/PATCH /api/settings`, `6/6` backend tests passing |
-| `P02-T04` | Integrate frontend with student identity and persistent settings | **Verified** | `api/client.ts`, `SettingsPage.tsx`, `6/6` frontend tests & `6/6` backend tests passing |
+| `P02-T04` | Integrate frontend with student identity and persistent settings (`4360842`) | **Verified** | `api/client.ts`, `SettingsPage.tsx`, `6/6` frontend tests & `6/6` backend tests passing |
+| `P02-T05` | Centralize configurable local storage paths | **Verified** | `storage_paths.py` + `config.py` + `alembic/env.py`; `12/12` backend tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

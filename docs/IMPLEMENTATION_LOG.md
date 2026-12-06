@@ -40,5 +40,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB: 404 on missing student, 201 create + 409 duplicate, 200 GET/PATCH, default settings, partial updates, 422 enum rejection). Real user DB untouched.
 
 ## `2026-12-06` — `P02-T04`: Integrate Frontend with Student Identity and Persistent Settings
+- **Commit:** `4360842`
 - **Summary:** Created typed API client (`frontend/src/api/client.ts`) with in-flight deduplication for `ensureLocalStudentAndSettings()`; added `SettingsPage.tsx` and `resolveTheme()` (`frontend/src/theme.ts`); wired startup initialization and settings persistence into `App.tsx`.
 - **Checks:** `npm run build` (`2.71s`), `npm test` (`6/6` passing), and backend `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB). Real user DB untouched.
+
+## `2026-12-06` — `P02-T05`: Centralize Configurable Local Storage Paths
+- **Summary:** Created `backend/app/storage_paths.py` (`resolve_storage_paths`, `ensure_db_parent_dir`, `StoragePathError`) resolving `data_root`, `db_path`, `generated_content_dir`, `code_dir`, and `database_url`; wired `backend/app/config.py` and `backend/alembic/env.py`.
+- **Checks:** `unittest discover -s tests -v` (`12/12` passing: `6` storage-path tests + `3` DB foundation + `3` API tests). Real user DB untouched.
