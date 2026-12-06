@@ -1,0 +1,58 @@
+# Study Buddy — Phase 2 Database Persistence Design
+
+**Document ID:** `docs/DATABASE_DESIGN.md`  
+**Phase / Task:** Phase 2, `P02-T01`  
+**Status:** **Design Baseline — Schema Not Yet Implemented**  
+**Date:** `2026-12-06`
+
+---
+
+## 1. Existing Database Infrastructure Findings
+- **Path Configuration (`backend/app/config.py`):** Defaults to `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive, matching `ADR-008`).
+- **SQLAlchemy (`backend/app/db/session.py`):** Engine uses `check_same_thread=False`, **but** does not yet enable SQLite `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, or `PRAGMA busy_timeout=5000` on connection, and has no FastAPI `get_db()` transaction dependency.
+- **Alembic (`backend/alembic/env.py`):** Wired to `Base.metadata` and `settings.sqlalchemy_database_url`; `alembic/versions/` has no migrations yet.
+
+---
+
+## 2. Minimal Phase 2 Entities (MVP Foundation)
+
+Phase 2 implements **only** local student identity and settings/preferences persistence. Curriculum/topics (Phase 3), learning events (Phase 4), permanent chats (Phase 6), and assessments (Phase 9) are deferred to their owning phases. Temporary chat transcripts are **never** persisted (`DATA-005`).
+
+### `students`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `TEXT` (UUID) | `PRIMARY KEY` | Stable local student ID |
+| `display_name` | `TEXT` | `NOT NULL` | Default `"Local Student"` |
+| `is_active` | `BOOLEAN` | `NOT NULL DEFAULT 1` | Single active local profile for MVP |
+| `created_at` | `DATETIME` (UTC) | `NOT NULL` | UTC timestamp |
+| `updated_at` | `DATETIME` (UTC) | `NOT NULL` | UTC timestamp |
+
+### `student_settings`
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `TEXT` (UUID) | `PRIMARY KEY` | Stable settings ID |
+| `student_id` | `TEXT` | `NOT NULL UNIQUE`, `FK -> students.id (ON DELETE RESTRICT)` | 1:1 with local student |
+| `theme` | `TEXT` | `NOT NULL DEFAULT 'light'` | `'light' \| 'dark' \| 'system'` |
+| `preferred_explanation_style` | `TEXT` | `NOT NULL DEFAULT 'balanced'` | Explicit learning preference |
+| `preferred_difficulty` | `TEXT` | `NOT NULL DEFAULT 'beginner'` | `'beginner' \| 'intermediate' \| 'advanced'` |
+| `preferred_language` | `TEXT` | `NOT NULL DEFAULT 'python'` | `'cpp' \| 'python'` (MVP) |
+| `workspace_dir` | `TEXT` | `NULLABLE` | Configurable code workspace path (`NFR-008`) |
+| `backup_dir` | `TEXT` | `NULLABLE` | Configurable backup destination |
+| `created_at` | `DATETIME` (UTC) | `NOT NULL` | UTC timestamp |
+| `updated_at` | `DATETIME` (UTC) | `NOT NULL` | UTC timestamp |
+
+- **Schema Versioning:** Managed by Alembic (`alembic_version` table).
+
+---
+
+## 3. SQLite Engine, Transactions & Backup Integrity
+- **Connection Pragmas:** Register a SQLAlchemy `connect` listener to execute `PRAGMA journal_mode=WAL;`, `PRAGMA foreign_keys=ON;`, and `PRAGMA busy_timeout=5000;`.
+- **Transaction Boundaries:** Provide a `get_db()` generator dependency that commits on success and rolls back on exception.
+- **Backup & Restore (`ADR-008`, `DATA-004`):** Coordinated backup using an application-level lock + `VACUUM INTO` + `manifest.json` (SHA-256 checksums, schema version) + staged restore with `PRAGMA integrity_check` and pre-restore safety copy.
+
+---
+
+## 4. Phase 2 Implementation Sequence
+1. **`P02-T02`:** Add SQLite WAL/FK pragmas, `get_db()` transaction dependency, `Student` & `StudentSettings` models, and initial Alembic migration (`upgrade`/`downgrade` tested).
+2. **`P02-T03`:** Implement repository/API endpoints for local student profile & settings persistence; wire frontend Settings/Theme to backend.
+3. **`P02-T04`:** Implement coordinated backup/export & validated restore + Phase 2 exit-gate tests.
