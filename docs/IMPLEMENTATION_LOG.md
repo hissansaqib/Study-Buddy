@@ -262,3 +262,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no runtime code, database models, migrations, or APIs added.
+
+### P04-T09 — Define Privacy and Data-Minimization Rules for Learning Events
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 14 defining permitted vs. prohibited data categories, temporary-chat non-persistence & approval rules, bounded code/output/log/backup rules, and open retention/deletion policy decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no runtime code, database models, migrations, or APIs added.

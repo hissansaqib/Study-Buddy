@@ -279,3 +279,23 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 - **Independent States:** Derivation begins only after source-event commit and tracks `pending` → `processing` → `completed` | `failed`.
 - **Retry-Safe (Not Exactly-Once):** Derived writes use unique constraints on `(source_event_id, skill_dimension, rule_or_model_version)` so retries or restarts with `pending`/`failed` work never duplicate derived records.
 - **Crash & Backup Recovery:** Process crash before commit leaves no source event; crash after commit leaves the source event intact for idempotent retry or pending-derivation pickup on restart. Backup/restore preserves both source events and derived records via `VACUUM INTO` snapshot consistency.
+
+---
+
+## 14. Privacy, Data Classification, Minimization & Retention (`P04-T09`)
+
+### 14.1 Data Classification
+- **Permitted:** Operational IDs (`event_id`, `student_id`, `idempotency_key`), curriculum/content-version references, bounded attempt facts (`details` <= 16 KB), evaluation provenance, derived interpretations, and bounded allowlisted `metadata` (<= 4 KB).
+- **Prohibited:** Raw temporary-chat transcripts/messages, credentials/API keys/tokens, unrelated personal info, and unrestricted source-code or stdout/stderr dumps.
+
+### 14.2 Temporary-Chat Privacy
+- Temporary-chat transcripts and raw messages are **never** persisted in events, `metadata`, logs, or backups.
+- Only explicitly approved, minimized signals (`tutor.temporary_chat.signal_approved` with `approval_status == "approved"` and `approval_timestamp`) may be recorded, without `conversation_id` or recoverable transcript fragments.
+
+### 14.3 Code, Output, Logs & Exports
+- **Code & Execution:** Reference `code_asset_id` rather than duplicating full source files; `stdout_summary` / `stderr_summary` are bounded to 512 chars and stripped of host paths/secrets where feasible (noting automated secret detection is best-effort, not exhaustive).
+- **Logs & Diagnostics:** Logs may include `event_id`, `event_type`, `outcome_status`, and sanitized error codes—never `details` prose, `metadata`, or raw SQL/stack traces.
+- **Backups:** `VACUUM INTO` backups include source events and derived evidence (preserving references/provenance) while excluding temporary-chat data.
+
+### 14.4 Retention & Deletion (Open Policy Decisions)
+- Historical events and idempotency keys are retained by default to preserve learning-history integrity; any student-requested deletion policy (and its cascade/recalculation of derived evidence and interaction with offline backups) requires explicit owner approval before implementation.
