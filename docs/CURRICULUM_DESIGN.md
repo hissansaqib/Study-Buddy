@@ -145,3 +145,39 @@ Concepts map **at the `Topic` level only** (`Concept ↔ Topic`).
 ### 7.7 Status of T02 Open Decisions
 - **Resolved:** *Granularity* — resolved to `Topic`-level (`Concept ↔ Topic`).
 - **Still Open:** *Concept-to-Subject cardinality* (T02 #1) and *Concept-to-Concept hierarchy* (T02 #3), deferred to schema/prerequisite design.
+
+---
+
+## 8. Learning Objectives & Prerequisites (`P03-T04`)
+
+### 8.1 Learning Objectives
+A **LearningObjective** defines a specific, assessable outcome that a student should achieve after studying a `Topic` (distinct from structural `Topic`/`Subtopic` units, language-neutral `Concept` records, or `ContentItem` artifacts).
+- **Ownership & Identity:** Each `LearningObjective` belongs to **one `Topic`** (`Topic (1) ──< LearningObjective (N)`) and has an immutable `id`, stable `slug` (e.g., `obj-cpp-declare-primitive-vars`), `title`/`description`, and `sort_order`.
+- **Concept & Evidence Separation:** Each objective carries an `objective_kind` (`conceptual` | `syntax` | `coding`) and an optional `concept_id` (matching one of the parent topic's mapped concepts) so conceptual understanding, syntax knowledge, and practical coding/debugging skills can be assessed independently via future MCQs, output prediction, code tracing, and coding tasks.
+- **Lifecycle:** Objectives use soft-archival (`is_active` / `archived_at`) so revising or retiring an objective never destroys historical assessment evidence.
+
+### 8.2 Prerequisite Model
+Prerequisites connect **`Topic` → `Topic`** (`topic_id` depends on `prerequisite_topic_id`), matching the `Topic`-level granularity established in `P03-T03`.
+- **Mandatory vs. Advisory (`strength`):**
+  - `mandatory`: part of the formal recommended sequence.
+  - `advisory`: helpful background that does not block progression.
+- **Cardinality & Cross-Language Rules:** A `Topic` may have `0`, `1`, or `N` prerequisites. Language-specific topics **cannot** require topics from another programming language, **except** a language-specific topic may depend on a **language-neutral** topic (`language_id IS NULL`).
+- **Free Exploration:** Students may always browse and study any topic regardless of `mandatory` prerequisites; the learning path surfaces warnings/recommendations rather than hard-locking exploration.
+
+### 8.3 Validation Rules & Cycle Detection
+Curriculum validation must reject:
+1. Missing/nonexistent `topic_id` or `prerequisite_topic_id`.
+2. Self-referencing prerequisites (`topic_id == prerequisite_topic_id`).
+3. Duplicate `(topic_id, prerequisite_topic_id)` pairs.
+4. References to archived/retired topics.
+5. Invalid cross-language edges (e.g., Python topic requiring a C++ topic).
+6. Direct (`A → B → A`) or indirect (`A → B → C → A`) cycles, detected via directed-graph traversal (DFS 3-color cycle check or Kahn's topological sort).
+
+Invalid prerequisite data **blocks publication/import**; draft curriculum items may exist only if explicitly marked `draft` and excluded from active browsing.
+
+### 8.4 Representative Examples
+- **No prerequisites:** `problem-decomposition` (0 prerequisites).
+- **One mandatory prerequisite:** `cpp-conditionals` → `cpp-variables-and-types` (`mandatory`).
+- **Multiple prerequisites:** `cpp-functions-and-scope` → `cpp-variables-and-types` (`mandatory`) and `cpp-conditionals` (`mandatory`).
+- **Language-specific depending on language-neutral (advisory):** `cpp-variables-and-types` → `problem-decomposition` (`advisory`).
+- **Rejected:** `cpp-loops → cpp-loops` (self-reference), `cpp-loops → cpp-conditionals → cpp-loops` (cycle), `cpp-loops → missing-topic` (missing reference).

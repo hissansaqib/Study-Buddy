@@ -107,3 +107,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 and P03-T02; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T04 — Define Learning Objectives and Prerequisites
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 8 defining `LearningObjective` (`Topic (1) ──< LearningObjective (N)`, `objective_kind`, optional `concept_id`, soft-archival), `Topic → Topic` prerequisites (`mandatory` | `advisory`, cross-language rules, free exploration), validation rules (missing/self/duplicate/archived/cross-language/cycle detection), and representative examples.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T03; no database models, migrations, APIs, UI, or seed data created.

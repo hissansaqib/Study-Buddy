@@ -26,7 +26,8 @@
 | `P02-T10` | Phase 2 final exit-gate verification (`fc47383`) | **PASS** | `test_phase2_exit_gate.py` (process-restart persistence + HTTP error); `35` passed / `1` skipped |
 | `P03-T01` | Define the curriculum hierarchy (`7920042`) | **Verified** | `docs/CURRICULUM_DESIGN.md` created (Subject, Language, Topic, Subtopic hierarchy) |
 | `P03-T02` | Define language-neutral concepts (`13ee572`) | **Verified** | `docs/CURRICULUM_DESIGN.md` updated with Concept model, cross-language mapping, and evidence separation |
-| `P03-T03` | Link language-specific topics to shared concepts | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 7 (`Topic`-level `N:M` `Concept ↔ Topic` mapping model) |
+| `P03-T03` | Link language-specific topics to shared concepts (`4982bdf`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 7 (`Topic`-level `N:M` `Concept ↔ Topic` mapping model) |
+| `P03-T04` | Define learning objectives and prerequisites | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 8 (`LearningObjective` + `Topic` prerequisite graph & cycle validation) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
