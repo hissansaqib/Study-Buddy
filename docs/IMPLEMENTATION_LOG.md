@@ -131,3 +131,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T05; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T07 — Define Content Identity, Versioning, Status and Provenance
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 11 defining `ContentItem` vs. `ContentVersion`, sequential immutable versioning, lifecycle states (`draft`, `pending_review`, `published`, `rejected`, `superseded`, `archived`), minimal provenance (`source_type`, `creator_type`, `review_decision`, optional `model_identifier` / `derived_from_version_id`), and representative examples.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T06; no database models, migrations, APIs, UI, or seed data created.

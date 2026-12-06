@@ -253,3 +253,43 @@ All nine content types support the approved MVP modules: structured lectures & A
 ### 10.5 Unresolved Decisions (Deferred to `P03-T07`–`T09` / Implementation)
 1. **Storage Format:** Whether content payloads are stored as normalized JSON/markdown columns in SQLite or hybrid file-backed assets under `generated_content/`.
 2. **Versioning & Provenance:** Exact schema for content versioning, curated vs. AI-generated provenance, and validation states (addressed in `P03-T07`–`P03-T09`).
+
+---
+
+## 11. Content Identity, Versioning, Status & Provenance (`P03-T07`)
+
+### 11.1 Content Identity
+- **`ContentItem` vs. `ContentVersion`:** A `ContentItem` holds the stable logical identity (`id`, `slug`, `content_type` from the 9 types in `P03-T06`, `is_active`), while `ContentVersion` holds an immutable snapshot of the content payload.
+- **Immutable Type & Slug:** `content_type` and `slug` do not change after creation; title/body edits create new versions without altering `ContentItem` identity.
+- **Curriculum Links & Archival:** `Topic`, `Concept`, and `LearningObjective` associations attach to `ContentItem` so links survive version updates. Retired items use soft-archival (`is_active` / `archived_at`) so historical references remain intact.
+
+### 11.2 Versioning
+- **Sequential Versioning:** `version_number` increments sequentially (`1, 2, 3, ...`) per `ContentItem` (no branching).
+- **Immutability:** Once `published`, a `ContentVersion` is immutable. Corrections or updates create a new `ContentVersion`.
+- **Historical Traceability:** Assessments and learning-evidence records reference the exact `content_version_id` encountered by the student, preserving historical accuracy even after a newer version supersedes an older one.
+
+### 11.3 Lifecycle Status
+Each `ContentVersion` has one lifecycle state:
+- `draft` — Work-in-progress; not eligible for canonical delivery.
+- `pending_review` — Awaiting validation/review; not eligible for canonical delivery.
+- `published` — Approved and eligible for canonical learning, assessment, and revision flows.
+- `rejected` — Failed validation or review; never eligible for delivery.
+- `superseded` — Previously `published`, replaced by a newer `published` version; retained for historical traceability only.
+- `archived` — Retired from active use; retained for historical traceability only.
+
+`ContentItem` separately tracks `is_active` and `current_published_version_id`. Unapproved (`draft`, `pending_review`, `rejected`) content never enters canonical published experiences.
+
+### 11.4 Provenance
+Every `ContentVersion` records minimal provenance:
+- `source_type`: `curated` | `ai_generated` | `ai_reviewed` | `personalized` | `imported`
+- `creator_type`: `human` | `ai` | `system`
+- `created_at`
+- `review_decision`: `not_required` | `pending` | `approved` | `rejected` (plus `reviewed_at` when reviewed)
+- **Optional AI / Derivation Fields** (omitted for manual content): `model_identifier`, `derived_from_version_id`. Sensitive prompt transcripts and temporary-chat logs are **not** stored as provenance.
+
+### 11.5 Representative Lifecycle Examples
+1. **Curated update:** A lecture section is published as `v1` (`curated`); a typo fix creates `v2` (`published`), marking `v1` as `superseded`.
+2. **Unapproved AI content:** An AI-generated explanation in `pending_review` (`ai_generated`) cannot be served as canonical published content.
+3. **Reviewed AI content:** After human approval, that version transitions to `published` with `source_type = ai_reviewed` and `review_decision = approved`.
+4. **Personalized variant:** A personalized explanation records `source_type = personalized` and `derived_from_version_id` pointing to canonical `v1`.
+5. **Historical assessment:** A student attempt linked to `question_item` `v1` remains traceable to `v1` after `v2` becomes `current_published_version_id`.
