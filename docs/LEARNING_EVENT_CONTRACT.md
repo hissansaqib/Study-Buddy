@@ -70,3 +70,47 @@
 
 - **Temporary Chat:** Never persist temporary-chat transcripts or raw messages; only explicitly approved, minimized educational signals (`tutor.temporary_chat.signal_approved`) may be recorded.
 - **No Secrets or Bloat:** Never store credentials, API keys, or unrelated personal data. Reference existing code/content records by ID rather than copying full source files or large stdout/stderr blobs into `metadata`.
+
+---
+
+## 6. Typed Event Payloads (`P04-T02`)
+
+Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`:
+
+1. **`assessment.mcq.attempted`**
+   - *Required:* `question_item_id`, `content_version_id`, `selected_option_ids` (`list[str]`), `evaluation_status` (`correct` \| `incorrect` \| `unknown`), `attempt_number` (`int >= 1`).
+   - *Optional:* `is_correct` (`bool`), `evaluator_type` (`deterministic`).
+2. **`assessment.conceptual.attempted`**
+   - *Required:* `question_item_id`, `content_version_id`, `answer_summary` (bounded text <= 1000 chars), `evaluation_status` (`correct` \| `incorrect` \| `partial` \| `pending` \| `unknown`), `evaluator_type` (`deterministic` \| `ai` \| `human`).
+   - *Optional:* `evaluator_model` (if `ai`), `rubric_version_id`, `confidence` (`float` 0–1).
+3. **`assessment.output_prediction.attempted`**
+   - *Required:* `content_item_id`, `content_version_id`, `language_slug`, `predicted_output_summary` (<= 512 chars), `evaluation_status` (`correct` \| `incorrect` \| `unknown`), `evaluator_type` (`deterministic`).
+4. **`assessment.code_tracing.attempted`**
+   - *Required:* `content_item_id`, `content_version_id`, `language_slug`, `checkpoint_results` (`list[{step: int, passed: bool}]`, max 50 items), `evaluation_status` (`passed` \| `partial` \| `failed` \| `unknown`).
+5. **`coding.execution.attempted`**
+   - *Required:* `language_slug`, `execution_env` (e.g. `sandbox_cpp`, `sandbox_python`), `execution_status` (`compiled_ok` \| `compile_error` \| `runtime_error` \| `timeout` \| `passed_tests` \| `failed_tests`), `exit_code` (`int | null`).
+   - *Optional:* `code_asset_id` (reference, not full source), `stdout_summary` (<= 512 chars), `stderr_summary` (<= 512 chars), `tests_passed` (`int`), `tests_total` (`int`).
+6. **`coding.debugging.attempted`**
+   - *Required:* `original_event_id` (UUID of prior failed/error event), `error_category` (`syntax` \| `logic` \| `runtime` \| `type` \| `memory` \| `other`), `correction_category` (`syntax_fix` \| `logic_fix` \| `bounds_fix` \| `type_fix` \| `other`), `succeeded` (`bool`).
+   - *Rule:* Always appends a new event; never overwrites `original_event_id`.
+7. **`tutor.hint.requested`**
+   - *Required:* `target_event_or_item_id`, `hint_stage` (`int >= 1`), `action` (`requested` \| `revealed`), `solution_revealed` (`bool`).
+   - *Privacy:* Do not store full hint prose in `details`.
+8. **`revision.activity.completed`**
+   - *Required:* `revision_mode` (`flashcard` \| `summary_review` \| `quick_check` \| `mistake_review` \| `mixed`), `topic_ids` (`list[str]`), `concept_ids` (`list[str]`), `completed` (`bool`).
+   - *Optional:* `score_summary` (`{correct: int, total: int}`).
+9. **`tutor.permanent_chat.signal_approved`**
+   - *Required:* `conversation_id`, `approval_status` (`approved`), `signal_category` (`misconception` \| `conceptual_gap` \| `syntax_error` \| `mastery_signal`), `signal_summary` (<= 500 chars).
+   - *Optional:* `topic_id`, `concept_id`, `learning_objective_id`. (Never duplicates full transcript.)
+10. **`tutor.temporary_chat.signal_approved`**
+    - *Required:* `approval_status` (`approved`), `approval_timestamp` (UTC), `signal_category`, `signal_summary` (<= 300 chars, minimized).
+    - *Optional:* `topic_id`, `concept_id`, `learning_objective_id`.
+    - *Privacy:* **Rejected** if `approval_status != "approved"`; never stores raw messages, `conversation_id`, or recoverable transcript fragments.
+
+---
+
+## 7. Shared Validation & Evaluation Semantics (`P04-T02`)
+
+- **Fact vs. Evaluation vs. AI Interpretation:** Submitted payloads (`selected_option_ids`, `answer_summary`, `predicted_output_summary`) are immutable student facts. `deterministic` evaluations (MCQ, output match, compiler/test exit code) are authoritative for that check. `ai` evaluations must record `evaluator_model` and never overwrite deterministic facts or masquerade as ground truth.
+- **Outcome & Uncertainty:** `pending` (awaiting evaluation), `unknown` / `unavailable` (ungradable or evaluator offline) are explicit states—never silently converted to `correct` or `incorrect`.
+- **Rejection Rules:** Malformed schemas, missing required fields, oversized `details` (> 16 KB), invalid `content_version_id` / `original_event_id` references, or unapproved temporary-chat signals are rejected before persistence.

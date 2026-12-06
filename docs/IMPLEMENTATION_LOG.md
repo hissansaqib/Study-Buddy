@@ -206,3 +206,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Contract/design-only task; no database models, migrations, APIs, or runtime event producers added.
+
+### P04-T02 — Define Typed Event Details for Each Learning Activity
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/LEARNING_EVENT_CONTRACT.md` with Section 6 (typed `details` schemas for all 10 event types with size/privacy bounds) and Section 7 (shared validation, fact vs. deterministic vs. AI evaluation semantics, and uncertainty representation).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Contract/design-only task; no database models, migrations, APIs, or runtime code added.
