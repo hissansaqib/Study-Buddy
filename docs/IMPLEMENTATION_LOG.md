@@ -281,3 +281,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 49 tests in ... — OK (skipped=1)`.
   - Frontend: `npm test` (`7/7` passed) and `npm run build` (`tsc -b && vite build` succeeded).
+
+### P05-T01 — Implement the Backend-Owned Local LLM Provider Adapter
+- **Status**: Complete
+- **Changes**:
+  - Added `ollama_base_url` (`http://127.0.0.1:11434`), `ollama_model` (`qwen2.5-coder:7b`), and `ollama_timeout_seconds` (`30.0`) to `backend/app/config.py` (`STUDY_BUDDY_*`).
+  - Created `backend/app/services/llm_provider.py` defining `LLMProvider`, `LLMRequest`, `LLMResponse`, sanitized error hierarchy (`LLMConnectionError`, `LLMTimeoutError`, `LLMModelUnavailableError`, `LLMMalformedResponseError`), and `OllamaProvider` (localhost-only, no cloud fallback).
+  - Added `backend/tests/test_llm_provider.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_llm_provider -v` (from `backend/`): `Ran 5 tests — OK`.

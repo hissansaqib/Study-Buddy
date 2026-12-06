@@ -47,3 +47,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Event Types & Privacy**: `backend/tests/test_learning_events.py` (`test_all_10_event_types_idempotency_privacy_and_restart`) verifies all 10 canonical event types, `200` idempotent replay, `409` payload conflict, `ThreadPoolExecutor` concurrent duplicate submission, and `422` rejections for unapproved temporary-chat signals, raw transcript keys, and oversized payloads.
 - **Restart & Migration**: Verified across two separate `uvicorn` processes sharing a temporary SQLite database, plus `0004_learning_events` downgrade/re-upgrade (`test_02_migration_0004_downgrade_and_reupgrade`).
 - **Skipped Tests**: `test_symlink_in_managed_assets_is_rejected` (`test_backup.py`) remains skipped on Windows hosts without elevated/Developer Mode symlink privileges.
+
+### Local LLM Provider Adapter (P05-T01)
+- `backend/tests/test_llm_provider.py` (`OllamaProviderTests`): 5 deterministic mocked-HTTP tests covering valid response + metadata normalization, `is_available()`, malformed JSON/missing `response`, connection/timeout/404 model-unavailable errors, configuration overrides, and no prompt leakage in logs or error messages.

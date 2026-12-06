@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     port: int = 8000
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
     db_path: str | None = None
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5-coder:7b"
+    ollama_timeout_seconds: float = 30.0
 
     @property
     def storage_paths(self) -> StoragePaths:

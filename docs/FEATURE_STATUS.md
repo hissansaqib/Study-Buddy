@@ -46,7 +46,8 @@
 | `P04-T07` | Design central learning event recording and query service (`0c9620f`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 12 (service/repo/API boundaries, workflow, queries, errors) |
 | `P04-T08` | Define transaction boundaries and retry behavior (`5e1c1e5`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 13 (`transaction_scope`, `IntegrityError` verification, retry & recovery) |
 | `P04-T09` | Define privacy and data-minimization rules for learning events (`64d3e58`) | **Verified** | `docs/LEARNING_EVENT_CONTRACT.md` Section 14 (data classification, temp-chat privacy, logs/exports, retention) |
-| `P04-T10` | Implement and verify representative learning event recording & retrieval | **Verified** | `LearningEvent` + `0004_learning_events` + `/api/learning-events` (10 types, idempotency, privacy, restart); `48` backend passed (`1` skipped) |
+| `P04-T10` | Implement and verify representative learning event recording & retrieval (`8b4aee2`, `4f3b361`) | **PASS** | `LearningEvent` + `0004_learning_events` + `/api/learning-events`; `48` backend passed (`1` skipped), `7/7` frontend + `vite build` |
+| `P05-T01` | Implement backend-owned local LLM provider adapter | **Verified** | `LLMProvider` + `OllamaProvider` (`llm_provider.py`, `config.py`), no cloud fallback; `5/5` mocked tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
