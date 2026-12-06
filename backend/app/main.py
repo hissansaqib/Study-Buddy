@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.health import router as health_router
+from app.api.student import router as student_router
+from app.api.settings import router as settings_router
 
 
 def create_app() -> FastAPI:
@@ -14,6 +16,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health_router)
+    app.include_router(student_router)
+    app.include_router(settings_router)
     return app
 
 

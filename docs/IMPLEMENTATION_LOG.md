@@ -30,5 +30,10 @@ Chronological, append-only record of implementation tasks.
 - **Verification:** Owner-verified manual browser checks (`2026-12-06`) confirmed all 10 routes, sidebar navigation/active highlighting, direct navigation/refresh, 404 + Dashboard return, Dark/Light theme persistence, `<768px` responsive layout, and backend online/offline/retry states. Automated `npm run build` and `npm test` (`3/3`) remain passing.
 
 ## `2026-12-06` — `P02-T02`: Implement SQLite Infrastructure, MVP Models & Initial Migration
+- **Commit:** `2388c4e`
 - **Summary:** Added SQLite `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, `PRAGMA busy_timeout=5000`, and `get_db()` transaction dependency (`backend/app/db/session.py`); created `Student` and `StudentSettings` models (`backend/app/models/student.py`) and initial Alembic migration `0001_initial` (`backend/alembic/versions/0001_initial.py`).
 - **Checks:** `unittest discover -s tests -v` (`3/3` passing on temporary SQLite DB: pragmas, CRUD/FK/unique/`ON DELETE RESTRICT`, and Alembic `upgrade`/`downgrade`/`re-upgrade`). Real user DB untouched.
+
+## `2026-12-06` — `P02-T03`: Implement Student Identity and Settings API
+- **Summary:** Added Pydantic schemas (`backend/app/schemas/student.py`), repository (`backend/app/repositories/student_repo.py`), and FastAPI routers (`GET/POST/PATCH /api/student`, `GET/PATCH /api/settings`) registered in `backend/app/main.py`.
+- **Checks:** `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB: 404 on missing student, 201 create + 409 duplicate, 200 GET/PATCH, default settings, partial updates, 422 enum rejection). Real user DB untouched.
