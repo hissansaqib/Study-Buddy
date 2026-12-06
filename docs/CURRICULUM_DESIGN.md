@@ -181,3 +181,37 @@ Invalid prerequisite data **blocks publication/import**; draft curriculum items 
 - **Multiple prerequisites:** `cpp-functions-and-scope` → `cpp-variables-and-types` (`mandatory`) and `cpp-conditionals` (`mandatory`).
 - **Language-specific depending on language-neutral (advisory):** `cpp-variables-and-types` → `problem-decomposition` (`advisory`).
 - **Rejected:** `cpp-loops → cpp-loops` (self-reference), `cpp-loops → cpp-conditionals → cpp-loops` (cycle), `cpp-loops → missing-topic` (missing reference).
+
+---
+
+## 9. Learning Levels & Curriculum Sequencing (`P03-T05`)
+
+### 9.1 Progression Levels (Resolves P03-T01 Open Decision #3)
+Topics use a three-level complexity taxonomy (`difficulty_level`):
+- `beginner` — Foundational concepts and basic syntax requiring no prior language-specific experience.
+- `intermediate` — Multi-concept synthesis, memory/data-structure reasoning, and structured problem solving.
+- `advanced` — Complex abstractions, performance/memory trade-offs, and advanced language features.
+
+**Rules:**
+- Levels represent **expected curriculum complexity**, never student mastery.
+- Level assignment is independent of programming language; language-neutral topics use the same three levels.
+- Language-specific variants of a shared concept may have different levels when justified by language complexity.
+
+### 9.2 Topic Sequencing
+- `sort_order` (`P03-T01`) defines the **recommended presentation order** within `(subject_id, language_id)`. Ties are broken deterministically by `slug`; missing values sort last.
+- `sort_order` is advisory presentation metadata and **never** duplicates or replaces `P03-T04` prerequisite edges. Recommended learning-path views order topics by topological prerequisite order first and `sort_order` second.
+
+### 9.3 Free Exploration
+- Students can open any topic outside `sort_order` or `difficulty_level`.
+- Topics with unmet `advisory` prerequisites open without friction.
+- Topics with unmet `mandatory` prerequisites remain accessible (no hard lock) but surface a clear indicator of unmet prerequisites and a direct path back to the recommended sequence.
+
+### 9.4 Maintenance Over Time
+Maintainers may reassign `difficulty_level`, update `sort_order`, or insert new topics between existing ones without changing `id`/`slug` or silently altering `P03-T04` prerequisite relationships.
+
+### 9.5 Representative Examples
+- **Beginner → Intermediate → Advanced:** `cpp-variables-and-types` (`beginner`) → `cpp-pointers-and-memory` (`intermediate`) → `cpp-templates-and-generics` (`advanced`).
+- **C++ & Python variants:** `cpp-variables-and-types` (`beginner`) and `python-variables-and-types` (`beginner`).
+- **Language-neutral foundation:** `problem-decomposition` (`beginner`, `language_id = NULL`).
+- **Early exploration with advisory prerequisite:** `cpp-variables-and-types` can be explored immediately despite its `advisory` link to `problem-decomposition`.
+- **Mandatory prerequisite on recommended path:** `cpp-functions-and-scope` (`intermediate`) appears after `cpp-variables-and-types` and `cpp-conditionals` (`mandatory` prerequisites) in the recommended path.

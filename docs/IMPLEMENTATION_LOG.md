@@ -115,3 +115,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T03; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T05 — Define Learning Levels and Curriculum Sequencing
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 9 defining `difficulty_level` (`beginner`, `intermediate`, `advanced`), `sort_order` recommended presentation sequencing, non-blocking free exploration, maintenance rules, and representative examples (resolving P03-T01 open decision #3).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T04; no database models, migrations, APIs, UI, or seed data created.
