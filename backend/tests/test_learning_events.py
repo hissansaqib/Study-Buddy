@@ -168,6 +168,13 @@ class LearningEventsTests(unittest.TestCase):
             proc2.terminate()
             proc2.wait(timeout=5)
 
+    def test_02_migration_0004_downgrade_and_reupgrade(self) -> None:
+        cfg = Config(str(self.backend_dir / "alembic.ini"))
+        cfg.set_main_option("script_location", str(self.backend_dir / "alembic"))
+        cfg.set_main_option("sqlalchemy.url", self.db_url)
+        command.downgrade(cfg, "0003_topic_completion")
+        command.upgrade(cfg, "head")
+
 
 if __name__ == "__main__":
     unittest.main()

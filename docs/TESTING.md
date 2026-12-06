@@ -42,3 +42,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Persistence Across Restarts**: Verified via `test_phase2_exit_gate.py` (`test_persistence_across_backend_process_restarts`) using two separate `uvicorn` processes against the same temporary SQLite database.
 - **Sanitized HTTP Error Handling**: Verified via `test_phase2_exit_gate.py` (`test_sanitized_database_error_over_http`) returning HTTP 500 `{"detail": "Internal database error."}` over HTTP without leaking paths or SQL.
 - **Full Backend Suite**: `36` tests (`35` passed, `1` skipped — `test_symlink_in_managed_assets_is_rejected` on Windows without elevated/Developer Mode symlink privilege).
+
+### Learning Event Recording & Retrieval (P04-T10 / P04-T10-R1)
+- **Event Types & Privacy**: `backend/tests/test_learning_events.py` (`test_all_10_event_types_idempotency_privacy_and_restart`) verifies all 10 canonical event types, `200` idempotent replay, `409` payload conflict, `ThreadPoolExecutor` concurrent duplicate submission, and `422` rejections for unapproved temporary-chat signals, raw transcript keys, and oversized payloads.
+- **Restart & Migration**: Verified across two separate `uvicorn` processes sharing a temporary SQLite database, plus `0004_learning_events` downgrade/re-upgrade (`test_02_migration_0004_downgrade_and_reupgrade`).
+- **Skipped Tests**: `test_symlink_in_managed_assets_is_rejected` (`test_backup.py`) remains skipped on Windows hosts without elevated/Developer Mode symlink privileges.
