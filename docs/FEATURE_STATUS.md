@@ -28,7 +28,8 @@
 | `P03-T02` | Define language-neutral concepts (`13ee572`) | **Verified** | `docs/CURRICULUM_DESIGN.md` updated with Concept model, cross-language mapping, and evidence separation |
 | `P03-T03` | Link language-specific topics to shared concepts (`4982bdf`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 7 (`Topic`-level `N:M` `Concept ↔ Topic` mapping model) |
 | `P03-T04` | Define learning objectives and prerequisites (`e1bcce3`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 8 (`LearningObjective` + `Topic` prerequisite graph & cycle validation) |
-| `P03-T05` | Define learning levels and curriculum sequencing | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 9 (`beginner`/`intermediate`/`advanced` levels, `sort_order`, free exploration) |
+| `P03-T05` | Define learning levels and curriculum sequencing (`5a8e843`) | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 9 (`beginner`/`intermediate`/`advanced` levels, `sort_order`, free exploration) |
+| `P03-T06` | Define educational content types | **Verified** | `docs/CURRICULUM_DESIGN.md` Section 10 (9 core content types, relationships, ordering, reuse, MVP alignment) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

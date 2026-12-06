@@ -123,3 +123,11 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; consistent with P03-T01 through P03-T04; no database models, migrations, APIs, UI, or seed data created.
+
+### P03-T06 — Define Educational Content Types
+- **Status**: Complete
+- **Changes**:
+  - Updated `docs/CURRICULUM_DESIGN.md` with Section 10 defining the 9 core educational content types (lecture sections, examples, syntax references, code demonstrations, summaries, common mistakes, question items, rubrics, revision assets), language-neutral vs. language-specific rules, ordering/reuse, representative examples, MVP alignment, and open decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; consistent with P03-T01 through P03-T05; no database models, migrations, APIs, UI, or seed data created.

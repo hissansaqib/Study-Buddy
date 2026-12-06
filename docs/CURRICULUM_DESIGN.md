@@ -215,3 +215,41 @@ Maintainers may reassign `difficulty_level`, update `sort_order`, or insert new 
 - **Language-neutral foundation:** `problem-decomposition` (`beginner`, `language_id = NULL`).
 - **Early exploration with advisory prerequisite:** `cpp-variables-and-types` can be explored immediately despite its `advisory` link to `problem-decomposition`.
 - **Mandatory prerequisite on recommended path:** `cpp-functions-and-scope` (`intermediate`) appears after `cpp-variables-and-types` and `cpp-conditionals` (`mandatory` prerequisites) in the recommended path.
+
+---
+
+## 10. Educational Content Types (`P03-T06`)
+
+### 10.1 Core Content Types
+| Content Type | Purpose | Language Scope | Primary Curriculum Link | Payload Shape |
+|---|---|---|---|---|
+| **1. Lecture sections** | Structured explanations in a learning sequence | Language-neutral or language-specific | `Topic` / `Subtopic` + `LearningObjective` | Structured markdown/text |
+| **2. Examples** | Illustrative examples explaining an idea | Language-neutral or language-specific | `Topic` / `Concept` / `LectureSection` | Text + optional code |
+| **3. Syntax references** | Language-specific syntax rules & quick reference | Language-specific (`cpp` / `python`) | `Topic` (+ `Concept` via mapping) | Structured text + code |
+| **4. Code demonstrations** | Executable/traceable code with expected output/behavior | Language-specific (`cpp` / `python`) | `Topic` / `LearningObjective` | Code + expected output + trace notes |
+| **5. Summaries** | Concise recaps of key ideas | Language-neutral or language-specific | `Topic` / `Concept` | Concise markdown/bullet text |
+| **6. Common mistakes** | Recurring misconceptions, errors, and corrections | Language-neutral or language-specific | `Topic` / `Concept` | Mistake + explanation + correction |
+| **7. Question items** | Prompts for MCQs, conceptual, output prediction, tracing, coding | Language-neutral or language-specific | `LearningObjective` (+ `Topic` / `Concept`) | Structured prompt + answer/test spec |
+| **8. Rubrics** | Evaluation criteria for open responses or coding work | Language-neutral or language-specific | `QuestionItem` | Structured criteria/weights |
+| **9. Revision assets** | Reusable flashcards, cheat-sheets, and quick-review prompts | Language-neutral or language-specific | `Topic` / `Concept` / `LearningObjective` | Structured review cards/text |
+
+### 10.2 Relationships, Ordering & Reuse
+- **Hierarchy & Objective Links:** Content items attach to a `Topic` (and optionally `Subtopic`) or `Concept`, and may link to one or more `LearningObjective` records (`N:M`) so assessments and revision target measurable outcomes.
+- **Cross-Language Rule:** Language-neutral content (`language_id IS NULL`) attaches to a `Concept` or language-neutral `Topic`; language-specific content (`cpp` / `python`) attaches to a language-specific `Topic` and inherits conceptual context via `Concept ↔ Topic` (`P03-T03`).
+- **Ordering:** Lecture sections, examples, and demonstrations use explicit integer `sort_order` scoped to their parent `Topic` (or parent `LectureSection`).
+- **Reuse:** Content items have independent `id`/`slug` identities and can be referenced across multiple topics without duplicating their identity.
+
+### 10.3 Representative Examples
+- **Language-neutral explanation:** Lecture section on `concept-variables-and-data-types` explaining named storage and value types without language syntax.
+- **Syntax references:** `cpp-variables-and-types` (`int x = 5; const double pi = 3.14;`) vs. `python-variables-and-types` (`x = 5; pi: float = 3.14`).
+- **Code demonstration:** C++ snippet demonstrating integer division (`5 / 2`) with expected output `2` and trace note.
+- **Common mistake:** C++ uninitialized local variable (`int x;`) vs. Python `NameError` before assignment.
+- **Question item:** Output-prediction question linked to `obj-cpp-declare-primitive-vars`.
+- **Revision asset:** Concise summary card for `cpp-variables-and-types` covering primitive types, `const`, and `auto`.
+
+### 10.4 MVP Alignment
+All nine content types support the approved MVP modules: structured lectures & AI-assisted tutoring (lecture sections, examples, syntax references, summaries, common mistakes), coding practice & tracing (code demonstrations, rubrics), assessments (question items, rubrics), and revision (summaries, revision assets).
+
+### 10.5 Unresolved Decisions (Deferred to `P03-T07`–`T09` / Implementation)
+1. **Storage Format:** Whether content payloads are stored as normalized JSON/markdown columns in SQLite or hybrid file-backed assets under `generated_content/`.
+2. **Versioning & Provenance:** Exact schema for content versioning, curated vs. AI-generated provenance, and validation states (addressed in `P03-T07`–`P03-T09`).
