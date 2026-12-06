@@ -141,3 +141,31 @@ Every `details` object is bounded (max 16 KB) and strictly typed by `event_type`
 - **Storage & Authority:** Both `occurred_at` and `recorded_at` are stored as UTC (`DateTime(timezone=True)`). `recorded_at` is always server-assigned; `occurred_at` is caller-supplied (defaulting to `recorded_at` if omitted).
 - **Validation & Delayed Events:** `occurred_at` may precede `recorded_at` for delayed/offline retries (so `occurred_at` order may differ from `recorded_at` order). Future `occurred_at` (> 5 minutes ahead of server UTC) or implausibly old timestamps (before `2024-01-01T00:00:00Z`) are rejected (`422`).
 - **Tie-Breaking & Display:** Deterministic ordering uses `(occurred_at ASC, recorded_at ASC, event_id ASC)`. The UI converts stored UTC timestamps to the user's local timezone at display time only.
+
+---
+
+## 9. Evidence-to-Curriculum References (`P04-T04`)
+
+### 9.1 Reference Types & Integrity
+- **Required:** `student_id` (`students.id`), `source_module`.
+- **Conditionally Required:** `content_item_id` + `content_version_id` (required for content-backed assessments, demonstrations, and revision items).
+- **Optional:** `subject_id`, `topic_id`, `subtopic_id`, `concept_id`, `learning_objective_id`, `language_slug`, `session_id`, `original_event_id` (all nullable FKs with `ON DELETE RESTRICT` where FK-backed).
+- **Historical Immutability:** References on a recorded event are immutable facts. Archiving a `Topic`/`Concept` or superseding a `ContentVersion` never rewrites or deletes historical events.
+
+### 9.2 Valid & Invalid Reference Combinations
+- **Valid:**
+  - Language-specific `topic_id` + matching `language_slug`.
+  - Language-neutral `topic_id` (`language_id IS NULL`) + `language_slug IS NULL` (or explicit `language_slug` when practicing a neutral concept in a chosen language).
+  - Language-specific implementation evidence linked to a shared `concept_id` (without transferring mastery to other languages).
+  - `topic_id` without `subtopic_id`.
+  - Approved chat signal (`tutor.permanent_chat.signal_approved` / `tutor.temporary_chat.signal_approved`) without `content_version_id`.
+- **Rejected (`422`):**
+  - `topic_id` whose `language_id` disagrees with `language_slug`.
+  - `subtopic_id` belonging to a different `topic_id`.
+  - `learning_objective_id` belonging to a different `topic_id`.
+  - `content_version_id` belonging to a different `content_item_id`.
+  - Cross-language references implying mastery transfer.
+
+### 9.3 Evidence Attribution Boundaries
+- Direct source (`source_module`), curriculum context (`topic_id`, `concept_id`, `learning_objective_id`), and downstream profile projections remain distinct.
+- An event provides evidence only for the explicitly referenced `concept_id` / `learning_objective_id`—never automatically fan-out-attributed to every concept mapped to a topic.
