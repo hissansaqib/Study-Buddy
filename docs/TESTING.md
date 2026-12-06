@@ -1,0 +1,25 @@
+# Study Buddy — Testing and Quality Checks
+
+**Last Updated:** `2026-12-06` (`P01-T03`)
+
+## Frontend Commands (from `frontend/`)
+- **Install dependencies:** `npm install`
+- **Development server:** `npm run dev -- --host 127.0.0.1 --port 5173`
+- **TypeScript check & production build:** `npm run build` (`tsc -b && vite build`)
+- **Automated unit tests:** `npm test` (`node --test src/shell.test.ts`)
+
+## Backend Commands (from `backend/`)
+- **Activate venv (PowerShell):** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\Activate.ps1"`
+- **Install dependencies:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m pip install -r requirements.txt`
+- **Development server:** `& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`
+- **Health endpoint check:** `Invoke-RestMethod -Uri http://127.0.0.1:8000/api/health`
+- **Automated backend tests:** *Not yet configured* (planned for Phase 2+).
+
+## Manual Browser Smoke Verification Steps
+1. Start backend (`127.0.0.1:8000`) and frontend (`127.0.0.1:5173`).
+2. Visit all 10 sidebar routes and confirm active-link highlighting updates.
+3. Directly open/refresh `http://127.0.0.1:5173/topics` and confirm it renders without 404.
+4. Visit `http://127.0.0.1:5173/nonexistent` and confirm the 404 page renders.
+5. Toggle Dark/Light theme, refresh the page, and confirm the selected theme persists.
+6. Resize browser width below `768px` and confirm sidebar wraps cleanly.
+7. Confirm the System Status panel displays `Status: ok`.

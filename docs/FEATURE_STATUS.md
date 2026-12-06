@@ -1,0 +1,16 @@
+# Study Buddy — Feature Status
+
+**Current Phase:** Phase 1 — Repository, Application Skeleton and Navigation Shell  
+**Last Updated:** `2026-12-06` (`P01-T03`)
+
+## Phase 0 & Phase 1 Task Status
+
+| ID | Description | Status | Notes |
+|---|---|---|---|
+| `P00-T01`–`P00-T13` | Phase 0 reconnaissance, traceability, Alternative C scope, evaluations, ADRs, NFRs, exit gate | **Verified** | Phase 0 Exit Gate: `PASS` (`docs/P00-T12_PHASE0_EXIT_GATE_REVIEW.md`) |
+| `P01-T01` | Initialize Study Buddy application foundation (`b7f438f`) | **Implemented** | Reported passing; independent diff review pending |
+| `P01-T02` | Build application navigation shell (`d2999f2`) | **Implemented** | Reported passing; independent diff review pending |
+| `P01-T03` | Development standards, documentation, and quality checks | **In Progress** | Establishing `AGENTS.md`, `ARCHITECTURE.md`, `FEATURE_STATUS.md`, `IMPLEMENTATION_LOG.md`, `TESTING.md` |
+
+## Learning Modules (17 Consolidated Modules)
+All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
