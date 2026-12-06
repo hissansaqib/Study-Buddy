@@ -164,7 +164,7 @@ class OllamaProviderTests(unittest.TestCase):
 
     def test_ai_status_endpoint_returns_sanitized_schema(self) -> None:
         from app.api.ai import get_ai_status
-        res = get_ai_status()
+        res = get_ai_status(provider=OllamaProvider())
         self.assertIn(res.status_code, {"ready", "model_missing", "runtime_unavailable", "status_error"})
         self.assertIsInstance(res.runtime_available, bool)
         self.assertIsInstance(res.model_available, bool)
