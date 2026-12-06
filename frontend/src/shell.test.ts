@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { APP_ROUTES, matchRoute } from "./routes.ts";
 import { getInitialTheme, saveTheme, THEME_STORAGE_KEY } from "./theme.ts";
+import {
+  loadingBackendState,
+  offlineBackendState,
+  onlineBackendState,
+} from "./healthState.ts";
 
 test("all 10 required routes are defined and matchable", () => {
   assert.equal(APP_ROUTES.length, 10);
@@ -25,4 +30,24 @@ test("theme persistence respects saved choice and falls back to system preferenc
   saveTheme("dark", mockStorage);
   assert.equal(store.get(THEME_STORAGE_KEY), "dark");
   assert.equal(getInitialTheme(mockStorage, false), "dark");
+});
+
+test("backend health state transitions handle loading, online, and offline", () => {
+  const loading = loadingBackendState();
+  assert.equal(loading.kind, "loading");
+  assert.equal(loading.health, null);
+
+  const offline = offlineBackendState("Failed to fetch");
+  assert.equal(offline.kind, "offline");
+  assert.equal(offline.errorMessage, "Failed to fetch");
+
+  const online = onlineBackendState({
+    status: "ok",
+    app: "Study Buddy API",
+    version: "0.1.0",
+    database_path: "C:\\Users\\HISSAN\\AppData\\Local\\StudyBuddy\\data\\study_buddy.db",
+    database_configured: true,
+  });
+  assert.equal(online.kind, "online");
+  assert.equal(online.health?.status, "ok");
 });

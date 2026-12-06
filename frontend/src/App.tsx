@@ -1,22 +1,21 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { APP_ROUTES, matchRoute } from "./routes.ts";
 import { getInitialTheme, saveTheme, type Theme } from "./theme.ts";
-
-interface HealthResponse {
-  status: string;
-  app: string;
-  version: string;
-  database_path: string;
-  database_configured: boolean;
-}
+import { StatusState } from "./components/StatusState.tsx";
+import {
+  loadingBackendState,
+  offlineBackendState,
+  onlineBackendState,
+  type BackendState,
+  type HealthResponse,
+} from "./healthState.ts";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export default function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+  const [backend, setBackend] = useState<BackendState>(() => loadingBackendState());
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -29,15 +28,20 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  useEffect(() => {
+  const checkHealth = useCallback(() => {
+    setBackend(loadingBackendState());
     fetch(`${API_BASE}/api/health`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<HealthResponse>;
       })
-      .then((data) => setHealth(data))
-      .catch((err: Error) => setHealthError(err.message));
+      .then((data) => setBackend(onlineBackendState(data)))
+      .catch((err: Error) => setBackend(offlineBackendState(err.message)));
   }, []);
+
+  useEffect(() => {
+    checkHealth();
+  }, [checkHealth]);
 
   const navigate = (e: MouseEvent<HTMLAnchorElement>, path: string) => {
     e.preventDefault();
@@ -80,25 +84,49 @@ export default function App() {
 
       <main className="main-content">
         {activeRoute ? (
-          <section className="panel">
-            <h2>{activeRoute.label}</h2>
-            <p className="muted">{activeRoute.description}</p>
-          </section>
+          <StatusState
+            variant="empty"
+            title={activeRoute.label}
+            message={activeRoute.description}
+          />
         ) : (
-          <section className="panel">
-            <h2>404 — Page Not Found</h2>
-            <p className="muted">No route matches <code>{pathname}</code>.</p>
-          </section>
+          <StatusState
+            variant="not-found"
+            title="404 — Page Not Found"
+            message={`No route matches "${pathname}".`}
+            actionLabel="Return to Dashboard"
+            onAction={() => {
+              window.history.pushState({}, "", "/");
+              setPathname("/");
+            }}
+          />
         )}
 
-        <section className="panel" aria-label="Backend Health Status">
-          <h3>System Status</h3>
-          {healthError && <p role="alert">Backend unreachable: {healthError}</p>}
-          {!healthError && !health && <p className="muted">Checking backend health...</p>}
-          {health && (
-            <p className="muted">
-              {health.app} ({health.version}) — Status: <strong>{health.status}</strong>
-            </p>
+        <section aria-label="Backend Health Status">
+          {backend.kind === "loading" && (
+            <StatusState
+              variant="loading"
+              title="System Status"
+              message="Checking local backend health..."
+            />
+          )}
+          {backend.kind === "offline" && (
+            <StatusState
+              variant="offline"
+              title="Backend Unavailable"
+              message={`Local backend is unreachable (${backend.errorMessage ?? "network error"}).`}
+              actionLabel="Retry Connection"
+              onAction={checkHealth}
+            />
+          )}
+          {backend.kind === "online" && backend.health && (
+            <div className="panel">
+              <h3>System Status</h3>
+              <p className="muted">
+                {backend.health.app} ({backend.health.version}) — Status:{" "}
+                <strong>{backend.health.status}</strong>
+              </p>
+            </div>
           )}
         </section>
       </main>
