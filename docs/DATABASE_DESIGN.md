@@ -52,7 +52,7 @@ Phase 2 implements **only** local student identity and settings/preferences pers
 
 ## 3. SQLite Engine, Transactions & Backup Integrity
 - **Connection Pragmas:** Register a SQLAlchemy `connect` listener to execute `PRAGMA journal_mode=WAL;`, `PRAGMA foreign_keys=ON;`, and `PRAGMA busy_timeout=5000;`.
-- **Transaction Boundaries:** Provide a `get_db()` generator dependency that commits on success and rolls back on exception.
+- **Transaction Boundaries:** `get_db()` owns session lifecycle (always closes in `finally`, rolls back on exception). Write operations use `transaction_scope(db)` (`backend/app/db/session.py`) to commit **exactly once** at the logical boundary and roll back on any exception; read-only queries never commit. Unexpected `SQLAlchemyError`s are caught by a FastAPI exception handler (`backend/app/main.py`) returning HTTP `500` without leaking SQL/paths.
 - **Backup & Restore (`ADR-008`, `DATA-004`):** Coordinated backup using an application-level lock + `VACUUM INTO` + `manifest.json` (SHA-256 checksums, schema version) + staged restore with `PRAGMA integrity_check` and pre-restore safety copy.
 
 ---

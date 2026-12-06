@@ -45,5 +45,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `npm run build` (`2.71s`), `npm test` (`6/6` passing), and backend `unittest discover -s tests -v` (`6/6` passing on temporary SQLite DB). Real user DB untouched.
 
 ## `2026-12-06` — `P02-T05`: Centralize Configurable Local Storage Paths
+- **Commit:** `46aab9b` (verified `ee5df8a`)
 - **Summary:** Created `backend/app/storage_paths.py` (`resolve_storage_paths`, `ensure_db_parent_dir`, `StoragePathError`) resolving `data_root`, `db_path`, `generated_content_dir`, `code_dir`, and `database_url`; wired `backend/app/config.py` and `backend/alembic/env.py`.
-- **Checks:** `unittest discover -s tests -v` (`12/12` passing: `6` storage-path tests + `3` DB foundation + `3` API tests). Real user DB untouched.
+- **Checks:** `unittest discover -s tests -v` (`14/14` passing). Real user DB untouched.
+
+## `2026-12-06` — `P02-T06`: Standardize Transaction Boundaries & DB Error Handling
+- **Summary:** Added `transaction_scope(db)` in `backend/app/db/session.py`, standardized `student_repo.py` writes to commit once per logical operation, and added a global `SQLAlchemyError` handler in `backend/app/main.py` returning HTTP 500 without leaking internal SQL/paths.
+- **Checks:** `unittest discover -s tests -v` (`17/17` passing: `3` transaction/rollback tests + `8` storage-path + `3` DB foundation + `3` API tests). Real user DB untouched.

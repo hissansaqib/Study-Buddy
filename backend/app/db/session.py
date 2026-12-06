@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from contextlib import contextmanager
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -35,3 +36,14 @@ def get_db() -> Generator[Session, None, None]:
         raise
     finally:
         db.close()
+
+
+@contextmanager
+def transaction_scope(db: Session) -> Generator[Session, None, None]:
+    """Commit once on success; roll back on any exception."""
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
