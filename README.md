@@ -1,0 +1,30 @@
+# Study Buddy
+
+An AI-powered personalized programming learning companion (local-first modular monolith).
+
+## Phase 1 Foundation Setup
+
+### Prerequisites
+- **Node.js:** `v24.20.0` / `npm 11.19.0`
+- **Python:** Standard Windows CPython `3.12.10` (`py -3.12`)
+
+### Backend Setup & Startup
+Create the virtual environment **outside** the OneDrive workspace (e.g. `%LOCALAPPDATA%\StudyBuddy\venv`):
+```powershell
+py -3.12 -m venv "$env:LOCALAPPDATA\StudyBuddy\venv"
+& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m pip install -r backend\requirements.txt
+Push-Location backend
+& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+Health endpoint: `http://127.0.0.1:8000/api/health`
+
+### Frontend Setup & Startup
+```powershell
+Push-Location frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+Frontend URL: `http://127.0.0.1:5173`
+
+### Data & Database Location
+By default, active application data and the SQLite database reside in `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive). Override via `.env` (see `.env.example`).
