@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
-import { APP_ROUTES, matchRoute } from "./routes.ts";
+import { APP_ROUTES, extractTopicSlug, matchRoute } from "./routes.ts";
 import { getInitialTheme, resolveTheme, saveTheme, type Theme } from "./theme.ts";
 import { StatusState } from "./components/StatusState.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
+import { TopicsPage } from "./components/TopicsPage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -130,6 +131,17 @@ export default function App() {
               error={settingsError}
               onRetry={() => void initializeApp()}
               onSave={handleSaveSettings}
+            />
+          ) : activeRoute.path === "/topics" ? (
+            <TopicsPage
+              apiBase={API_BASE}
+              topicSlug={extractTopicSlug(pathname)}
+              preferredLanguage={settings?.preferred_language ?? "python"}
+              onNavigateTopic={(slug) => {
+                const target = slug ? `/topics/${encodeURIComponent(slug)}` : "/topics";
+                window.history.pushState({}, "", target);
+                setPathname(target);
+              }}
             />
           ) : (
             <StatusState

@@ -1,0 +1,212 @@
+import json
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models.curriculum import (
+    Concept,
+    ContentItem,
+    ContentVersion,
+    LearningObjective,
+    ProgrammingLanguage,
+    Subject,
+    Subtopic,
+    Topic,
+    TopicConcept,
+    TopicPrerequisite,
+)
+from app.schemas.curriculum import (
+    ConceptDetail,
+    LanguageSummary,
+    LearningObjectiveDetail,
+    PrerequisiteDetail,
+    PublishedContentDetail,
+    SubjectSummary,
+    SubtopicDetail,
+    TopicDetailResponse,
+    TopicSummary,
+)
+
+router = APIRouter(prefix="/api/curriculum", tags=["curriculum"])
+
+ELIGIBLE_CANONICAL_SOURCES = ("curated", "imported", "ai_reviewed")
+
+
+@router.get("/subjects", response_model=list[SubjectSummary])
+def list_subjects(db: Session = Depends(get_db)) -> list[SubjectSummary]:
+    rows = db.execute(
+        select(Subject).where(Subject.is_active.is_(True)).order_by(Subject.sort_order, Subject.slug)
+    ).scalars().all()
+    return [SubjectSummary.model_validate(r) for r in rows]
+
+
+@router.get("/languages", response_model=list[LanguageSummary])
+def list_languages(db: Session = Depends(get_db)) -> list[LanguageSummary]:
+    rows = db.execute(
+        select(ProgrammingLanguage)
+        .where(ProgrammingLanguage.is_active.is_(True))
+        .order_by(ProgrammingLanguage.sort_order, ProgrammingLanguage.slug)
+    ).scalars().all()
+    return [LanguageSummary.model_validate(r) for r in rows]
+
+
+@router.get("/topics", response_model=list[TopicSummary])
+def list_topics(
+    subject_slug: str | None = Query(default=None),
+    language_slug: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[TopicSummary]:
+    stmt = select(Topic).where(Topic.is_active.is_(True))
+
+    if subject_slug is not None:
+        subj = db.execute(
+            select(Subject).where(Subject.slug == subject_slug, Subject.is_active.is_(True))
+        ).scalar_one_or_none()
+        if subj is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subject not found.")
+        stmt = stmt.where(Topic.subject_id == subj.id)
+
+    if language_slug is not None:
+        lang = db.execute(
+            select(ProgrammingLanguage).where(
+                ProgrammingLanguage.slug == language_slug,
+                ProgrammingLanguage.is_active.is_(True),
+            )
+        ).scalar_one_or_none()
+        if lang is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Programming language not found.")
+        stmt = stmt.where(or_(Topic.language_id == lang.id, Topic.language_id.is_(None)))
+
+    topics = db.execute(stmt.order_by(Topic.sort_order, Topic.slug)).scalars().all()
+    if not topics:
+        return []
+
+    topic_ids = [t.id for t in topics]
+    lang_map = {
+        r.id: r.slug
+        for r in db.execute(select(ProgrammingLanguage)).scalars().all()
+    }
+    sub_counts = dict(
+        db.execute(
+            select(Subtopic.topic_id, func.count(Subtopic.id))
+            .where(Subtopic.topic_id.in_(topic_ids), Subtopic.is_active.is_(True))
+            .group_by(Subtopic.topic_id)
+        ).all()
+    )
+    prereq_counts = dict(
+        db.execute(
+            select(TopicPrerequisite.topic_id, func.count(TopicPrerequisite.id))
+            .where(TopicPrerequisite.topic_id.in_(topic_ids))
+            .group_by(TopicPrerequisite.topic_id)
+        ).all()
+    )
+
+    return [
+        TopicSummary(
+            id=t.id,
+            slug=t.slug,
+            title=t.title,
+            description=t.description,
+            difficulty_level=t.difficulty_level,
+            sort_order=t.sort_order,
+            language_slug=lang_map.get(t.language_id) if t.language_id else None,
+            subtopic_count=sub_counts.get(t.id, 0),
+            prerequisite_count=prereq_counts.get(t.id, 0),
+        )
+        for t in topics
+    ]
+
+
+@router.get("/topics/{topic_slug}", response_model=TopicDetailResponse)
+def get_topic_detail(topic_slug: str, db: Session = Depends(get_db)) -> TopicDetailResponse:
+    topic = db.execute(
+        select(Topic).where(Topic.slug == topic_slug, Topic.is_active.is_(True))
+    ).scalar_one_or_none()
+    if topic is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.")
+
+    subj = db.execute(select(Subject).where(Subject.id == topic.subject_id)).scalar_one()
+    lang_map = {
+        r.id: r.slug
+        for r in db.execute(select(ProgrammingLanguage)).scalars().all()
+    }
+
+    subtopics = db.execute(
+        select(Subtopic)
+        .where(Subtopic.topic_id == topic.id, Subtopic.is_active.is_(True))
+        .order_by(Subtopic.sort_order, Subtopic.slug)
+    ).scalars().all()
+
+    concepts = db.execute(
+        select(Concept)
+        .join(TopicConcept, TopicConcept.concept_id == Concept.id)
+        .where(TopicConcept.topic_id == topic.id, Concept.is_active.is_(True))
+        .order_by(Concept.slug)
+    ).scalars().all()
+
+    objectives = db.execute(
+        select(LearningObjective)
+        .where(LearningObjective.topic_id == topic.id, LearningObjective.is_active.is_(True))
+        .order_by(LearningObjective.sort_order, LearningObjective.slug)
+    ).scalars().all()
+
+    prereq_rows = db.execute(
+        select(Topic.slug, Topic.title, TopicPrerequisite.strength)
+        .join(TopicPrerequisite, TopicPrerequisite.prerequisite_topic_id == Topic.id)
+        .where(TopicPrerequisite.topic_id == topic.id, Topic.is_active.is_(True))
+        .order_by(Topic.sort_order, Topic.slug)
+    ).all()
+
+    concept_ids = [c.id for c in concepts]
+    topic_or_concept_filter = (
+        or_(ContentItem.topic_id == topic.id, ContentItem.concept_id.in_(concept_ids))
+        if concept_ids
+        else (ContentItem.topic_id == topic.id)
+    )
+
+    content_rows = db.execute(
+        select(ContentItem, ContentVersion)
+        .join(ContentVersion, ContentItem.current_published_version_id == ContentVersion.id)
+        .where(
+            topic_or_concept_filter,
+            ContentItem.is_active.is_(True),
+            ContentItem.content_role == "canonical",
+            ContentVersion.status == "published",
+            ContentVersion.source_type.in_(ELIGIBLE_CANONICAL_SOURCES),
+        )
+        .order_by(ContentItem.sort_order, ContentItem.slug)
+    ).all()
+
+    return TopicDetailResponse(
+        id=topic.id,
+        slug=topic.slug,
+        title=topic.title,
+        description=topic.description,
+        difficulty_level=topic.difficulty_level,
+        sort_order=topic.sort_order,
+        subject_slug=subj.slug,
+        language_slug=lang_map.get(topic.language_id) if topic.language_id else None,
+        subtopics=[SubtopicDetail.model_validate(s) for s in subtopics],
+        concepts=[ConceptDetail.model_validate(c) for c in concepts],
+        learning_objectives=[LearningObjectiveDetail.model_validate(o) for o in objectives],
+        prerequisites=[
+            PrerequisiteDetail(topic_slug=slug, topic_title=title, strength=strength)
+            for slug, title, strength in prereq_rows
+        ],
+        content_items=[
+            PublishedContentDetail(
+                id=item.id,
+                slug=item.slug,
+                content_type=item.content_type,
+                language_slug=lang_map.get(item.language_id) if item.language_id else None,
+                sort_order=item.sort_order,
+                version_id=ver.id,
+                version_number=ver.version_number,
+                title=ver.title,
+                body=json.loads(ver.body_json),
+                source_type=ver.source_type,
+            )
+            for item, ver in content_rows
+        ],
+    )

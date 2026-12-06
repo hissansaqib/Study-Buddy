@@ -167,3 +167,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 39 tests in 9.957s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
   - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.
+
+### P03-T11 — Implement Curriculum Browsing and Topic Selection
+- **Status**: Complete
+- **Changes**:
+  - Backend: Created `backend/app/schemas/curriculum.py` and `backend/app/api/curriculum.py` (`GET /api/curriculum/subjects`, `GET /api/curriculum/languages`, `GET /api/curriculum/topics`, `GET /api/curriculum/topics/{topic_slug}`), filtering to active records and eligible `published` `canonical` content only; registered in `backend/app/main.py`.
+  - Frontend: Added curriculum API helpers in `frontend/src/api/client.ts`, `/topics/:slug` route matching in `frontend/src/routes.ts`, `frontend/src/components/TopicsPage.tsx`, and wired `/topics` in `frontend/src/App.tsx`.
+  - Tests: Added `backend/tests/test_curriculum_api.py`.
+  - Docs: Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests -v` (from `backend/`): `Ran 43 tests in 26.597s — OK (skipped=1)` (`42` passed, `1` skipped).
+  - Frontend: `npm test` (`6/6` passed) and `npm run build` (`tsc -b && vite build` succeeded).

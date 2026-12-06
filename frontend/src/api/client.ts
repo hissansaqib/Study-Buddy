@@ -129,3 +129,91 @@ export function patchSettings(
     fetchFn
   );
 }
+
+export interface SubjectSummary {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  sort_order: number;
+}
+
+export interface LanguageSummary {
+  id: string;
+  slug: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface TopicSummary {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  difficulty_level: DifficultyLevel;
+  sort_order: number;
+  language_slug: string | null;
+  subtopic_count: number;
+  prerequisite_count: number;
+}
+
+export interface TopicDetail {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  difficulty_level: DifficultyLevel;
+  sort_order: number;
+  subject_slug: string;
+  language_slug: string | null;
+  subtopics: { id: string; slug: string; title: string; sort_order: number }[];
+  concepts: { id: string; slug: string; title: string; description: string }[];
+  learning_objectives: {
+    id: string;
+    slug: string;
+    title: string;
+    description: string;
+    objective_kind: string;
+    concept_id: string | null;
+    sort_order: number;
+  }[];
+  prerequisites: { topic_slug: string; topic_title: string; strength: string }[];
+  content_items: {
+    id: string;
+    slug: string;
+    content_type: string;
+    language_slug: string | null;
+    sort_order: number;
+    version_id: string;
+    version_number: number;
+    title: string;
+    body: Record<string, unknown>;
+    source_type: string;
+  }[];
+}
+
+export async function listCurriculumSubjects(apiBase = DEFAULT_API_BASE): Promise<SubjectSummary[]> {
+  return apiRequest<SubjectSummary[]>("/api/curriculum/subjects", {}, apiBase);
+}
+
+export async function listCurriculumLanguages(apiBase = DEFAULT_API_BASE): Promise<LanguageSummary[]> {
+  return apiRequest<LanguageSummary[]>("/api/curriculum/languages", {}, apiBase);
+}
+
+export async function listCurriculumTopics(
+  params: { subjectSlug?: string; languageSlug?: string },
+  apiBase = DEFAULT_API_BASE,
+): Promise<TopicSummary[]> {
+  const qs = new URLSearchParams();
+  if (params.subjectSlug) qs.set("subject_slug", params.subjectSlug);
+  if (params.languageSlug) qs.set("language_slug", params.languageSlug);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<TopicSummary[]>(`/api/curriculum/topics${query}`, {}, apiBase);
+}
+
+export async function getCurriculumTopicDetail(
+  topicSlug: string,
+  apiBase = DEFAULT_API_BASE,
+): Promise<TopicDetail> {
+  return apiRequest<TopicDetail>(`/api/curriculum/topics/${encodeURIComponent(topicSlug)}`, {}, apiBase);
+}

@@ -19,5 +19,15 @@ export const APP_ROUTES: AppRoute[] = [
 
 export function matchRoute(pathname: string): AppRoute | null {
   const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  if (normalized.startsWith("/topics/")) {
+    return APP_ROUTES.find((r) => r.path === "/topics") ?? null;
+  }
   return APP_ROUTES.find((r) => r.path === normalized) ?? null;
+}
+
+export function extractTopicSlug(pathname: string): string | null {
+  const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  if (!normalized.startsWith("/topics/")) return null;
+  const slug = normalized.slice("/topics/".length).trim();
+  return slug ? decodeURIComponent(slug) : null;
 }

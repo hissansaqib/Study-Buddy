@@ -1,0 +1,92 @@
+from pydantic import BaseModel, ConfigDict
+
+
+class SubjectSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    slug: str
+    title: str
+    description: str
+    sort_order: int
+
+
+class LanguageSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    slug: str
+    name: str
+    sort_order: int
+
+
+class TopicSummary(BaseModel):
+    id: str
+    slug: str
+    title: str
+    description: str
+    difficulty_level: str
+    sort_order: int
+    language_slug: str | None
+    subtopic_count: int
+    prerequisite_count: int
+
+
+class SubtopicDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    slug: str
+    title: str
+    sort_order: int
+
+
+class ConceptDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    slug: str
+    title: str
+    description: str
+
+
+class LearningObjectiveDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    slug: str
+    title: str
+    description: str
+    objective_kind: str
+    concept_id: str | None
+    sort_order: int
+
+
+class PrerequisiteDetail(BaseModel):
+    topic_slug: str
+    topic_title: str
+    strength: str
+
+
+class PublishedContentDetail(BaseModel):
+    id: str
+    slug: str
+    content_type: str
+    language_slug: str | None
+    sort_order: int
+    version_id: str
+    version_number: int
+    title: str
+    body: dict
+    source_type: str
+
+
+class TopicDetailResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    description: str
+    difficulty_level: str
+    sort_order: int
+    subject_slug: str
+    language_slug: str | None
+    subtopics: list[SubtopicDetail]
+    concepts: list[ConceptDetail]
+    learning_objectives: list[LearningObjectiveDetail]
+    prerequisites: list[PrerequisiteDetail]
+    content_items: list[PublishedContentDetail]
