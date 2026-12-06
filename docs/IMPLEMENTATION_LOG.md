@@ -20,5 +20,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `npm run build`, `npm test` (`3/3`), and backend `GET /api/health` passed.
 
 ## `2026-12-06` — `P01-T05`: Final Phase 1 Integration Verification and Exit Gate
+- **Commit:** `04106c9`
 - **Verdict:** **CONDITIONAL** (interactive browser verification could not run: Chrome `DevToolsActivePort` not found / remote debugging not enabled).
-- **Checks:** `npm run build` (`3.16s`), `npm test` (`3/3` passing), and live backend/frontend startup (`127.0.0.1:8000`, `127.0.0.1:5173`) passed. Manual browser checklist in `docs/TESTING.md` remains for Project Owner sign-off.
+- **Checks:** `npm run build` (`3.16s`), `npm test` (`3/3` passing), and live backend/frontend startup (`127.0.0.1:8000`, `127.0.0.1:5173`) passed.
+
+## `2026-12-06` — `P01-T06`: Close Phase 1 After Manual Verification
+- **Verdict:** **PASS** — Phase 1 closed.
+- **Verification:** Owner-verified manual browser checks (`2026-12-06`) confirmed all 10 routes, sidebar navigation/active highlighting, direct navigation/refresh, 404 + Dashboard return, Dark/Light theme persistence, `<768px` responsive layout, and backend online/offline/retry states. Automated `npm run build` and `npm test` (`3/3`) remain passing.

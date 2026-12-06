@@ -12,7 +12,8 @@
 | `P01-T02` | Build application navigation shell (`d2999f2`) | **Implemented** | Reported passing; independent diff review pending |
 | `P01-T03` | Development standards, documentation, and quality checks (`9c15444`) | **Implemented** | `AGENTS.md` and core `docs/` created |
 | `P01-T04` | Shared UI states and shell verification (`79cb5a8`) | **Implemented** | Reusable `StatusState` (`loading`, `empty`, `error`, `not-found`, `offline`) + unit tests |
-| `P01-T05` | Final Phase 1 integration verification & exit gate | **CONDITIONAL** | Build, unit tests (`3/3`), and backend `/api/health` passed; interactive browser verification pending manual check |
+| `P01-T05` | Final Phase 1 integration verification & exit gate (`04106c9`) | **Verified** | Build, unit tests (`3/3`), and backend `/api/health` passed |
+| `P01-T06` | Close Phase 1 after manual verification | **PASS** | Owner-verified manual browser checks (`2026-12-06`) + all automated checks passed; Phase 1 closed |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

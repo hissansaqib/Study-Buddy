@@ -23,3 +23,12 @@
 5. Toggle Dark/Light theme, refresh the page, and confirm the selected theme persists.
 6. Resize browser width below `768px` and confirm sidebar wraps cleanly.
 7. Confirm the System Status panel displays `Status: ok`.
+
+### Owner-Verified Manual Browser Checks (`2026-12-06`, `P01-T06`)
+Confirmed working by the Project Owner (manual verification, not automated browser testing):
+- All 10 routes, sidebar navigation, and active highlighting
+- Direct navigation and page refresh
+- 404 page and **Return to Dashboard** action
+- Dark/light theme persistence across reload
+- Responsive layout below `768px`
+- Backend online status, offline detection, and recovery/retry
