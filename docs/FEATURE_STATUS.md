@@ -11,7 +11,8 @@
 | `P01-T01` | Initialize Study Buddy application foundation (`b7f438f`) | **Implemented** | Reported passing; independent diff review pending |
 | `P01-T02` | Build application navigation shell (`d2999f2`) | **Implemented** | Reported passing; independent diff review pending |
 | `P01-T03` | Development standards, documentation, and quality checks (`9c15444`) | **Implemented** | `AGENTS.md` and core `docs/` created |
-| `P01-T04` | Shared UI states and shell verification | **Verified** | Reusable `StatusState` (`loading`, `empty`, `error`, `not-found`, `offline`) + unit tests; browser smoke test pending manual run |
+| `P01-T04` | Shared UI states and shell verification (`79cb5a8`) | **Implemented** | Reusable `StatusState` (`loading`, `empty`, `error`, `not-found`, `offline`) + unit tests |
+| `P01-T05` | Final Phase 1 integration verification & exit gate | **CONDITIONAL** | Build, unit tests (`3/3`), and backend `/api/health` passed; interactive browser verification pending manual check |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

@@ -15,5 +15,10 @@ Chronological, append-only record of implementation tasks.
 - **Checks:** `npm run build` passed; `npm test` (`2/2`) passed; `GET /api/health` returned `ok`.
 
 ## `2026-12-06` — `P01-T04`: Complete Shared UI States and Shell Verification
+- **Commit:** `79cb5a8`
 - **Summary:** Added reusable `StatusState` component (`frontend/src/components/StatusState.tsx`) and `healthState.ts` (`loading`, `empty`, `error`, `not-found`, `offline` with retry action); wired into `App.tsx`; added `healthState` unit test in `shell.test.ts`.
-- **Checks:** `npm run build`, `npm test` (`3/3`), and backend `GET /api/health` passed. Live browser smoke verification was not run (manual steps in `docs/TESTING.md`).
+- **Checks:** `npm run build`, `npm test` (`3/3`), and backend `GET /api/health` passed.
+
+## `2026-12-06` — `P01-T05`: Final Phase 1 Integration Verification and Exit Gate
+- **Verdict:** **CONDITIONAL** (interactive browser verification could not run: Chrome `DevToolsActivePort` not found / remote debugging not enabled).
+- **Checks:** `npm run build` (`3.16s`), `npm test` (`3/3` passing), and live backend/frontend startup (`127.0.0.1:8000`, `127.0.0.1:5173`) passed. Manual browser checklist in `docs/TESTING.md` remains for Project Owner sign-off.
