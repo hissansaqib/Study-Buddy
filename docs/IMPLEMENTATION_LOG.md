@@ -62,3 +62,13 @@ Chronological, append-only record of implementation tasks.
 ## `2026-12-06` — `P02-T08`: Implement Safe Local Backup Restore
 - **Summary:** Created `backend/app/services/restore_service.py` (`restore_backup`) validating ZIP structure, `manifest.json` v1, sizes/SHA-256 checksums, path-traversal/duplicate/sidecar exclusions, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, and `alembic_version` in a sibling staging directory before atomic `os.replace` into a new destination (never overwriting or auto-activating active DB).
 - **Checks:** `unittest discover -s tests -v` (`28` passed, `1` skipped: `6` new restore tests + `22` existing). Real user DB untouched.
+
+### P02-T09 — Verify Fresh Initialization, Migration Upgrade and Recovery
+- **Status**: Complete
+- **Changes**:
+  - Added `backend/tests/test_db_lifecycle.py` covering fresh `alembic upgrade head` initialization, idempotent re-upgrade, baseline upgrade record preservation, missing/invalid/corrupt database handling (non-destructive, sanitized 500 responses), and clean-destination recovery.
+  - Extended `backend/tests/test_restore.py` (`test_07_reject_missing_db_payload_size_mismatch_and_cleanup_staging`) for missing DB payload, manifest size mismatch, and staging directory cleanup on failure.
+  - Updated `docs/TESTING.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest discover -s tests -v` (from `backend/`): `Ran 34 tests in 3.330s — OK (skipped=1)` (`test_symlink_in_managed_assets_is_rejected` skipped on Windows without elevated/Developer Mode symlink privilege).
+  - Real user database (`%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db`) untouched.

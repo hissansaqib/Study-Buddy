@@ -32,3 +32,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Dark/light theme persistence across reload
 - Responsive layout below `768px`
 - Backend online status, offline detection, and recovery/retry
+
+### Database Lifecycle, Migration & Failure Verification (P02-T09)
+- **Initialization & Migration**: `create_app()` does not auto-run migrations; initialize or upgrade via `alembic upgrade head` from `backend/`. `test_db_lifecycle.py` verifies fresh initialization, idempotent re-upgrades, baseline record preservation, and WAL/FK enforcement.
+- **Missing / Invalid / Corrupt DB Handling**: Missing parent directories, directory-as-DB paths, invalid/non-SQLite files, and corrupt databases raise `SQLAlchemyError` (or `StoragePathError` for invalid config) without silent fallback or replacement; FastAPI's `SQLAlchemyError` handler returns HTTP 500 `{"detail": "Internal database error."}` without exposing paths, SQL, or connection strings.
+- **Restore Edge Cases**: `test_restore.py` (`test_07_...`) additionally verifies missing database payload rejection, manifest size mismatch rejection, and `.restore_staging_*` cleanup on failure.

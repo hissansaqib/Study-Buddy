@@ -122,6 +122,37 @@ class RestoreServiceTests(unittest.TestCase):
         with self.assertRaises(RestoreError):
             restore_backup(dup, self.root / "dest_dup", self.paths)
 
+    def test_07_reject_missing_db_payload_size_mismatch_and_cleanup_staging(self) -> None:
+        no_db = self._rewrite_zip("no_db.zip", lambda zin, zout: [
+            zout.writestr(i.filename, zin.read(i.filename))
+            for i in zin.infolist()
+            if i.filename != "database/study_buddy.db"
+        ])
+        dest_no_db = self.root / "dest_no_db"
+        with self.assertRaises(RestoreError):
+            restore_backup(no_db, dest_no_db, self.paths)
+        self.assertFalse(dest_no_db.exists())
+        self.assertEqual(list(self.root.glob(".restore_staging_*")), [])
+
+        bad_size = self._rewrite_zip("bad_size.zip", lambda zin, zout: [
+            zout.writestr(
+                i.filename,
+                json.dumps({
+                    **json.loads(zin.read(i.filename)),
+                    "files": [
+                        {**f, "size": 999999} if f["path"] == "database/study_buddy.db" else f
+                        for f in json.loads(zin.read(i.filename))["files"]
+                    ],
+                }) if i.filename == "manifest.json" else zin.read(i.filename),
+            )
+            for i in zin.infolist()
+        ])
+        dest_bad_size = self.root / "dest_bad_size"
+        with self.assertRaises(RestoreError):
+            restore_backup(bad_size, dest_bad_size, self.paths)
+        self.assertFalse(dest_bad_size.exists())
+        self.assertEqual(list(self.root.glob(".restore_staging_*")), [])
+
 
 if __name__ == "__main__":
     unittest.main()
