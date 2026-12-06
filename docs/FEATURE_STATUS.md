@@ -52,7 +52,8 @@
 | `P05-T03` | Implement minimal local AI test request/response path (`06b1b59`, `76caa78`) | **Verified** | `POST /api/ai/test` (explicit-only, sanitized errors, no warm-up/persistence); `60` backend tests (`1` skipped) |
 | `P05-T04` | Centralize prompt templates and assign versions (`9c5c4e7`) | **Verified** | `PromptTemplateRegistry` (`prompt_templates.py`), `ai_diagnostic` v1; `63` backend tests (`1` skipped) |
 | `P05-T05` | Implement context assembly through explicit services (`c8212b8`) | **Verified** | `AIRequestContext` + `assemble_ai_context()` (`ai_context.py`); `65` backend tests (`1` skipped) |
-| `P05-T06` | Define structured request/response schemas for AI task families | **Verified** | `AITaskRequest`, `AITaskResponse`, `AIProvenance` (`schemas/ai.py`, 11 task families); `2/2` focused tests passing |
+| `P05-T06` | Define structured request/response schemas for AI task families (`6934067`) | **Verified** | `AITaskRequest`, `AITaskResponse`, `AIProvenance` (`schemas/ai.py`); `67` backend tests (`1` skipped) |
+| `P05-T07` | Implement structured AI response parsing and validation | **Verified** | `parse_ai_task_response()` (`ai_response_parser.py`, sanitized errors, provenance checks); `5/5` focused tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

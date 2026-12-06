@@ -65,3 +65,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Structured AI Task Schemas (P05-T06)
 - `backend/tests/test_ai_schemas.py` (`AISchemaTests`): verifies `AITaskRequest`, `AITaskResponse`, and `AIProvenance` across the 11 `AITaskFamily` literals, strict `extra="forbid"`, bounded text/collection lengths, and exact `template_version` provenance.
+
+### Structured AI Response Parsing & Validation (P05-T07)
+- `backend/tests/test_ai_response_parser.py` (`AIResponseParserTests`): verifies strict JSON & single-fence parsing, rejection of empty/malformed/truncated/prose-wrapped output, `extra="forbid"` schema checks, `task_family`/`template_id`/`template_version` provenance matching, and sanitized `AIResponseParseError` messages.

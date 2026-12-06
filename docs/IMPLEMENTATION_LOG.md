@@ -332,3 +332,11 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_schemas.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_schemas -v` (from `backend/`): `Ran 2 tests — OK`.
+
+### P05-T07 — Implement Structured AI Response Parsing and Validation
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/ai_response_parser.py` (`parse_ai_task_response`, `AIResponseParseError` with `invalid_output`, `invalid_json`, `invalid_schema`, `task_family_mismatch`, `provenance_mismatch`).
+  - Added `backend/tests/test_ai_response_parser.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_response_parser tests.test_ai_schemas -v` (from `backend/`): `Ran 5 tests — OK`.
