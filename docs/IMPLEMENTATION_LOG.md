@@ -429,3 +429,12 @@ Chronological, append-only record of implementation tasks.
 - **Changes**:
   - Created `docs/TEMPORARY_CHAT_DESIGN.md` defining the stateless `/api/temp-chat/*` architecture, reuse of Phase 5/6 AI infrastructure, strict non-persistence boundaries (no SQLite, logs, backups, or `localStorage`), and explicit user-approved educational-insight extraction via `POST /api/learning-events`.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+
+### P07-T02 — Implement Temporary Chat Backend APIs
+- **Status**: Complete
+- **Changes**:
+  - Registered `temp_chat_reply` (v1) and `temp_chat_extract_insights` (v1) in `backend/app/services/prompt_templates.py`.
+  - Created `backend/app/schemas/temp_chat.py` and `backend/app/api/temp_chat.py` (`/api/temp-chat/reply`, `/api/temp-chat/extract-insights`, `/api/temp-chat/approve-insights`), registered in `backend/app/main.py`.
+  - Added `backend/tests/test_temp_chat_api.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_temp_chat_api -v`: `Ran 3 tests — OK`.

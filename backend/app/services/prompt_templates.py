@@ -123,3 +123,32 @@ prompt_registry.register(
         ),
     )
 )
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="temp_chat_reply",
+        version=1,
+        description="Stateless temporary AI chat reply bounded to ephemeral conversation history.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor in an ephemeral temporary chat. "
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}. "
+            "Ephemeral history:\n{history}\n"
+            "Answer the latest student message clearly without inventing facts. "
+            "Return valid JSON matching AITaskResponse (task_family='conversation_response') for: {message}"
+        ),
+    )
+)
+prompt_registry.register(
+    PromptTemplate(
+        template_id="temp_chat_extract_insights",
+        version=1,
+        description="Extract candidate educational insights from an ephemeral temporary chat without returning raw transcript.",
+        template_text=(
+            "Review this ephemeral Study Buddy chat for topic '{topic_title}' and extract concise, structured "
+            "educational insights (concepts practiced, misunderstandings, or learning signals) into structured_items "
+            "and a brief summary_text. Do not copy raw chat transcripts. "
+            "Ephemeral history:\n{history}\n"
+            "Return valid JSON matching AITaskResponse (task_family='summary_revision')."
+        ),
+    )
+)
