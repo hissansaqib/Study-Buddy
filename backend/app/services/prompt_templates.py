@@ -152,3 +152,19 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="recommendation_explain",
+        version=1,
+        description="Rephrase a deterministic recommendation reason into a concise, supportive coaching note.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor. "
+            "Rephrase the following recommendation reason in 1-2 encouraging sentences without changing any facts, "
+            "target, or difficulty.\n"
+            "Target: {target_slug} ({activity_type}, {recommended_difficulty})\n"
+            "Deterministic Reason: {reason_summary}"
+        ),
+    )
+)

@@ -9,9 +9,13 @@ from app.repositories.student_repo import get_local_student
 from app.schemas.recommendation import (
     EvidenceRefResponse,
     RecommendationActionRequest,
+    RecommendationExplainResponse,
     RecommendationListResponse,
     RecommendationResponse,
 )
+from app.services.ai_admission import AIAdmissionBusyError, ai_admission
+from app.services.llm_provider import OllamaProvider
+from app.services.prompt_templates import prompt_registry
 from app.services.recommendation_service import (
     RULE_VERSION,
     InvalidRecommendationTransitionError,
@@ -160,3 +164,55 @@ def post_recommendation_action(
             },
         )
     return _to_response(rec)
+
+
+@router.post("/{recommendation_id}/explain", response_model=RecommendationExplainResponse)
+def post_recommendation_explain(
+    recommendation_id: str,
+    db: Session = Depends(get_db),
+) -> RecommendationExplainResponse:
+    student = _require_student(db)
+    rec = db.execute(
+        select(Recommendation).where(
+            Recommendation.id == recommendation_id,
+            Recommendation.student_id == student.id,
+        )
+    ).scalar_one_or_none()
+    if rec is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "RECOMMENDATION_NOT_FOUND",
+                "message": "Recommendation not found for active student.",
+                "recoverable": True,
+            },
+        )
+
+    try:
+        prompt = prompt_registry.get("recommendation_explain", 1).render(
+            target_slug=rec.target_slug,
+            activity_type=rec.activity_type,
+            recommended_difficulty=rec.recommended_difficulty,
+            reason_summary=rec.reason_summary,
+        )
+        with ai_admission.admit():
+            provider = OllamaProvider()
+            raw = provider.generate(prompt=prompt, timeout_seconds=15.0)
+        text = str(raw).strip() if raw is not None else ""
+        if not text or len(text) > 1000:
+            return RecommendationExplainResponse(
+                id=rec.id,
+                explanation=rec.reason_summary,
+                source="deterministic_fallback",
+            )
+        return RecommendationExplainResponse(
+            id=rec.id,
+            explanation=text,
+            source="ai",
+        )
+    except (AIAdmissionBusyError, Exception):
+        return RecommendationExplainResponse(
+            id=rec.id,
+            explanation=rec.reason_summary,
+            source="deterministic_fallback",
+        )

@@ -41,3 +41,9 @@ class RecommendationListResponse(BaseModel):
 class RecommendationActionRequest(BaseModel):
     action: Literal["accept", "dismiss", "defer", "complete"]
     defer_hours: int = Field(default=24, ge=1, le=168)
+
+
+class RecommendationExplainResponse(BaseModel):
+    id: str
+    explanation: str
+    source: Literal["ai", "deterministic_fallback"]

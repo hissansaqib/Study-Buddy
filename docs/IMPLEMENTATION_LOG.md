@@ -583,3 +583,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_recommendation_api -v`: `3/3` passing.
   - `python -m unittest discover -s tests`: `Ran 109 tests in 60.556s — OK (skipped=1)`.
+
+### P09-T06 — Implement Optional AI Recommendation Explanations
+- **Status**: Complete
+- **Changes**:
+  - Registered `recommendation_explain` v1 in `backend/app/services/prompt_templates.py`.
+  - Added `RecommendationExplainResponse` to `backend/app/schemas/recommendation.py`.
+  - Added `POST /api/recommendations/{recommendation_id}/explain` to `backend/app/api/recommendations.py` using `ai_admission.admit()` and `OllamaProvider.generate()`, with immediate deterministic fallback (`source="deterministic_fallback"`) on unavailable/busy/timeout/invalid output.
+  - Added `backend/tests/test_recommendation_explain.py` (`3/3` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_recommendation_explain -v`: `3/3` passing.
+  - `python -m unittest discover -s tests`: `Ran 112 tests in 63.439s — OK (skipped=1)`.
