@@ -1537,3 +1537,78 @@ export async function fetchLearningAnalyticsOverview(
     `${apiBase}/api/analytics/overview${query ? `?${query}` : ""}`
   );
 }
+
+// --- Phase 17: Settings and Preferences ---
+
+export interface RuntimeSettingsSummary {
+  ai_provider: string;
+  ai_status_code: string;
+  ai_runtime_available: boolean;
+  ai_model_available: boolean;
+  ai_model: string;
+  ai_timeout_seconds: number;
+  ai_max_active: number;
+  cloud_ai_fallback_enabled: false;
+  has_custom_workspace_dir: boolean;
+  has_custom_backup_dir: boolean;
+  sandbox_available: boolean;
+  sandbox_runtime: string | null;
+  sandbox_isolation_enforced: true;
+}
+
+export interface AIDiagnosticResponse {
+  success: boolean;
+  status_code: string;
+  message: string;
+  response_text: string | null;
+  model: string | null;
+  provider: string | null;
+}
+
+export interface LocalBackupResponse {
+  filename: string;
+  created_at_utc: string;
+  size_bytes: number;
+  asset_count: number;
+}
+
+export async function patchStudent(
+  payload: { display_name?: string },
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<StudentProfile> {
+  return apiRequest<StudentProfile>(
+    "/api/student",
+    { method: "PATCH", body: JSON.stringify(payload) },
+    baseUrl,
+    fetchFn
+  );
+}
+
+export async function fetchRuntimeSettings(
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<RuntimeSettingsSummary> {
+  return apiRequest<RuntimeSettingsSummary>("/api/settings/runtime", { method: "GET" }, baseUrl, fetchFn);
+}
+
+export async function resetStudentSettings(
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<StudentSettings> {
+  return apiRequest<StudentSettings>("/api/settings/reset", { method: "POST" }, baseUrl, fetchFn);
+}
+
+export async function runAiDiagnosticTest(
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<AIDiagnosticResponse> {
+  return apiRequest<AIDiagnosticResponse>("/api/ai/test", { method: "POST" }, baseUrl, fetchFn);
+}
+
+export async function createLocalBackup(
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<LocalBackupResponse> {
+  return apiRequest<LocalBackupResponse>("/api/backup", { method: "POST" }, baseUrl, fetchFn);
+}

@@ -4,16 +4,21 @@ import { APP_ROUTES, matchRoute } from "./routes.ts";
 import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./theme.ts";
 import {
   ApiError,
+  createLocalBackup,
   ensureLocalStudentAndSettings,
   fetchLearningAnalyticsOverview,
   fetchPersonalizedRevisionQueue,
   fetchRevisionCatalog,
   fetchRevisionSheet,
+  fetchRuntimeSettings,
   patchSettings,
+  patchStudent,
   recordRevisionActivity,
   requestPersonalizedRevisionExplain,
   requestRevisionAISummary,
   resetInitLock,
+  resetStudentSettings,
+  runAiDiagnosticTest,
 } from "./api/client.ts";
 import {
   buildRevisionCodingLabHandoff,
@@ -33,6 +38,11 @@ import {
   formatAnalyticsWindowLabel,
   formatEvidenceTrendLabel,
 } from "./analyticsHelpers.ts";
+import {
+  formatBackupSize,
+  validateDisplayName,
+  validateSafeDirPreference,
+} from "./settingsHelpers.ts";
 import {
   loadingBackendState,
   offlineBackendState,
@@ -1552,6 +1562,131 @@ test("fetchLearningAnalyticsOverview sends window/language filters and handles 4
         }),
       /STUDENT_NOT_FOUND/
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("settings validation helpers reject blank names, traversal, and control characters", () => {
+  assert.equal(validateDisplayName("   "), "Display name cannot be empty.");
+  assert.equal(validateDisplayName("x".repeat(121)), "Display name must be 120 characters or fewer.");
+  assert.equal(validateDisplayName("Hissan"), null);
+
+  assert.equal(validateSafeDirPreference(""), null);
+  assert.equal(validateSafeDirPreference("D:\\StudyBuddyWorkspaces"), null);
+  assert.equal(
+    validateSafeDirPreference("../escape"),
+    "Directory path must not contain '..' traversal segments."
+  );
+  assert.equal(
+    validateSafeDirPreference("C:\\dir\x00bad"),
+    "Directory path must not contain control characters."
+  );
+  assert.equal(formatBackupSize(512), "512 B");
+  assert.equal(formatBackupSize(2048), "2.0 KB");
+});
+
+test("settings runtime, student patch, reset, AI test, and backup API clients work cleanly", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/student") && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        return new Response(
+          JSON.stringify({
+            id: "s-1",
+            display_name: body.display_name,
+            is_active: true,
+            created_at: "2026-12-07T00:00:00Z",
+            updated_at: "2026-12-07T01:00:00Z",
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/settings/runtime")) {
+        return new Response(
+          JSON.stringify({
+            ai_provider: "ollama",
+            ai_status_code: "ready",
+            ai_runtime_available: true,
+            ai_model_available: true,
+            ai_model: "qwen2.5-coder:7b",
+            ai_timeout_seconds: 30,
+            ai_max_active: 1,
+            cloud_ai_fallback_enabled: false,
+            has_custom_workspace_dir: true,
+            has_custom_backup_dir: false,
+            sandbox_available: false,
+            sandbox_runtime: null,
+            sandbox_isolation_enforced: true,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/settings/reset") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            id: "set-1",
+            student_id: "s-1",
+            theme: "system",
+            preferred_explanation_style: "balanced",
+            preferred_difficulty: "beginner",
+            preferred_language: "python",
+            workspace_dir: null,
+            backup_dir: null,
+            created_at: "2026-12-07T00:00:00Z",
+            updated_at: "2026-12-07T02:00:00Z",
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/ai/test") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            status_code: "ollama_unreachable",
+            message: "Ollama is offline.",
+            response_text: null,
+            model: "qwen2.5-coder:7b",
+            provider: "ollama",
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/backup") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            filename: "study_buddy_backup_20261207.zip",
+            created_at_utc: "2026-12-07T02:00:00Z",
+            size_bytes: 4096,
+            asset_count: 2,
+          }),
+          { status: 201 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const student = await patchStudent({ display_name: "Updated Name" }, "http://127.0.0.1:8000");
+    assert.equal(student.display_name, "Updated Name");
+
+    const runtime = await fetchRuntimeSettings("http://127.0.0.1:8000");
+    assert.equal(runtime.cloud_ai_fallback_enabled, false);
+    assert.equal(runtime.sandbox_isolation_enforced, true);
+    assert.equal(runtime.ai_model, "qwen2.5-coder:7b");
+
+    const reset = await resetStudentSettings("http://127.0.0.1:8000");
+    assert.equal(reset.theme, "system");
+    assert.equal(reset.workspace_dir, null);
+
+    const aiTest = await runAiDiagnosticTest("http://127.0.0.1:8000");
+    assert.equal(aiTest.success, false);
+    assert.equal(aiTest.status_code, "ollama_unreachable");
+
+    const backup = await createLocalBackup("http://127.0.0.1:8000");
+    assert.equal(backup.filename, "study_buddy_backup_20261207.zip");
+    assert.equal(backup.asset_count, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }

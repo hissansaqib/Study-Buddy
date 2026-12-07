@@ -274,3 +274,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### Settings and Preferences Backend (P17-T02)
 - `python -m unittest tests.test_settings_preferences_api -v` (`4/4` passing): verifies `ConfigDict(extra="forbid")` on `StudentCreate`, `StudentUpdate`, and `SettingsUpdate`, safe path validation (rejecting `..` traversal, null bytes, and control characters), `404` when active student is missing, partial updates, `POST /api/settings/reset` preserving learning events/profile/code library, and sanitized `GET /api/settings/runtime` (no raw custom paths or internal URLs, `cloud_ai_fallback_enabled=false`, `sandbox_isolation_enforced=true`).
 - Full backend suite: `python -m unittest discover -s tests` — `172` tests passing (`1` skipped).
+
+### Settings and Preferences Frontend (P17-T03)
+- `npm test` (`28/28` passing): verifies `settingsHelpers.ts` validation (`validateDisplayName`, `validateSafeDirPreference` rejecting `..` traversal and control characters, `formatBackupSize`) and typed client functions (`patchStudent`, `fetchRuntimeSettings`, `resetStudentSettings`, `runAiDiagnosticTest`, `createLocalBackup`).
+- `npm run build` (`tsc -b && vite build`): succeeded cleanly in `3.77s`.

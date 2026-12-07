@@ -18,7 +18,7 @@ export const APP_ROUTES: AppRoute[] = [
   { path: "/profile", label: "Learning Profile", description: "Persistent learning profile, concept mastery, skill dimensions, and evidence traceability." },
   { path: "/recommendations", label: "Recommendations", description: "Personalized next topics, practice activities, and revision priorities." },
   { path: "/chat-history", label: "Chat History", description: "Saved permanent topic-based AI conversations (planned for Phase 6)." },
-  { path: "/settings", label: "Settings", description: "Theme, explicit learning preferences, local AI configuration, and storage paths (planned for Phase 2 & 20)." },
+  { path: "/settings", label: "Settings", description: "Student identity, learning preferences, theme, local AI runtime status, and backup controls." },
 ];
 
 export function matchRoute(pathname: string): AppRoute | null {

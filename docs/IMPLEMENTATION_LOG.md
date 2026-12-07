@@ -1011,3 +1011,15 @@ Chronological, append-only record of implementation tasks.
   - `python -m unittest tests.test_settings_preferences_api -v`: `4/4` passing (`0.854s`).
   - `python -m unittest discover -s tests`: `Ran 172 tests in 71.685s — OK (skipped=1)`.
   - Zero database migrations added (`0008_code_library` remains head).
+
+### P17-T03 — Implement Settings and Preferences Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `RuntimeSettingsSummary`, `AIDiagnosticResponse`, `LocalBackupResponse` and client functions (`patchStudent`, `fetchRuntimeSettings`, `resetStudentSettings`, `runAiDiagnosticTest`, `createLocalBackup`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/settingsHelpers.ts` (`validateDisplayName`, `validateSafeDirPreference`, `formatBackupSize`).
+  - Upgraded `frontend/src/components/SettingsPage.tsx` and wired `student` + reset/update callbacks in `frontend/src/App.tsx` & `frontend/src/routes.ts`: supports `display_name`, theme, explanation style, difficulty, language, safe workspace/backup directory preferences, inline-confirmed **Reset Preferences**, read-only **Local AI & Sandbox Runtime** panel with **Test Local AI**, **Create Local Backup**, and persistent-vs-temporary data privacy notice.
+  - Added unit tests in `frontend/src/shell.test.ts` (`28/28` passing) and verified `tsc -b && vite build` (`3.77s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `28/28` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`3.77s`).

@@ -18,6 +18,7 @@ import {
   ensureLocalStudentAndSettings,
   patchSettings,
   type SettingsPatch,
+  type StudentProfile,
   type StudentSettings,
 } from "./api/client.ts";
 import {
@@ -34,6 +35,7 @@ export default function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   const [backend, setBackend] = useState<BackendState>(() => loadingBackendState());
+  const [student, setStudent] = useState<StudentProfile | null>(null);
   const [settings, setSettings] = useState<StudentSettings | null>(null);
   const [pendingLabHandoff, setPendingLabHandoff] = useState<CodingLabHandoff | null>(null);
   const [settingsLoading, setSettingsLoading] = useState<boolean>(true);
@@ -60,7 +62,8 @@ export default function App() {
       const healthData = (await healthRes.json()) as HealthResponse;
       setBackend(onlineBackendState(healthData));
 
-      const { settings: loaded } = await ensureLocalStudentAndSettings(API_BASE);
+      const { student: loadedStudent, settings: loaded } = await ensureLocalStudentAndSettings(API_BASE);
+      setStudent(loadedStudent);
       setSettings(loaded);
       setTheme(resolveTheme(loaded.theme));
     } catch (err) {
@@ -137,11 +140,18 @@ export default function App() {
         {activeRoute ? (
           activeRoute.path === "/settings" ? (
             <SettingsPage
+              apiBase={API_BASE}
+              student={student}
               settings={settings}
               loading={settingsLoading}
               error={settingsError}
               onRetry={() => void initializeApp()}
               onSave={handleSaveSettings}
+              onStudentUpdated={(updated) => setStudent(updated)}
+              onSettingsUpdated={(updated) => {
+                setSettings(updated);
+                setTheme(resolveTheme(updated.theme));
+              }}
             />
           ) : activeRoute.path === "/topics" ? (
             <TopicsPage
