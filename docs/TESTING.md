@@ -142,3 +142,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P09-T07 — Personalization Engine Frontend
 - `npm test` (`frontend/`): `17/17` passing (including `/recommendations` route & typed API client functions).
 - `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `2.60s`.
+
+### P09-T08 — Phase 9 Integration Verification & Exit Gate (PASS)
+- Full backend suite: `Ran 112 tests in 73.704s — OK (skipped=1)`.
+- Full frontend suite: `npm test` (`17/17` passing) + `npm run build` (`tsc -b && vite build` succeeded in `2.70s`).
+- Note: Live Ollama server and interactive browser checks were not executed in this automated gate; AI explanation paths were verified via mocked `OllamaProvider` and `ai_admission` tests.
