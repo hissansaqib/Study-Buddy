@@ -11,6 +11,7 @@ import { ProfilePage } from "./components/ProfilePage.tsx";
 import { RecommendationsPage } from "./components/RecommendationsPage.tsx";
 import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
+import { CrossLanguagePage } from "./components/CrossLanguagePage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -149,6 +150,15 @@ export default function App() {
                 const target = slug ? `/topics/${encodeURIComponent(slug)}` : "/topics";
                 window.history.pushState({}, "", target);
                 setPathname(target);
+              }}
+            />
+          ) : activeRoute.path === "/cross-language" ? (
+            <CrossLanguagePage
+              apiBase={API_BASE}
+              onOpenInCodingLab={(handoff) => {
+                setPendingLabHandoff(handoff);
+                window.history.pushState({}, "", "/coding-lab");
+                setPathname("/coding-lab");
               }}
             />
           ) : activeRoute.path === "/tutor" ? (

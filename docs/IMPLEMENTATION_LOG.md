@@ -810,3 +810,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_cross_language_api -v`: `5/5` passing.
   - `python -m unittest discover -s tests`: `Ran 139 tests in 95.700s — OK (skipped=1)`.
+
+### P13-T04 — Implement Cross-Language Learning Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `/api/cross-language/{concepts,compare}` client methods and types (`fetchCrossLanguageConcepts`, `compareCrossLanguageConcept`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/crossLanguageHelpers.ts` (`formatMasteryBadge`, `formatMappingLabel`, `buildCodingLabHandoff`) and `frontend/src/components/CrossLanguagePage.tsx` with concept search, mapping-status filter, Python 3.12 ↔ C++20 selector, side-by-side panels, syntax/semantic difference tables, separated conceptual/Python/C++ mastery badges, AI vs. deterministic fallback indicators, and in-memory "Try in Coding Lab" handoff.
+  - Registered `/cross-language` in `frontend/src/routes.ts` and wired `CrossLanguagePage` + `pendingLabHandoff` in `frontend/src/App.tsx`.
+  - Added frontend tests in `frontend/src/shell.test.ts` (`21/21` passing) and verified `tsc -b && vite build` (`7.55s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `21/21` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`7.55s`).

@@ -15,7 +15,7 @@ import {
 } from "./healthState.ts";
 
 test("all 12 required routes are defined and matchable", () => {
-  assert.equal(APP_ROUTES.length, 13);
+  assert.equal(APP_ROUTES.length, 14);
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
@@ -876,6 +876,157 @@ test("code library API client supports CRUD, search/filter query params, and err
     await assert.rejects(
       () => deleteCodeLibraryEntry("http://127.0.0.1:8000", "missing"),
       /CODE_ENTRY_NOT_FOUND/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("cross-language route, API client, mapping/mastery formatting, and Coding Lab handoff", async () => {
+  const { matchRoute } = await import("./routes.ts");
+  assert.equal(matchRoute("/cross-language")?.path, "/cross-language");
+
+  const {
+    fetchCrossLanguageConcepts,
+    compareCrossLanguageConcept,
+  } = await import("./api/client.ts");
+  const {
+    formatMasteryBadge,
+    formatMappingLabel,
+    buildCodingLabHandoff,
+  } = await import("./crossLanguageHelpers.ts");
+
+  // Mapping status and absent mastery formatting (never fabricated)
+  assert.equal(formatMappingLabel("complete"), "Python + C++ mapped");
+  assert.equal(formatMappingLabel("partial"), "Partial mapping");
+  assert.equal(formatMappingLabel("unmapped"), "Unmapped concept");
+  assert.equal(
+    formatMasteryBadge({ mastery_state: "insufficient_evidence", mastery_score: 0, evidence_count: 0 }),
+    "No evidence yet"
+  );
+  assert.equal(
+    formatMasteryBadge({ mastery_state: "proficient", mastery_score: 0.85, evidence_count: 4 }),
+    "proficient (85%, 4 evidence)"
+  );
+
+  // Client-side distinct language validation
+  await assert.rejects(
+    () =>
+      compareCrossLanguageConcept("http://127.0.0.1:8000", {
+        concept_slug: "concept-variables-and-data-types",
+        source_language: "python",
+        target_language: "python",
+      }),
+    /distinct/
+  );
+
+  const sampleComparison = {
+    concept: { id: "c1", slug: "concept-variables-and-data-types", title: "Variables and Data Types", description: "Named storage." },
+    source_language: "python" as const,
+    target_language: "cpp" as const,
+    mapping_status: "complete" as const,
+    mapping_notes: null,
+    generation_source: "fallback" as const,
+    fallback_reason: "ai_unavailable" as const,
+    provenance: null,
+    personalization: {
+      anchor_language: "python" as const,
+      mastery_by_language: {
+        conceptual: { mastery_state: "insufficient_evidence", mastery_score: 0, evidence_count: 0 },
+        python: { mastery_state: "proficient", mastery_score: 0.85, evidence_count: 4 },
+        cpp: { mastery_state: "insufficient_evidence", mastery_score: 0, evidence_count: 0 },
+      },
+      recurring_mistakes_by_language: { python: [], cpp: [] },
+      personalization_note: "Bridging from Python to C++.",
+    },
+    neutral_overview: "Variables bind names to values.",
+    languages: {
+      python: {
+        language_slug: "python" as const,
+        topic_slug: "python-variables-and-types",
+        topic_title: "Variables & Types (Python)",
+        explanation: "Dynamic typing.",
+        code_example: "x = 5\npi: float = 3.14",
+        example_notes: "Optional hints.",
+        common_mistakes: [],
+      },
+      cpp: {
+        language_slug: "cpp" as const,
+        topic_slug: "cpp-variables-and-types",
+        topic_title: "Variables & Types (C++)",
+        explanation: "Static typing.",
+        code_example: "int x = 5;\nconst double pi = 3.14;",
+        example_notes: "Initialize before use.",
+        common_mistakes: [],
+      },
+    },
+    syntax_differences: [{ aspect: "Types", python: "Dynamic", cpp: "Static" }],
+    semantic_differences: [{ aspect: "Division", python: "2.5", cpp: "2" }],
+  };
+
+  // Coding Lab handoff preserves language and code
+  const cppHandoff = buildCodingLabHandoff(sampleComparison, "cpp");
+  assert.equal(cppHandoff.language_slug, "cpp");
+  assert.equal(cppHandoff.code, "int x = 5;\nconst double pi = 3.14;");
+  assert.ok(cppHandoff.title.includes("C++20"));
+
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("/api/cross-language/concepts")) {
+        assert.ok(u.includes("q=var"));
+        assert.ok(u.includes("mapping_status=complete"));
+        return new Response(
+          JSON.stringify({
+            concepts: [
+              {
+                id: "c1",
+                slug: "concept-variables-and-data-types",
+                title: "Variables and Data Types",
+                description: "Named storage.",
+                mapping_status: "complete",
+                mapped_topics: { python: null, cpp: null },
+                mastery_by_language: sampleComparison.personalization.mastery_by_language,
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/api/cross-language/compare") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        if (body.concept_slug === "missing") {
+          return new Response(JSON.stringify({ detail: { code: "CONCEPT_NOT_FOUND" } }), { status: 404 });
+        }
+        return new Response(JSON.stringify(sampleComparison), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const listRes = await fetchCrossLanguageConcepts("http://127.0.0.1:8000", {
+      q: "var",
+      mapping_status: "complete",
+    });
+    assert.equal(listRes.concepts.length, 1);
+
+    const cmpRes = await compareCrossLanguageConcept("http://127.0.0.1:8000", {
+      concept_slug: "concept-variables-and-data-types",
+      source_language: "python",
+      target_language: "cpp",
+      use_ai: true,
+    });
+    assert.equal(cmpRes.generation_source, "fallback");
+    assert.equal(cmpRes.fallback_reason, "ai_unavailable");
+
+    await assert.rejects(
+      () =>
+        compareCrossLanguageConcept("http://127.0.0.1:8000", {
+          concept_slug: "missing",
+          source_language: "python",
+          target_language: "cpp",
+        }),
+      /CONCEPT_NOT_FOUND/
     );
   } finally {
     globalThis.fetch = originalFetch;

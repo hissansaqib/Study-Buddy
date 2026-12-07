@@ -208,3 +208,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P13-T03 — Cross-Language API Endpoints
 - `python -m unittest tests.test_cross_language_api -v`: `5/5` passing (route registration in `create_app()`, `/api/cross-language/concepts` listing with `mapping_status`/`q`/`limit`/`offset`, `404 STUDENT_NOT_FOUND` when no local student exists, `404 CONCEPT_NOT_FOUND`, `extra="forbid"` rejection of client-supplied `student_id` & unsupported languages, AI success & disabled/busy/unavailable/timeout/invalid fallback, zero fabricated `LearningEvent`s, and `/api/profile` + `/api/curriculum/topics` regression).
 - Full backend suite: `Ran 139 tests in 95.700s — OK (skipped=1)`.
+
+### P13-T04 — Cross-Language Learning Frontend
+- `npm test` (`frontend/`): `21/21` passing (including `/cross-language` route matching, `fetchCrossLanguageConcepts` with `q`/`mapping_status` filters, `compareCrossLanguageConcept` distinct-language validation & error handling, mapping/absent-mastery formatting, and in-memory `CodingLabHandoff` language/code preservation).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `7.55s`.

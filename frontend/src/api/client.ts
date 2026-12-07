@@ -929,3 +929,133 @@ export async function deleteCodeLibraryEntry(
     throw new Error(text || `Delete failed with status ${res.status}`);
   }
 }
+
+// --- Cross-Language Learning (P13) ---
+
+export type CrossLanguageSlug = "python" | "cpp";
+export type CrossLanguageMappingStatus = "complete" | "partial" | "unmapped";
+export type CrossLanguageFallbackReason =
+  | "ai_disabled"
+  | "ai_busy"
+  | "ai_unavailable"
+  | "ai_timeout"
+  | "ai_invalid_output";
+
+export interface MappedTopicSummary {
+  slug: string;
+  title: string;
+  difficulty_level: string;
+}
+
+export interface LanguageMasterySummary {
+  mastery_state: string;
+  mastery_score: number;
+  evidence_count: number;
+}
+
+export interface CrossLanguageConceptItem {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  mapping_status: CrossLanguageMappingStatus;
+  mapped_topics: Record<CrossLanguageSlug, MappedTopicSummary | null>;
+  mastery_by_language: Record<"conceptual" | "python" | "cpp", LanguageMasterySummary>;
+}
+
+export interface CrossLanguageConceptListResponse {
+  concepts: CrossLanguageConceptItem[];
+}
+
+export interface CrossLanguageComparePayload {
+  concept_slug: string;
+  source_language: CrossLanguageSlug;
+  target_language: CrossLanguageSlug;
+  use_ai?: boolean;
+  difficulty?: "beginner" | "intermediate" | "advanced" | null;
+  explanation_style?: "concise" | "step_by_step" | "example_first" | "analogy_rich" | null;
+}
+
+export interface CrossLanguageCommonMistake {
+  title: string;
+  mistake: string;
+  correction: string;
+}
+
+export interface CrossLanguageDifferenceItem {
+  aspect: string;
+  python: string;
+  cpp: string;
+}
+
+export interface CrossLanguagePanel {
+  language_slug: CrossLanguageSlug;
+  topic_slug: string | null;
+  topic_title: string | null;
+  explanation: string;
+  code_example: string;
+  example_notes: string;
+  common_mistakes: CrossLanguageCommonMistake[];
+}
+
+export interface CrossLanguageAIProvenance {
+  task_family: string;
+  template_id: string;
+  template_version: number;
+  model: string;
+  provider: string;
+  generated_at: string;
+  topic_slug: string | null;
+  concept_slug: string | null;
+}
+
+export interface CrossLanguagePersonalization {
+  anchor_language: CrossLanguageSlug;
+  mastery_by_language: Record<"conceptual" | "python" | "cpp", LanguageMasterySummary>;
+  recurring_mistakes_by_language: Record<CrossLanguageSlug, string[]>;
+  personalization_note: string;
+}
+
+export interface CrossLanguageCompareResponse {
+  concept: { id: string; slug: string; title: string; description: string };
+  source_language: CrossLanguageSlug;
+  target_language: CrossLanguageSlug;
+  mapping_status: CrossLanguageMappingStatus;
+  mapping_notes: string | null;
+  generation_source: "ai" | "fallback";
+  fallback_reason: CrossLanguageFallbackReason | null;
+  provenance: CrossLanguageAIProvenance | null;
+  personalization: CrossLanguagePersonalization;
+  neutral_overview: string;
+  languages: Record<CrossLanguageSlug, CrossLanguagePanel>;
+  syntax_differences: CrossLanguageDifferenceItem[];
+  semantic_differences: CrossLanguageDifferenceItem[];
+}
+
+export async function fetchCrossLanguageConcepts(
+  apiBase: string,
+  filters?: { mapping_status?: CrossLanguageMappingStatus; q?: string; limit?: number; offset?: number }
+): Promise<CrossLanguageConceptListResponse> {
+  const params = new URLSearchParams();
+  if (filters?.mapping_status) params.set("mapping_status", filters.mapping_status);
+  if (filters?.q) params.set("q", filters.q);
+  if (filters?.limit !== undefined) params.set("limit", String(filters.limit));
+  if (filters?.offset !== undefined) params.set("offset", String(filters.offset));
+  const qs = params.toString();
+  return recRequestJson<CrossLanguageConceptListResponse>(
+    `${apiBase}/api/cross-language/concepts${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function compareCrossLanguageConcept(
+  apiBase: string,
+  payload: CrossLanguageComparePayload
+): Promise<CrossLanguageCompareResponse> {
+  if (payload.source_language === payload.target_language) {
+    throw new Error("Source and target languages must be distinct (Python vs C++).");
+  }
+  return recRequestJson<CrossLanguageCompareResponse>(`${apiBase}/api/cross-language/compare`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
