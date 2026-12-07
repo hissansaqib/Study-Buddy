@@ -257,3 +257,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### Learning Analytics Backend Service (P16-T02)
 - `python -m unittest tests.test_analytics_service -v` (`4/4` passing): verifies empty-dataset null ratios and read-only guarantee, all time windows (`7d`, `30d`, `90d`, `all`), distinct `LearningEvent.id` counting (multiple `DerivedEvidence` rows per event), neutral revision/hint exclusion from assessed attempts and mastery, strict conceptual/Python/C++ and theoretical/practical separation, active-student isolation, snapshot trend `insufficient_history` (< 2 snapshots) vs. delta calculations, and contradictory-evidence counting.
 - Full backend suite: `python -m unittest discover -s tests` — `165` tests passing (`1` skipped).
+
+### Learning Analytics API (P16-T03)
+- `python -m unittest tests.test_analytics_api -v` (`3/3` passing): verifies `/api/analytics/overview` route registration, OpenAPI query parameter bounds (`window` enum `7d|30d|90d|all` default `30d`, `language_slug` enum `conceptual|python|cpp`, no `student_id`), `_require_student` `404 STUDENT_NOT_FOUND`, student isolation, privacy (no `details_json`/raw code exposure), and read-only execution.
+- Full backend suite: `python -m unittest discover -s tests` — `168` tests passing (`1` skipped).

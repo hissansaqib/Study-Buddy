@@ -958,3 +958,15 @@ Chronological, append-only record of implementation tasks.
   - `python -m unittest tests.test_analytics_service -v`: `4/4` passing (`1.284s`).
   - `python -m unittest discover -s tests`: `Ran 165 tests in 62.751s — OK (skipped=1)`.
   - Zero database migrations added (`0008_code_library` remains head).
+
+### P16-T03 — Implement Learning Analytics API
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/api/analytics.py` exposing `GET /api/analytics/overview` (`window` default `"30d"`, optional `language_slug`), guarded by `_require_student(db)` and delegating all calculations to `get_learning_analytics_overview()`.
+  - Registered `analytics_router` in `backend/app/main.py`.
+  - Created `backend/tests/test_analytics_api.py` (`3/3` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_analytics_api -v`: `3/3` passing (`0.707s`).
+  - `python -m unittest discover -s tests`: `Ran 168 tests in 59.950s — OK (skipped=1)`.
+  - Zero database migrations added (`0008_code_library` remains head).
