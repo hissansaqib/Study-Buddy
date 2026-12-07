@@ -77,3 +77,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### AI Output Provenance (P05-T10)
 - `backend/tests/test_ai_provenance.py` (`AIProvenanceTests`): verifies `build_trusted_provenance()` and `attach_trusted_provenance()` stamp authoritative backend `provider`, `model`, `template_id`, `template_version`, `task_family`, and UTC `generated_at`, override model-claimed provenance, survive JSON serialization roundtrips, and do not persist to the database.
+
+### Privacy-Aware AI Diagnostics (P05-T11)
+- `backend/tests/test_ai_diagnostics_logging.py` (`AIDiagnosticsLoggingTests`): verifies `log_ai_event()` emits only allowlisted operational fields (`event`, `provider`, `model`, `status_code`, `duration_ms`, `template_id`, `template_version`) without prompts, responses, or transcripts, and that logging failures do not break generation.
