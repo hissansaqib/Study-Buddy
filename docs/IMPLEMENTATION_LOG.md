@@ -673,3 +673,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `18/18` passing; `npm run build` (`tsc -b && vite build`) — passed in `3.01s`.
   - Requirements & Security Audit: 4 hint levels, 4 categories, personalized/generic modes, C++/Python separation, server-authoritative `LearningEvent` progression, Level 4 confirmation gate, AI + deterministic fallback, and privacy-safe event metadata all verified.
   - Limitations: Live Ollama runtime and interactive browser rendering were not executed in this automated gate.
+
+### P11-T01 — Coding Lab Architecture and Design
+- **Status**: Complete
+- **Changes**:
+  - Inspected Windows host environment: confirmed WSL2, Podman, and Docker are not currently installed.
+  - Created `docs/CODING_LAB_DESIGN.md` defining MVP scope (CodeMirror 6, C++20 & Python 3.12, `ExecutionAdapter` fail-closed `503 SANDBOX_UNAVAILABLE` until WSL2/Podman is installed, `/api/coding-lab/*`, `coding.execution.attempted` `LearningEvent`s, `HintPanel` integration), deferred Phase 12–14 scope, security mitigations, and P11-T02–T05 breakdown.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend or frontend implementation changes made.
