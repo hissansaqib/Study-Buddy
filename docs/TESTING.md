@@ -130,3 +130,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P09-T04 — Deterministic Recommendation Generation Engine
 - `python -m unittest tests.test_recommendation_service -v`: `5/5` passing (cold-start & prerequisite gating, remediation/balance & C++/Python separation, single-step difficulty bounds, 7-day dismissal cooldown & 24h deferral non-reset, rollback & student isolation).
 - Full backend suite: `Ran 106 tests in 67.770s — OK (skipped=1)`.
+
+### P09-T05 — Recommendation API
+- `python -m unittest tests.test_recommendation_api -v`: `3/3` passing (404 on missing student, lazy/explicit refresh & idempotency, lifecycle actions, 422 `defer_hours` validation, 409 invalid transition, 404 ownership/not-found).
+- Full backend suite: `Ran 109 tests in 60.556s — OK (skipped=1)`.

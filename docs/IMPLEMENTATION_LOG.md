@@ -571,3 +571,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_recommendation_service -v`: `5/5` passing.
   - `python -m unittest discover -s tests`: `Ran 106 tests in 67.770s — OK (skipped=1)`.
+
+### P09-T05 — Implement Recommendation API
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/recommendation.py` (`EvidenceRefResponse`, `RecommendationResponse`, `RecommendationListResponse`, `RecommendationActionRequest`).
+  - Added `InvalidRecommendationTransitionError` and `apply_recommendation_action()` to `backend/app/services/recommendation_service.py`.
+  - Created `backend/app/api/recommendations.py` (`GET /api/recommendations`, `POST /api/recommendations/refresh`, `POST /api/recommendations/{recommendation_id}/action`) and registered `recommendations_router` in `backend/app/main.py`.
+  - Added `backend/tests/test_recommendation_api.py` (`3/3` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_recommendation_api -v`: `3/3` passing.
+  - `python -m unittest discover -s tests`: `Ran 109 tests in 60.556s — OK (skipped=1)`.

@@ -464,3 +464,60 @@ def refresh_recommendations(
     for rec in created:
         db.refresh(rec)
     return created
+
+
+class InvalidRecommendationTransitionError(ValueError):
+    pass
+
+
+_ACTION_TO_STATUS = {
+    "accept": "accepted",
+    "dismiss": "dismissed",
+    "defer": "deferred",
+    "complete": "completed",
+}
+
+_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
+    "active": {"accepted", "dismissed", "deferred", "completed"},
+    "accepted": {"completed", "dismissed"},
+}
+
+
+def apply_recommendation_action(
+    db: Session,
+    student_id: str,
+    recommendation_id: str,
+    action: str,
+    *,
+    defer_hours: int = 24,
+    now: datetime | None = None,
+) -> Recommendation | None:
+    """Apply a lifecycle action to a student's recommendation."""
+    target_status = _ACTION_TO_STATUS.get(action)
+    if target_status is None:
+        raise InvalidRecommendationTransitionError(f"Unsupported action: {action}")
+
+    current_time = _ensure_utc(now or utc_now())
+    with transaction_scope(db):
+        rec = db.execute(
+            select(Recommendation).where(
+                Recommendation.id == recommendation_id,
+                Recommendation.student_id == student_id,
+            )
+        ).scalar_one_or_none()
+        if rec is None:
+            return None
+
+        allowed = _ALLOWED_TRANSITIONS.get(rec.status, set())
+        if target_status not in allowed:
+            raise InvalidRecommendationTransitionError(
+                f"Cannot transition recommendation from '{rec.status}' to '{target_status}'."
+            )
+
+        rec.status = target_status
+        if target_status == "deferred":
+            rec.deferred_until = current_time + timedelta(hours=defer_hours)
+        rec.updated_at = current_time
+
+    db.refresh(rec)
+    return rec
