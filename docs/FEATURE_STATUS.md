@@ -84,6 +84,7 @@
 | `P09-T07` | Implement personalization engine frontend | **Verified** | `RecommendationsPage.tsx` (`/recommendations`), typed `/api/recommendations/*` client, actions & AI/fallback labeling; `17/17` frontend tests + `vite build` |
 | `P09-T08` | Final personalization engine integration verification & Phase 9 exit gate | **PASS** | Full backend (`112` tests, `1` skipped), frontend (`17/17`), `vite build` passed; Phase 9 closed |
 | `P10-T01` | Inspect existing architecture and design progressive hint system | **Verified** | `docs/HINT_SYSTEM_DESIGN.md` created (4-level progressive disclosure, `tutor.hint.requested`, `/api/hints/request`, offline fallback) |
+| `P10-T02` | Finalize hint system design decisions | **Verified** | Finalized sequential progression (`1→2→3→4`), fallback event recording, inline-only history UI, and `POST /api/hints/request` contract |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

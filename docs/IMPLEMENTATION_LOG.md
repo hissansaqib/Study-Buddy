@@ -624,3 +624,12 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend or frontend implementation changes made.
+
+### P10-T02 — Finalize Hint System Design Decisions
+- **Status**: Complete
+- **Changes**:
+  - Finalized `docs/HINT_SYSTEM_DESIGN.md`: resolved sequential level progression (`1 → 2 → 3 → 4` via `previous_level_revealed`), deterministic fallback `tutor.hint.requested` event recording (without raw code/prompts), and inline-only hint history UI for Phase 10 MVP.
+  - Documented `POST /api/hints/request` (`HintRequest`/`HintResponse`), Level 4 `confirm_solution_reveal` gate (`409`), `hint_generate` v1 prompt, `ai_admission` + offline fallback, and acceptance criteria.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend or frontend implementation changes made.
