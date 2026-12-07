@@ -726,3 +726,11 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `19/19` passing; `npm run build` (`tsc -b && vite build`) — passed in `7.26s`.
   - Security & Privacy Audit: Verified no in-process/host execution, fail-closed `503 SANDBOX_UNAVAILABLE` when container runtime is absent, ADR-005 container flags, `Popen` bounded output reader (`MAX_OUTPUT_CHARS`), temporary workspace cleanup, `coding.execution.attempted` event recording with `passed`/`failed`/`unavailable` mapping, C++/Python separation, and no raw `code` or `stdin` persisted in `LearningEvent`.
   - Outstanding Environment Dependency: Host WSL2 + Podman/Docker installation and live container execution remain pending owner authorization.
+
+### P12-T01 — Personal Code Library Architecture and Design
+- **Status**: Complete
+- **Changes**:
+  - Created `docs/PERSONAL_CODE_LIBRARY_DESIGN.md` defining MVP scope (CRUD, search/filter, Python/C++, tags, topic/concept links, Coding Lab save/load), SQLite-first storage (`code_library_entries`, Alembic `0008_code_library`, `<= 32 KB` code, `VACUUM INTO` backup/restore compatibility), `/api/code-library/*` contracts, security/privacy boundaries, and P12-T02–T05 breakdown.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no migrations, backend, or frontend implementation changes made.
