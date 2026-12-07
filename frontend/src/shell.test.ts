@@ -5,6 +5,7 @@ import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./t
 import {
   ApiError,
   ensureLocalStudentAndSettings,
+  fetchLearningAnalyticsOverview,
   fetchPersonalizedRevisionQueue,
   fetchRevisionCatalog,
   fetchRevisionSheet,
@@ -25,6 +26,13 @@ import {
   formatRevisionFallbackReason,
   formatRevisionMasteryBadge,
 } from "./revisionHelpers.ts";
+import {
+  formatAnalyticsDelta,
+  formatAnalyticsLanguageScope,
+  formatAnalyticsPercent,
+  formatAnalyticsWindowLabel,
+  formatEvidenceTrendLabel,
+} from "./analyticsHelpers.ts";
 import {
   loadingBackendState,
   offlineBackendState,
@@ -1431,6 +1439,118 @@ test("personalized revision API client supports queue filters, explain fallback,
           "http://127.0.0.1:8000"
         ),
       /REVISION_TARGET_NOT_FOUND/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("analytics formatting helpers handle windows, scopes, null ratios, and trends", () => {
+  assert.equal(formatAnalyticsWindowLabel("7d"), "Last 7 days");
+  assert.equal(formatAnalyticsWindowLabel("30d"), "Last 30 days");
+  assert.equal(formatAnalyticsWindowLabel("90d"), "Last 90 days");
+  assert.equal(formatAnalyticsWindowLabel("all"), "All time");
+
+  assert.equal(formatAnalyticsLanguageScope("conceptual"), "Conceptual (Language-Neutral)");
+  assert.equal(formatAnalyticsLanguageScope("python"), "Python 3.12");
+  assert.equal(formatAnalyticsLanguageScope("cpp"), "C++20");
+
+  assert.equal(formatAnalyticsPercent(null), "Insufficient evidence");
+  assert.equal(formatAnalyticsPercent(0.754), "75%");
+  assert.equal(formatAnalyticsDelta(null), "Unavailable");
+  assert.equal(formatAnalyticsDelta(0.25, "%", true), "+25%");
+  assert.equal(formatAnalyticsDelta(-10.5, "%"), "-10.5%");
+
+  assert.equal(formatEvidenceTrendLabel("improving"), "Improving");
+  assert.equal(formatEvidenceTrendLabel("insufficient_evidence"), "Insufficient evidence");
+});
+
+test("fetchLearningAnalyticsOverview sends window/language filters and handles 404/200", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/analytics/overview")) {
+        if (url.includes("language_slug=cpp")) {
+          return new Response(
+            JSON.stringify({ detail: { code: "STUDENT_NOT_FOUND", message: "No student" } }),
+            { status: 404 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            generated_at: "2026-12-07T12:00:00Z",
+            window: "7d",
+            language_filter: "python",
+            summary: {
+              overall_progress_pct: 20,
+              topics_completed: 1,
+              topics_total: 7,
+              topic_completion_pct: 14.29,
+              concepts_mastered: 0,
+              concepts_total: 3,
+              confidence_level: "medium",
+              theoretical_score: 0.8,
+              practical_score: 0.6,
+              theoretical_practical_gap: 0.2,
+            },
+            activity: {
+              total_events: 4,
+              assessed_attempts: 3,
+              assessed_passed: 2,
+              assessed_failed: 1,
+              pass_rate: 0.6667,
+              neutral_revisions: 1,
+              hints_requested: 0,
+              series: [],
+            },
+            language_breakdown: [],
+            mastery_distribution: {
+              mastered: 0,
+              proficient: 1,
+              developing: 0,
+              novice: 0,
+              insufficient_evidence: 0,
+              unassessed: 2,
+            },
+            strengths: [],
+            improvement_areas: [],
+            mistakes: { unresolved_count: 0, resolved_count: 0, top_unresolved: [] },
+            trends: {
+              trend_status: "insufficient_history",
+              snapshot_count: 1,
+              delta_overall_pct: null,
+              delta_mastered_count: null,
+              delta_theoretical: null,
+              delta_practical: null,
+              evidence_trend: "insufficient_evidence",
+              contradiction_count: 0,
+              status_message: "At least two milestone snapshots are needed.",
+              snapshots: [],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const res = await fetchLearningAnalyticsOverview("http://127.0.0.1:8000", {
+      window: "7d",
+      language_slug: "python",
+    });
+    assert.equal(res.window, "7d");
+    assert.equal(res.language_filter, "python");
+    assert.equal(res.activity.neutral_revisions, 1);
+    assert.equal(res.trends.trend_status, "insufficient_history");
+
+    await assert.rejects(
+      () =>
+        fetchLearningAnalyticsOverview("http://127.0.0.1:8000", {
+          window: "30d",
+          language_slug: "cpp",
+        }),
+      /STUDENT_NOT_FOUND/
     );
   } finally {
     globalThis.fetch = originalFetch;

@@ -970,3 +970,15 @@ Chronological, append-only record of implementation tasks.
   - `python -m unittest tests.test_analytics_api -v`: `3/3` passing (`0.707s`).
   - `python -m unittest discover -s tests`: `Ran 168 tests in 59.950s — OK (skipped=1)`.
   - Zero database migrations added (`0008_code_library` remains head).
+
+### P16-T04 — Implement Learning Analytics Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `LearningAnalyticsResponse` interfaces and `fetchLearningAnalyticsOverview()` to `frontend/src/api/client.ts`.
+  - Created `frontend/src/analyticsHelpers.ts` with pure formatting helpers for windows, language scopes, null/insufficient-evidence ratios, and trend deltas.
+  - Created `frontend/src/components/AnalyticsPage.tsx` and wired `/analytics` in `frontend/src/App.tsx` & `frontend/src/routes.ts`: supports `7d`/`30d`/`90d`/`all` and `conceptual`/`python`/`cpp` filters, displays theory-vs-practice overview, accessible activity-over-time table with neutral revision/hint separation, separated Conceptual/Python 3.12/C++20 skill cards, mastery distribution, longitudinal trends, strengths/improvement areas, recurring mistakes, and `StatusState` loading/empty/error/retry states. Zero browser storage used.
+  - Added unit tests in `frontend/src/shell.test.ts` (`26/26` passing) and verified `tsc -b && vite build` (`3.80s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `26/26` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`3.80s`).

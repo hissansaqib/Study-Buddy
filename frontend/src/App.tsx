@@ -13,6 +13,7 @@ import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
 import { CrossLanguagePage } from "./components/CrossLanguagePage.tsx";
 import { RevisionPage } from "./components/RevisionPage.tsx";
+import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -196,6 +197,8 @@ export default function App() {
             />
           ) : activeRoute.path === "/chat-history" ? (
             <ChatHistoryPage apiBase={API_BASE} />
+          ) : activeRoute.path === "/analytics" ? (
+            <AnalyticsPage apiBase={API_BASE} />
           ) : (
             <StatusState
               variant="empty"

@@ -1391,3 +1391,149 @@ export async function requestPersonalizedRevisionExplain(
     }
   );
 }
+
+// --- Phase 16: Learning Analytics ---
+
+export type AnalyticsWindow = "7d" | "30d" | "90d" | "all";
+export type AnalyticsLanguageScope = "conceptual" | "python" | "cpp";
+export type AnalyticsTrendStatus = "available" | "insufficient_history";
+export type AnalyticsEvidenceTrendStatus =
+  | "improving"
+  | "declining"
+  | "stable"
+  | "insufficient_evidence";
+
+export interface AnalyticsSummary {
+  overall_progress_pct: number;
+  topics_completed: number;
+  topics_total: number;
+  topic_completion_pct: number | null;
+  concepts_mastered: number;
+  concepts_total: number;
+  confidence_level: string;
+  theoretical_score: number | null;
+  practical_score: number | null;
+  theoretical_practical_gap: number | null;
+}
+
+export interface AnalyticsActivityBucket {
+  bucket_label: string;
+  assessed_passed: number;
+  assessed_failed: number;
+  neutral_revision: number;
+  hints: number;
+}
+
+export interface AnalyticsActivityOverview {
+  total_events: number;
+  assessed_attempts: number;
+  assessed_passed: number;
+  assessed_failed: number;
+  pass_rate: number | null;
+  neutral_revisions: number;
+  hints_requested: number;
+  series: AnalyticsActivityBucket[];
+}
+
+export interface AnalyticsDimensionMetric {
+  skill_dimension: string;
+  score: number;
+  confidence_score: number;
+  evidence_count: number;
+}
+
+export interface AnalyticsLanguageBreakdown {
+  language_scope: AnalyticsLanguageScope;
+  assessed_concepts_count: number;
+  mastered_count: number;
+  developing_or_novice_count: number;
+  unresolved_mistakes_count: number;
+  dimensions: AnalyticsDimensionMetric[];
+}
+
+export interface AnalyticsMasteryDistribution {
+  mastered: number;
+  proficient: number;
+  developing: number;
+  novice: number;
+  insufficient_evidence: number;
+  unassessed: number;
+}
+
+export interface AnalyticsInsightItem {
+  kind: "skill_dimension" | "concept" | "recurring_mistake";
+  slug_or_key: string;
+  title: string;
+  language_scope: AnalyticsLanguageScope;
+  score: number | null;
+  evidence_count: number;
+  detail: string;
+}
+
+export interface AnalyticsMistakeItem {
+  mistake_key: string;
+  description: string;
+  concept_slug: string | null;
+  concept_title: string | null;
+  language_scope: AnalyticsLanguageScope;
+  occurrence_count: number;
+  last_seen_at: string;
+}
+
+export interface AnalyticsMistakesOverview {
+  unresolved_count: number;
+  resolved_count: number;
+  top_unresolved: AnalyticsMistakeItem[];
+}
+
+export interface AnalyticsSnapshotPoint {
+  snapshot_date: string;
+  milestone_reason: string;
+  overall_progress_pct: number;
+  mastered_concepts_count: number;
+  theoretical_score: number;
+  practical_score: number;
+}
+
+export interface AnalyticsTrendsOverview {
+  trend_status: AnalyticsTrendStatus;
+  snapshot_count: number;
+  delta_overall_pct: number | null;
+  delta_mastered_count: number | null;
+  delta_theoretical: number | null;
+  delta_practical: number | null;
+  evidence_trend: AnalyticsEvidenceTrendStatus;
+  contradiction_count: number;
+  status_message: string;
+  snapshots: AnalyticsSnapshotPoint[];
+}
+
+export interface LearningAnalyticsResponse {
+  generated_at: string;
+  window: AnalyticsWindow;
+  language_filter: AnalyticsLanguageScope | null;
+  summary: AnalyticsSummary;
+  activity: AnalyticsActivityOverview;
+  language_breakdown: AnalyticsLanguageBreakdown[];
+  mastery_distribution: AnalyticsMasteryDistribution;
+  strengths: AnalyticsInsightItem[];
+  improvement_areas: AnalyticsInsightItem[];
+  mistakes: AnalyticsMistakesOverview;
+  trends: AnalyticsTrendsOverview;
+}
+
+export async function fetchLearningAnalyticsOverview(
+  apiBase = DEFAULT_API_BASE,
+  params?: {
+    window?: AnalyticsWindow;
+    language_slug?: AnalyticsLanguageScope;
+  }
+): Promise<LearningAnalyticsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.window) qs.set("window", params.window);
+  if (params?.language_slug) qs.set("language_slug", params.language_slug);
+  const query = qs.toString();
+  return recRequestJson<LearningAnalyticsResponse>(
+    `${apiBase}/api/analytics/overview${query ? `?${query}` : ""}`
+  );
+}

@@ -261,3 +261,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### Learning Analytics API (P16-T03)
 - `python -m unittest tests.test_analytics_api -v` (`3/3` passing): verifies `/api/analytics/overview` route registration, OpenAPI query parameter bounds (`window` enum `7d|30d|90d|all` default `30d`, `language_slug` enum `conceptual|python|cpp`, no `student_id`), `_require_student` `404 STUDENT_NOT_FOUND`, student isolation, privacy (no `details_json`/raw code exposure), and read-only execution.
 - Full backend suite: `python -m unittest discover -s tests` — `168` tests passing (`1` skipped).
+
+### Learning Analytics Frontend (P16-T04)
+- `npm test` (`26/26` passing): verifies analytics formatting helpers (windows, language scopes, null ratios -> `"Insufficient evidence"`, trend deltas -> `"Unavailable"`, evidence trend labels) and typed `fetchLearningAnalyticsOverview` client (query filters, `200`/`404` handling).
+- `npm run build` (`tsc -b && vite build`): succeeded cleanly in `3.80s`.
