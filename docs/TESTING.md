@@ -147,3 +147,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full backend suite: `Ran 112 tests in 73.704s — OK (skipped=1)`.
 - Full frontend suite: `npm test` (`17/17` passing) + `npm run build` (`tsc -b && vite build` succeeded in `2.70s`).
 - Note: Live Ollama server and interactive browser checks were not executed in this automated gate; AI explanation paths were verified via mocked `OllamaProvider` and `ai_admission` tests.
+
+### P10-T03 — Progressive Hint Backend
+- `python -m unittest tests.test_hint_api -v`: `3/3` passing (404 on missing student, insufficient context clarification without event, authoritative sequential progression, Level 4 confirmation gate, AI + busy fallback, privacy-safe `tutor.hint.requested` event recording).
+- Full backend suite: `Ran 115 tests in 69.458s — OK (skipped=1)`.

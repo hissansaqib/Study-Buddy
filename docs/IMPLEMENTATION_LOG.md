@@ -633,3 +633,16 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend or frontend implementation changes made.
+
+### P10-T03 — Implement Hint API Schemas and Backend Service
+- **Status**: Complete
+- **Changes**:
+  - Registered `hint_generate` v1 in `backend/app/services/prompt_templates.py`.
+  - Created `backend/app/schemas/hint.py` (`HintRequest`, `HintResponse`).
+  - Created `backend/app/services/hint_service.py` (`request_hint()`) enforcing authoritative progression from persisted `tutor.hint.requested` `LearningEvent`s (never trusting client-supplied progression), Level 4 `confirm_solution_reveal` gate, personalized vs. generic context, `ai_admission` + `OllamaProvider` with deterministic fallback, and privacy-safe `tutor.hint.requested` event recording.
+  - Created `backend/app/api/hints.py` (`POST /api/hints/request`) and registered `hints_router` in `backend/app/main.py`.
+  - Added `backend/tests/test_hint_api.py` (`3/3` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_hint_api -v`: `3/3` passing.
+  - `python -m unittest discover -s tests`: `Ran 115 tests in 69.458s — OK (skipped=1)`.

@@ -168,3 +168,21 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="hint_generate",
+        version=1,
+        description="Generate a progressive hint at the requested disclosure level without revealing the full solution before Level 4.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor.\n"
+            "Category: {category} | Language: {language_slug} | Level: {requested_level}/4\n"
+            "Profile Context: {profile_context}\n"
+            "Problem: {problem_prompt}\n"
+            "Code:\n{code_snippet}\n"
+            "Error:\n{error_output}\n"
+            "Provide a concise, helpful hint strictly appropriate for Level {requested_level}."
+        ),
+    )
+)
