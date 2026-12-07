@@ -682,3 +682,14 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend or frontend implementation changes made.
+
+### P11-T02 — Implement Secure Execution Sandbox and ExecutionAdapter
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/execution_adapter.py` (`ExecutionAdapter` protocol, `ContainerExecutionAdapter`, `ExecutionRequest`, `ExecutionResult`, `SandboxStatus`, `validate_execution_request()`).
+  - Configured ADR-005 container hardening (`--network=none`, `--read-only`, `--cap-drop=ALL`, `--memory=256m`, `--cpus=1.0`, `--pids-limit=64`, `--user=65534:65534`, `shell=False`, `10s` compile / `5s` run timeouts, `32KB` code / `4KB` stdin bounds, temporary workspace cleanup) and fail-closed `sandbox_unavailable` when `podman`/`docker` is absent.
+  - Added `backend/tests/test_execution_adapter.py` (`4/4` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_execution_adapter -v`: `4/4` passing.
+  - `python -m unittest discover -s tests`: `Ran 119 tests in 73.299s — OK (skipped=1)`.

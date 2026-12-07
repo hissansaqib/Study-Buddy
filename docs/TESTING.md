@@ -165,3 +165,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full backend suite: `Ran 115 tests in 83.940s — OK (skipped=1)`.
 - Full frontend suite: `npm test` (`18/18` passing) + `npm run build` (`tsc -b && vite build` succeeded in `3.01s`).
 - Limitations: Live Ollama server and interactive browser rendering were not executed in this automated gate; AI hint paths were verified via mocked `OllamaProvider` and `ai_admission` tests.
+
+### P11-T02 — Secure Execution Sandbox & ExecutionAdapter
+- `python -m unittest tests.test_execution_adapter -v`: `4/4` passing (fail-closed `sandbox_unavailable`, language/size bounds validation, mocked Podman isolation flags & outcomes, C++ compile error & timeout).
+- Full backend suite: `Ran 119 tests in 73.299s — OK (skipped=1)`.
+- Blocker noted: WSL2, Podman, and Docker are not installed on the host, so live container execution remains unverified until owner-authorized sandbox installation.
