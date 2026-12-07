@@ -778,3 +778,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `20/20` passing; `npm run build` (`tsc -b && vite build`) — passed in `3.84s`.
   - Migration & Privacy: Verified `0008_code_library` upgrade/downgrade/re-upgrade, backup/restore compatibility, active-student scoping (`404 CODE_ENTRY_NOT_FOUND`), `32,768`-byte UTF-8 limit, zero fabricated `LearningEvent`s, and in-memory-only React handoff (no browser storage of private code).
   - Unverified in this automated run: interactive live browser rendering.
+
+### P13-T01 — Inspect and Design Cross-Language Learning
+- **Status**: Complete (Design & Inspection Only)
+- **Changes**:
+  - Inspected curriculum models/seed/API (`backend/app/models/curriculum.py`, `backend/app/services/curriculum_seed.py`, `backend/app/api/curriculum.py`), learning profile models (`backend/app/models/learning_profile.py`), AI schemas/prompts/context/admission (`backend/app/schemas/ai.py`, `backend/app/services/prompt_templates.py`, `backend/app/services/ai_context.py`, `backend/app/services/hint_service.py`), and frontend routing/handoff (`frontend/src/routes.ts`, `frontend/src/App.tsx`).
+  - Created `docs/CROSS_LANGUAGE_LEARNING_DESIGN.md` covering MVP scope (Python 3.12 vs. C++20), incomplete mapping fallback, separated language-neutral vs. language-specific mastery personalization, `cross_language_compare` v1 prompt & deterministic fallback, `/api/cross-language/{concepts,compare}` contracts, `/cross-language` UI + Coding Lab handoff, and bounded P13 task breakdown (`P13-T02`–`P13-T05`).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend/frontend runtime code modified. Verified Git diff and clean repository state.
