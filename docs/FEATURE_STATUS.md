@@ -69,6 +69,7 @@
 | `P07-T04` | Verify temporary chat integration, privacy & Phase 7 exit gate | **PASS** | Full backend (`87` tests, `1` skipped), frontend (`15/15`), `vite build` passed; Phase 7 closed |
 | `P08-T01` | Inspect and design persistent learning profile | **Verified** | `docs/LEARNING_PROFILE_DESIGN.md` created (8 dimensions, evidence weighting, explainability, `/api/profile/*`, `0006_learning_profile`) |
 | `P08-T02` | Finalize learning profile evidence and derivation design | **Verified** | Finalized post-commit derivation timing, milestone snapshots, initial heuristic weights, mastery vs. confidence, and `/api/profile/*` contracts |
+| `P08-T03` | Implement learning profile database models and migration | **Verified** | `0006_learning_profile` + 6 models (`DerivedEvidence`, `LearningProfile`, `ConceptMasteryRecord`, `SkillDimensionProfile`, `RecurringMistakeRecord`, `ProfileSnapshot`); `89` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

@@ -472,3 +472,14 @@ Chronological, append-only record of implementation tasks.
   - Inspected `backend/app/services/learning_event_service.py` and `backend/app/api/learning_events.py` transaction boundaries.
   - Finalized `docs/LEARNING_PROFILE_DESIGN.md`: post-commit derivation timing with failure isolation and replay deduplication, milestone-triggered snapshot policy, initial heuristic evidence-weighting rules, deterministic aggregation (decay, contradiction, min-evidence), mastery vs. confidence and theoretical vs. practical separation, recomputation idempotency, and `/api/profile/*` API contracts + error handling.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+
+### P08-T03 — Implement Persistent Learning Profile Models and Migration
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/models/learning_profile.py` with `DerivedEvidence`, `LearningProfile`, `ConceptMasteryRecord`, `SkillDimensionProfile`, `RecurringMistakeRecord`, and `ProfileSnapshot`, and exported them in `backend/app/models/__init__.py`.
+  - Created `backend/alembic/versions/0006_learning_profile.py` with uniqueness constraints, indexes, check constraints, and `RESTRICT` FKs preserving immutable `learning_events`.
+  - Added `backend/tests/test_learning_profile_models.py` and updated `backend/tests/test_db_lifecycle.py` for head `0006_learning_profile`.
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_learning_profile_models -v`: `2/2` passing.
+  - Full backend suite: `python -m unittest discover -s tests -v`: **89 tests in 36.533s — OK (skipped=1)**.

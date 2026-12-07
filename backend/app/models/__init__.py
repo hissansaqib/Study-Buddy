@@ -1,5 +1,13 @@
 from app.models.student import Student, StudentSettings
 from app.models.learning_event import LearningEvent
+from app.models.learning_profile import (
+    ConceptMasteryRecord,
+    DerivedEvidence,
+    LearningProfile,
+    ProfileSnapshot,
+    RecurringMistakeRecord,
+    SkillDimensionProfile,
+)
 from app.models.ai_tutor import (
     GeneratedLecture,
     TopicConversation,

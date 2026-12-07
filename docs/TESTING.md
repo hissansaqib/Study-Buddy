@@ -95,3 +95,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - `backend/tests/test_temp_chat_api.py` (`TempChatApiTests`): verifies stateless `POST /api/temp-chat/reply`, bounded history/message validation (`<= 20` turns, `<= 2000` chars), `503` unavailable AI error, `POST /api/temp-chat/extract-insights` non-persistence, and `POST /api/temp-chat/approve-insights` recording only minimal `tutor.temporary_chat.signal_approved` `LearningEvent` without transcript text (`3/3` passing).
 - `frontend/src/shell.test.ts` (`P07-T03` additions): verifies `boundTempChatHistory` (`MAX_TEMP_CHAT_TURNS = 20`), `toggleInsightSelection`, and stateless `/api/temp-chat/{reply,extract-insights,approve-insights}` client calls (`15/15` passing).
 - `P07-T04` Phase 7 Exit Gate: full backend suite (`87` tests, `1` skipped), frontend suite (`15/15`), and `tsc -b && vite build` passed. Interactive browser smoke testing against a live Ollama runtime was not run in this session.
+
+### P08-T03 — Learning Profile Models & Migration (`2026-12-07`)
+- `python -m unittest tests.test_learning_profile_models -v`: `2/2` passing (migration `0006_learning_profile` upgrade/downgrade/re-upgrade, model relationships, uniqueness, `RESTRICT` FK on `LearningEvent`).
+- `python -m unittest discover -s tests -v`: **89 tests — OK (skipped=1)**.
