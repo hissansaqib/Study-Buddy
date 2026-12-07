@@ -74,3 +74,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Controlled AI Request Concurrency (P05-T09)
 - `backend/tests/test_ai_admission.py` (`AIAdmissionTests`): verifies `AIAdmissionController(max_active=1)` immediate-admission policy, `status_code="busy"` on concurrent `POST /api/ai/test`, unblocked `GET /api/ai/status`, `max_seen == 1`, and guaranteed slot release on success, timeout, and cancellation.
+
+### AI Output Provenance (P05-T10)
+- `backend/tests/test_ai_provenance.py` (`AIProvenanceTests`): verifies `build_trusted_provenance()` and `attach_trusted_provenance()` stamp authoritative backend `provider`, `model`, `template_id`, `template_version`, `task_family`, and UTC `generated_at`, override model-claimed provenance, survive JSON serialization roundtrips, and do not persist to the database.

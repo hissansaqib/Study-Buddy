@@ -358,3 +358,11 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_admission.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_admission -v` (from `backend/`): `Ran 2 tests — OK`.
+
+### P05-T10 — Add Model and Prompt Provenance to AI Outputs
+- **Status**: Complete
+- **Changes**:
+  - Added `build_trusted_provenance()` and `attach_trusted_provenance()` to `backend/app/services/ai_response_parser.py` using backend-owned `PromptTemplate` + `LLMResponse` metadata (no new DB tables/migrations since no AI educational artifacts are persisted yet).
+  - Added `backend/tests/test_ai_provenance.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_provenance tests.test_ai_response_parser -v` (from `backend/`): `Ran 5 tests — OK`.

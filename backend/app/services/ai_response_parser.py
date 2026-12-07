@@ -1,8 +1,11 @@
 import json
 import re
+from datetime import datetime, timezone
 from pydantic import ValidationError
 
-from app.schemas.ai import AITaskFamily, AITaskResponse
+from app.schemas.ai import AIProvenance, AITaskFamily, AITaskResponse
+from app.services.llm_provider import LLMResponse
+from app.services.prompt_templates import PromptTemplate
 
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n([\s\S]*?)\n```$", re.IGNORECASE)
 
@@ -64,3 +67,29 @@ def parse_ai_task_response(
         )
 
     return resp
+
+
+def build_trusted_provenance(
+    *,
+    task_family: AITaskFamily,
+    template: PromptTemplate,
+    llm_response: LLMResponse,
+    topic_slug: str | None = None,
+    concept_slug: str | None = None,
+) -> AIProvenance:
+    """Construct authoritative AIProvenance from backend-owned template and provider metadata."""
+    return AIProvenance(
+        task_family=task_family,
+        template_id=template.template_id,
+        template_version=template.version,
+        model=llm_response.model,
+        provider=llm_response.provider,
+        generated_at=datetime.now(timezone.utc),
+        topic_slug=topic_slug,
+        concept_slug=concept_slug,
+    )
+
+
+def attach_trusted_provenance(response: AITaskResponse, trusted: AIProvenance) -> AITaskResponse:
+    """Return a copy of AITaskResponse stamped with authoritative backend provenance."""
+    return response.model_copy(update={"provenance": trusted})
