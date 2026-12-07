@@ -160,3 +160,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full backend suite: `Ran 115 tests in 82.301s — OK (skipped=1)`.
 - Full frontend suite: `npm test` (`18/18` passing) + `npm run build` (`tsc -b && vite build` succeeded in `2.87s`).
 - Verified: `HintRequest`/`HintResponse` contract alignment, authoritative `LearningEvent` progression, Level 4 `confirm_solution_reveal` gate, C++/Python evidence separation, and absence of raw code/prompts in `LearningEvent.details_json`.
+
+### P10-T06 — Phase 10 Final Verification & Exit Gate (PASS)
+- Full backend suite: `Ran 115 tests in 83.940s — OK (skipped=1)`.
+- Full frontend suite: `npm test` (`18/18` passing) + `npm run build` (`tsc -b && vite build` succeeded in `3.01s`).
+- Limitations: Live Ollama server and interactive browser rendering were not executed in this automated gate; AI hint paths were verified via mocked `OllamaProvider` and `ai_admission` tests.
