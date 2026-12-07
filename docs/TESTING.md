@@ -155,3 +155,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P10-T04 — Progressive Hint System Frontend
 - `npm test` (`frontend/`): `18/18` passing (including `requestHint` Level 1 AI, 409 progression rejection, and Level 4 `confirm_solution_reveal` + deterministic fallback).
 - `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `2.34s`.
+
+### P10-T05 — Hint System Integration & Security Verification
+- Full backend suite: `Ran 115 tests in 82.301s — OK (skipped=1)`.
+- Full frontend suite: `npm test` (`18/18` passing) + `npm run build` (`tsc -b && vite build` succeeded in `2.87s`).
+- Verified: `HintRequest`/`HintResponse` contract alignment, authoritative `LearningEvent` progression, Level 4 `confirm_solution_reveal` gate, C++/Python evidence separation, and absence of raw code/prompts in `LearningEvent.details_json`.

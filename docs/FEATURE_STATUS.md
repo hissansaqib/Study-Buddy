@@ -87,6 +87,7 @@
 | `P10-T02` | Finalize hint system design decisions | **Verified** | Finalized sequential progression (`1→2→3→4`), fallback event recording, inline-only history UI, and `POST /api/hints/request` contract |
 | `P10-T03` | Implement hint API schemas and backend service | **Verified** | `POST /api/hints/request`, `hint_service.py` (authoritative `LearningEvent` progression, Level 4 gate, `ai_admission` + fallback), `test_hint_api.py`; `115` backend tests (`1` skipped) |
 | `P10-T04` | Implement progressive hint system frontend | **Verified** | `HintPanel.tsx` integrated into `TutorPage.tsx`, `requestHint` client, Level 4 confirmation & inline session history; `18/18` frontend tests + `vite build` |
+| `P10-T05` | Verify hint system frontend-backend integration & security | **Verified** | Full backend (`115` tests, `1` skipped), frontend (`18/18`), `vite build` passed; progression, Level 4 gate, and privacy verified |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

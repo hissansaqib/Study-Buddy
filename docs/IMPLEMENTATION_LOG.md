@@ -658,3 +658,10 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test`: `18/18` passing.
   - `npm run build`: `tsc -b && vite build` succeeded (`2.34s`).
+
+### P10-T05 — Verify Hint System Frontend-Backend Integration
+- **Status**: Complete
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests` — `Ran 115 tests in 82.301s — OK (skipped=1)`.
+  - Frontend: `npm test` — `18/18` passing; `npm run build` (`tsc -b && vite build`) — passed in `2.87s`.
+  - Integration & Security: Confirmed `HintPanel` payloads match `HintRequest`, progression is enforced exclusively by persisted `tutor.hint.requested` `LearningEvent`s, Level 4 requires explicit confirmation, C++/Python evidence remains separate, and raw code/prompts/errors are never persisted in `LearningEvent`.
