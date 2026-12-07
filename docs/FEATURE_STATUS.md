@@ -74,6 +74,7 @@
 | `P08-T05` | Implement learning profile aggregation, recalculation and snapshots | **Verified** | Milestone-triggered `ProfileSnapshot`s, duplicate prevention, historical preservation, `recompute_profile()`; `96` backend tests (`1` skipped) |
 | `P08-T06` | Implement persistent learning profile APIs | **Verified** | `/api/profile/*` (6 endpoints), Pydantic schemas, active-student ownership, traceability; `98` backend tests (`1` skipped) |
 | `P08-T07` | Implement learning profile dashboard frontend | **Verified** | `ProfilePage.tsx` (`/profile`), typed `/api/profile/*` client, filters/pagination, evidence detail, recompute; `16/16` frontend tests + `vite build` |
+| `P08-T08` | Final learning profile integration verification & Phase 8 exit gate | **PASS** | Full backend (`98` tests, `1` skipped), frontend (`16/16`), `vite build` passed; Phase 8 closed |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
