@@ -3,7 +3,7 @@ import re
 from datetime import datetime, timezone
 from pydantic import ValidationError
 
-from app.schemas.ai import AIProvenance, AITaskFamily, AITaskResponse
+from app.schemas.ai import AIModelContentOutput, AIProvenance, AITaskFamily, AITaskResponse
 from app.services.llm_provider import LLMResponse
 from app.services.prompt_templates import PromptTemplate
 
@@ -67,6 +67,83 @@ def parse_ai_task_response(
         )
 
     return resp
+
+
+def parse_ai_model_content(
+    raw_text: str,
+    *,
+    expected_task_family: AITaskFamily,
+    expected_template_id: str,
+    expected_template_version: int,
+) -> AIModelContentOutput:
+    """Parse and validate model-generated content JSON strictly, never trusting model provenance.
+
+    Supports both:
+    - The content-only schema (`summary_text`, `structured_items`, optional `error_message`,
+      and optional matching `task_family`).
+    - Backwards-compatible full `AITaskResponse` JSON envelopes (validated strictly via
+      `parse_ai_task_response`, with content extracted and model provenance discarded by caller).
+    """
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        raise AIResponseParseError("invalid_output", "Model returned an empty response.")
+
+    candidate = _strip_optional_json_fence(raw_text)
+    try:
+        data = json.loads(candidate)
+    except Exception as exc:
+        raise AIResponseParseError("invalid_json", "Model output is not valid JSON.") from exc
+
+    if not isinstance(data, dict):
+        raise AIResponseParseError("invalid_json", "Model output must be a JSON object.")
+
+    # Backwards-compatible strict full-envelope path (e.g. legacy stubs)
+    if "provenance" in data or "validation_status" in data:
+        full_resp = parse_ai_task_response(
+            raw_text,
+            expected_task_family=expected_task_family,
+            expected_template_id=expected_template_id,
+            expected_template_version=expected_template_version,
+        )
+        try:
+            return AIModelContentOutput(
+                summary_text=full_resp.summary_text or "",
+                structured_items=list(full_resp.structured_items),
+                error_message=full_resp.error_message,
+            )
+        except ValidationError as exc:
+            raise AIResponseParseError("invalid_schema", "Model output failed schema validation.") from exc
+
+    # Content-only contract: reject wrong task_family if supplied, then validate strictly with extra="forbid"
+    content_data = dict(data)
+    if "task_family" in content_data:
+        if content_data["task_family"] != expected_task_family:
+            raise AIResponseParseError(
+                "task_family_mismatch",
+                "Model output task_family does not match request.",
+            )
+        del content_data["task_family"]
+
+    try:
+        return AIModelContentOutput.model_validate(content_data)
+    except ValidationError as exc:
+        raise AIResponseParseError("invalid_schema", "Model output failed schema validation.") from exc
+
+
+def build_validated_ai_task_response(
+    *,
+    content: AIModelContentOutput,
+    task_family: AITaskFamily,
+    trusted_provenance: AIProvenance,
+) -> AITaskResponse:
+    """Construct an authoritative AITaskResponse from validated model content and backend-owned metadata."""
+    return AITaskResponse(
+        task_family=task_family,
+        validation_status="valid",
+        provenance=trusted_provenance,
+        summary_text=content.summary_text,
+        structured_items=list(content.structured_items),
+        error_message=content.error_message,
+    )
 
 
 def build_trusted_provenance(

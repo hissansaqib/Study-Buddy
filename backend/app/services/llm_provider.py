@@ -4,7 +4,7 @@ import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Callable, Literal, Protocol
 
 from app.config import settings
 
@@ -48,6 +48,7 @@ class LLMRequest:
     max_tokens: int | None = None
     model: str | None = None
     cancel_check: Callable[[], bool] | None = None
+    response_format: Literal["json"] | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,8 @@ class OllamaProvider:
         }
         if request.system_prompt is not None:
             payload["system"] = request.system_prompt
+        if request.response_format == "json":
+            payload["format"] = "json"
         options: dict[str, object] = {}
         if request.temperature is not None:
             options["temperature"] = request.temperature

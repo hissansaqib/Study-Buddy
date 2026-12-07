@@ -283,3 +283,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Backend:** `python -m unittest discover -s tests` — `172` passed (`1` skipped, `51.608s`).
 - **Frontend:** `npm test` — `28/28` passed (`215.8ms`); `npm run build` (`tsc -b && vite build`) — succeeded (`4.39s`).
 - **Audit:** Zero Phase 17 migrations (`0008_code_library` remains head); zero unapproved browser storage in `SettingsPage.tsx` and `settingsHelpers.ts`; **Phase 17 — PASS**.
+
+### P1 — Local AI Structured Output Contract Fix
+- `python -m unittest tests.test_ai_structured_output_contract tests.test_ai_response_parser tests.test_ai_provenance tests.test_prompt_templates tests.test_temp_chat_api tests.test_tutor_api -v` (`22/22` passing): verifies strict `AIModelContentOutput` (`extra="forbid"`, non-blank `summary_text`), rejection of invented keys (`response`, `extra`), missing fields, invalid JSON, and `task_family_mismatch`, backend-owned `task_family`/`validation_status`/`AIProvenance` construction, `OllamaProvider` JSON mode (`"format": "json"`), all 6 updated prompt templates, Temporary Chat + Tutor endpoints, and `503`/`504` unavailable/busy/timeout mappings.
+- Live local Ollama (`qwen2.5-coder:7b`) smoke test for `temp_chat_reply` passed (`validation_status="valid"`, `4` structured items).
+- Complete backend suite: `python -m unittest discover -s tests` — `178` tests passing (`1` skipped, `58.133s`).

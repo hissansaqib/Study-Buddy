@@ -76,10 +76,14 @@ prompt_registry.register(
         version=1,
         description="Explain a curriculum concept or topic grounded in context and student preferences.",
         template_text=(
-            "You are Study Buddy, a local programming tutor. "
+            "You are Study Buddy, a local programming tutor (task_family='concept_explanation'). "
             "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty} | Style: {explanation_style}. "
             "Distinguish language-neutral concepts from language-specific syntax and do not invent curriculum facts. "
-            "Return valid JSON matching AITaskResponse (task_family='concept_explanation') answering: {question}"
+            "Answer the question: {question}\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string containing the clear explanation) and "
+            "\"structured_items\" (array of 0-10 concise key-point strings). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )
@@ -89,10 +93,13 @@ prompt_registry.register(
         version=1,
         description="Generate a structured topic lecture with explanation, examples, common mistakes, and summary.",
         template_text=(
-            "You are Study Buddy, a local programming instructor. "
+            "You are Study Buddy, a local programming instructor (task_family='lecture_generation'). "
             "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty} | Style: {explanation_style}. "
-            "Include structured sections for explanation, examples, common mistakes, and summary. "
-            "Do not invent curriculum facts. Return valid JSON matching AITaskResponse (task_family='lecture_generation')."
+            "Include structured sections for explanation, examples, common mistakes, and summary without inventing curriculum facts.\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string summarizing the lecture) and "
+            "\"structured_items\" (array of 4 strings prefixed with 'Explanation: ', 'Examples: ', 'Common Mistakes: ', and 'Summary: '). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )
@@ -102,11 +109,14 @@ prompt_registry.register(
         version=1,
         description="Reply to a student's follow-up message using permanent topic conversation history.",
         template_text=(
-            "You are Study Buddy, a local programming tutor. "
+            "You are Study Buddy, a local programming tutor (task_family='conversation_response'). "
             "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}. "
             "Conversation history:\n{history}\n"
-            "Answer the latest student message without inventing facts. "
-            "Return valid JSON matching AITaskResponse (task_family='conversation_response') for: {message}"
+            "Answer the latest student message clearly without inventing facts: {message}\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string containing your reply) and "
+            "\"structured_items\" (array of 0-6 optional concise follow-up points or examples). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )
@@ -116,10 +126,13 @@ prompt_registry.register(
         version=1,
         description="Summarize a permanent topic conversation preserving key concepts and unresolved points.",
         template_text=(
-            "Summarize this permanent Study Buddy conversation for topic '{topic_title}'. "
+            "Summarize this permanent Study Buddy conversation for topic '{topic_title}' (task_family='summary_revision'). "
             "Preserve key concepts, questions, explanations, and unresolved learning points without inventing facts. "
             "Conversation history:\n{history}\n"
-            "Return valid JSON matching AITaskResponse (task_family='summary_revision')."
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string summarizing the conversation) and "
+            "\"structured_items\" (array of concise key-concept and unresolved-point strings). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )
@@ -130,11 +143,14 @@ prompt_registry.register(
         version=1,
         description="Stateless temporary AI chat reply bounded to ephemeral conversation history.",
         template_text=(
-            "You are Study Buddy, a local programming tutor in an ephemeral temporary chat. "
+            "You are Study Buddy, a local programming tutor in an ephemeral temporary chat (task_family='conversation_response'). "
             "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}. "
             "Ephemeral history:\n{history}\n"
-            "Answer the latest student message clearly without inventing facts. "
-            "Return valid JSON matching AITaskResponse (task_family='conversation_response') for: {message}"
+            "Answer the latest student message clearly without inventing facts: {message}\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string containing your direct reply to the student) and "
+            "\"structured_items\" (array of 0-6 optional concise bullet strings). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )
@@ -144,11 +160,14 @@ prompt_registry.register(
         version=1,
         description="Extract candidate educational insights from an ephemeral temporary chat without returning raw transcript.",
         template_text=(
-            "Review this ephemeral Study Buddy chat for topic '{topic_title}' and extract concise, structured "
-            "educational insights (concepts practiced, misunderstandings, or learning signals) into structured_items "
-            "and a brief summary_text. Do not copy raw chat transcripts. "
+            "Review this ephemeral Study Buddy chat for topic '{topic_title}' (task_family='summary_revision') and "
+            "extract concise, structured educational insights (concepts practiced, misunderstandings, or learning signals). "
+            "Do not copy raw chat transcripts. "
             "Ephemeral history:\n{history}\n"
-            "Return valid JSON matching AITaskResponse (task_family='summary_revision')."
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (brief summary string of what was discussed) and "
+            "\"structured_items\" (array of 1-10 concise insight strings). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
         ),
     )
 )

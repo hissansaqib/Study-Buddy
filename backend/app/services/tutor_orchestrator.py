@@ -3,9 +3,9 @@ from app.services.ai_admission import AIAdmissionBusyError, ai_admission
 from app.services.ai_diagnostics import log_ai_event
 from app.services.ai_response_parser import (
     AIResponseParseError,
-    attach_trusted_provenance,
     build_trusted_provenance,
-    parse_ai_task_response,
+    build_validated_ai_task_response,
+    parse_ai_model_content,
 )
 from app.services.llm_provider import (
     LLMCancelledError,
@@ -42,7 +42,7 @@ def run_tutor_generation(
     """Execute one bounded, admission-controlled, validated local AI generation."""
     tmpl = prompt_registry.get(template_id, version=template_version)
     prompt_text = tmpl.render(**render_vars)
-    req = LLMRequest(prompt=prompt_text)
+    req = LLMRequest(prompt=prompt_text, response_format="json")
 
     try:
         with ai_admission.admit():
@@ -70,7 +70,7 @@ def run_tutor_generation(
         raise TutorOrchestrationError(502, "provider_error", "Local AI generation failed.") from exc
 
     try:
-        parsed = parse_ai_task_response(
+        content = parse_ai_model_content(
             llm_res.text,
             expected_task_family=task_family,
             expected_template_id=tmpl.template_id,
@@ -87,7 +87,11 @@ def run_tutor_generation(
         topic_slug=topic_slug,
         concept_slug=concept_slug,
     )
-    stamped = attach_trusted_provenance(parsed, trusted)
+    stamped = build_validated_ai_task_response(
+        content=content,
+        task_family=task_family,
+        trusted_provenance=trusted,
+    )
     log_ai_event(
         event="ai.tutor_completed",
         status_code="ok",

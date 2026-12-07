@@ -1032,3 +1032,18 @@ Chronological, append-only record of implementation tasks.
   - Security, Privacy & Migrations: Verified `ConfigDict(extra="forbid")`, safe `workspace_dir`/`backup_dir` validation (rejecting `..`, null bytes, control chars), read-only sanitized `GET /api/settings/runtime` (no secrets, no raw paths, `cloud_ai_fallback_enabled=false`, `sandbox_isolation_enforced=true`), `POST /api/settings/reset` preserving learning history/profile/code library, zero Phase 17 DB migrations (`0008_code_library` remains head), and zero unapproved browser storage.
   - Updated 17-module MVP audit table in `docs/FEATURE_STATUS.md`.
   - Unverified in this automated run: interactive live browser rendering, live local Ollama runtime inference, and live WSL2/Podman container isolation.
+
+### P1 — Fix Local AI Structured Output Contract
+- **Status**: Complete
+- **Changes**:
+  - Added strict `AIModelContentOutput` (`ConfigDict(extra="forbid")`, non-blank `summary_text`, `structured_items`, optional `error_message`) to `backend/app/schemas/ai.py` to separate model-generated content from backend-owned `AITaskResponse` envelope/provenance.
+  - Added `parse_ai_model_content()` and `build_validated_ai_task_response()` to `backend/app/services/ai_response_parser.py` (preserving `parse_ai_task_response()` for backwards-compatible strict full-envelope validation while never trusting model-generated provenance).
+  - Added optional `response_format: Literal["json"] | None = None` to `LLMRequest` and `"format": "json"` support to `OllamaProvider.generate()` in `backend/app/services/llm_provider.py`.
+  - Updated `run_tutor_generation()` in `backend/app/services/tutor_orchestrator.py` to request JSON mode, parse content via `parse_ai_model_content()`, and construct authoritative `AITaskResponse` with backend-generated `task_family`, `validation_status="valid"`, and `build_trusted_provenance()`.
+  - Updated all 6 affected prompt templates (`tutor_explain`, `lecture_generate`, `chat_reply`, `chat_summarize`, `temp_chat_reply`, `temp_chat_extract_insights`) in `backend/app/services/prompt_templates.py` to specify exact JSON keys (`summary_text`, `structured_items`) and forbid extra keys.
+  - Added `backend/tests/test_ai_structured_output_contract.py` (`6` tests).
+  - Updated `docs/TESTING.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused suite: `22/22` passing (`2.313s`).
+  - Live local Ollama (`qwen2.5-coder:7b`) `temp_chat_reply` smoke verification: passed (`validation_status="valid"`, `template_id="temp_chat_reply"`).
+  - Complete backend suite: `Ran 178 tests in 58.133s — OK (skipped=1)`.
