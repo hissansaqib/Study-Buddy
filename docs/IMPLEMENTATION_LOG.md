@@ -530,3 +530,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend build (`npm run build`): `tsc -b && vite build` passed (`2.96s`).
   - Confirmed `0006_learning_profile` upgrade/downgrade/re-upgrade, post-commit derivation isolation, idempotent recomputation, milestone snapshot preservation, `/api/profile/*` student ownership, and `ProfilePage.tsx` integration.
   - **Limitation:** Interactive browser smoke testing against a live running backend/Ollama instance was not performed in this session.
+
+### P09-T01 — Inspect Existing Learning Profile and Design the Personalization Engine
+- **Status**: Complete
+- **Changes**:
+  - Inspected `learning_profile.py`, `learning_profile.py` (API), `learning_profile_derivation.py`, `curriculum.py`, `student.py`, `ai_context.py`, and `routes.ts`.
+  - Created `docs/PERSONALIZATION_ENGINE_DESIGN.md` defining architecture, inputs/outputs, 6 personalization categories, deterministic priority ordering, cold-start/low-confidence handling, AI safety boundaries, `Recommendation` data model, `/api/recommendations/*` APIs, and open design decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend or frontend implementation changes made.
