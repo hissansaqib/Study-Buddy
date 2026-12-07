@@ -906,3 +906,15 @@ Chronological, append-only record of implementation tasks.
   - `python -m unittest tests.test_personalized_revision_service -v`: `8/8` passing.
   - `python -m unittest discover -s tests`: `Ran 157 tests in 52.480s — OK (skipped=1)`.
   - Zero database migrations added (`0008_code_library` remains head).
+
+### P15-T03 — Implement Personalized Revision API
+- **Status**: Complete
+- **Changes**:
+  - Added `GET /api/revision/personalized/queue` (`language_slug?`, `limit` `1..20`, `include_suppressed` default `false`) and `POST /api/revision/personalized/explain` to `backend/app/api/revision.py`, guarded by `_require_student(db)` with sanitized structured error responses (`404 STUDENT_NOT_FOUND`, `404 REVISION_TARGET_NOT_FOUND`).
+  - Preserved all existing Quick Revision endpoints (`/api/revision/{catalog,sheet,activity,ai-summary}`) unchanged.
+  - Created `backend/tests/test_personalized_revision_api.py` (`4/4` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_personalized_revision_api -v`: `4/4` passing.
+  - `python -m unittest discover -s tests`: `Ran 161 tests in 46.870s — OK (skipped=1)`.
+  - Zero database migrations added (`0008_code_library` remains head).

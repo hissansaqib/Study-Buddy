@@ -240,3 +240,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### Personalized Revision Backend Service (P15-T02)
 - `python -m unittest tests.test_personalized_revision_service -v` (`8/8` passing): verifies all 5 deterministic ranking tiers, strict conceptual/Python/C++ separation, conceptual-vs-practical gap detection, 24h post-revision cooldown and negative-event override, progressive refresh intervals (`14d → 21d → 30d`), prerequisite-first boosting and cycle safety, dismissed/deferred recommendation suppression, student isolation, cold-start non-fabrication, read-only guarantee, and local AI explanation provenance + all 5 deterministic fallbacks.
 - Full backend suite: `python -m unittest discover -s tests` — `157` tests passing (`1` skipped).
+
+### Personalized Revision API (P15-T03)
+- `python -m unittest tests.test_personalized_revision_api -v` (`4/4` passing): verifies route registration and OpenAPI query-parameter bounds (`language_slug` enum, `limit` `1..20`, `include_suppressed` default `false`), `_require_student(db)` `404 STUDENT_NOT_FOUND` enforcement, read-only GET guarantee (zero learning events or DB mutations), suppressed/empty queue behavior, AI explanation trusted provenance (`is_canonical=false`) + all 5 deterministic fallbacks, sanitized `404 REVISION_TARGET_NOT_FOUND`, strict `extra="forbid"` request validation, and zero canonical content writes.
+- Full backend suite: `python -m unittest discover -s tests` — `161` tests passing (`1` skipped).

@@ -5,6 +5,12 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.repositories.student_repo import get_local_student
+from app.schemas.personalized_revision import (
+    LanguageScope,
+    PersonalizedRevisionExplainRequest,
+    PersonalizedRevisionExplainResponse,
+    PersonalizedRevisionQueueResponse,
+)
 from app.schemas.revision import (
     RevisionAISummaryRequest,
     RevisionAISummaryResponse,
@@ -16,6 +22,10 @@ from app.schemas.revision import (
     RevisionTargetType,
 )
 from app.services.learning_event_service import EventConflictError, EventValidationError
+from app.services.personalized_revision_service import (
+    build_personalized_revision_queue,
+    explain_personalized_revision_item,
+)
 from app.services.revision_service import (
     RevisionTargetNotFoundError,
     generate_revision_ai_summary,
@@ -138,6 +148,46 @@ async def post_revision_ai_summary(
     student = _require_student(db)
     try:
         return await generate_revision_ai_summary(db, student_id=student.id, request=payload)
+    except RevisionTargetNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "REVISION_TARGET_NOT_FOUND",
+                "message": "Requested revision target was not found.",
+                "recoverable": True,
+            },
+        ) from exc
+
+
+@router.get("/personalized/queue", response_model=PersonalizedRevisionQueueResponse)
+def get_personalized_revision_queue(
+    language_slug: LanguageScope | None = Query(default=None),
+    limit: int = Query(default=5, ge=1, le=20),
+    include_suppressed: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> PersonalizedRevisionQueueResponse:
+    student = _require_student(db)
+    return build_personalized_revision_queue(
+        db,
+        student_id=student.id,
+        language_slug=language_slug,
+        limit=limit,
+        include_suppressed=include_suppressed,
+    )
+
+
+@router.post("/personalized/explain", response_model=PersonalizedRevisionExplainResponse)
+async def post_personalized_revision_explain(
+    payload: PersonalizedRevisionExplainRequest,
+    db: Session = Depends(get_db),
+) -> PersonalizedRevisionExplainResponse:
+    student = _require_student(db)
+    try:
+        return await explain_personalized_revision_item(
+            db,
+            student_id=student.id,
+            request=payload,
+        )
     except RevisionTargetNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
