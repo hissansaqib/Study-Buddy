@@ -1741,3 +1741,121 @@ test("parseApiErrorResponse unifies plain detail, nested code/error_code, valida
   assert.equal(e6.status, 500);
   assert.equal(e6.message, "HTTP 500");
 });
+
+test("resolveWorkspaceLocation preserves routes, compatibility modes, and topic slugs", async () => {
+  const { resolveWorkspaceLocation } = await import("./routes.ts");
+
+  const home = resolveWorkspaceLocation("/");
+  assert.equal(home.mode, "home");
+  assert.equal(home.isCompatibilityRoute, false);
+  assert.equal(home.topicSlug, null);
+
+  const tutorCompat = resolveWorkspaceLocation("/tutor/");
+  assert.equal(tutorCompat.mode, "tutor");
+  assert.equal(tutorCompat.isCompatibilityRoute, true);
+  assert.equal(tutorCompat.normalizedPath, "/tutor");
+
+  const topicDeep = resolveWorkspaceLocation("/topics/python-loops");
+  assert.equal(topicDeep.mode, "topics");
+  assert.equal(topicDeep.topicSlug, "python-loops");
+  assert.equal(topicDeep.isCompatibilityRoute, false);
+
+  const profile = resolveWorkspaceLocation("/profile");
+  assert.equal(profile.mode, "profile");
+  assert.equal(profile.isCompatibilityRoute, false);
+
+  const unknown = resolveWorkspaceLocation("/does-not-exist");
+  assert.equal(unknown.route, null);
+  assert.equal(unknown.mode, null);
+});
+
+test("workspaceLayout classifies viewports, clamps widths, handles keyboard resize, and protects text inputs", async () => {
+  const {
+    classifyViewport,
+    clampLeftWidth,
+    clampRightWidth,
+    isTextInputTarget,
+    LEFT_PANEL_MAX,
+    LEFT_PANEL_MIN,
+    loadWorkspaceLayout,
+    resizeByKeyboard,
+    RIGHT_PANEL_MAX,
+    RIGHT_PANEL_MIN,
+    saveWorkspaceLayout,
+    WORKSPACE_LAYOUT_STORAGE_KEY,
+  } = await import("./workspaceLayout.ts");
+
+  assert.equal(classifyViewport(1440), "desktop");
+  assert.equal(classifyViewport(1280), "desktop");
+  assert.equal(classifyViewport(1024), "tablet");
+  assert.equal(classifyViewport(900), "tablet");
+  assert.equal(classifyViewport(640), "mobile");
+
+  assert.equal(clampLeftWidth(100), LEFT_PANEL_MIN);
+  assert.equal(clampLeftWidth(500), LEFT_PANEL_MAX);
+  assert.equal(clampLeftWidth(340, 700), 280);
+  assert.equal(clampRightWidth(100), RIGHT_PANEL_MIN);
+  assert.equal(clampRightWidth(500), RIGHT_PANEL_MAX);
+
+  assert.equal(resizeByKeyboard(264, "ArrowRight", false, LEFT_PANEL_MIN, LEFT_PANEL_MAX), 280);
+  assert.equal(resizeByKeyboard(264, "ArrowLeft", true, LEFT_PANEL_MIN, LEFT_PANEL_MAX), LEFT_PANEL_MIN);
+  assert.equal(resizeByKeyboard(264, "Home", false, LEFT_PANEL_MIN, LEFT_PANEL_MAX), LEFT_PANEL_MIN);
+  assert.equal(resizeByKeyboard(264, "End", false, LEFT_PANEL_MIN, LEFT_PANEL_MAX), LEFT_PANEL_MAX);
+  assert.equal(resizeByKeyboard(264, "Enter", false, LEFT_PANEL_MIN, LEFT_PANEL_MAX), null);
+
+  assert.equal(isTextInputTarget({ tagName: "INPUT" }), true);
+  assert.equal(isTextInputTarget({ tagName: "TEXTAREA" }), true);
+  assert.equal(isTextInputTarget({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(isTextInputTarget({ tagName: "DIV", closest: (s) => (s.includes(".cm-content") ? {} : null) }), true);
+  assert.equal(isTextInputTarget({ tagName: "BUTTON" }), false);
+
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  saveWorkspaceLayout(
+    { leftCollapsed: true, leftWidth: 999, rightCollapsed: true, rightWidth: 100 },
+    mockStorage,
+  );
+  assert.ok(store.has(WORKSPACE_LAYOUT_STORAGE_KEY));
+  const loaded = loadWorkspaceLayout(mockStorage);
+  assert.equal(loaded.leftCollapsed, true);
+  assert.equal(loaded.leftWidth, LEFT_PANEL_MAX);
+  assert.equal(loaded.rightWidth, RIGHT_PANEL_MIN);
+});
+
+test("workspaceState initializes from direct URL and handles navigation, language, and responsive transitions", async () => {
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  const init = createInitialWorkspaceState("/topics/python-loops", {
+    preferredLanguage: "cpp",
+    viewportWidth: 1366,
+    layout: { leftCollapsed: false, leftWidth: 280 },
+  });
+  assert.equal(init.activeMode, "topics");
+  assert.equal(init.selectedTopicSlug, "python-loops");
+  assert.equal(init.selectedLanguage, "cpp");
+  assert.equal(init.viewport, "desktop");
+  assert.equal(init.leftWidth, 280);
+
+  let state = workspaceReducer(init, { type: "NAVIGATE", pathname: "/tutor" });
+  assert.equal(state.activeMode, "tutor");
+  assert.equal(state.isCompatibilityRoute, true);
+
+  state = workspaceReducer(state, { type: "TOGGLE_LEFT_PANEL" });
+  assert.equal(state.leftCollapsed, true);
+
+  state = workspaceReducer(state, { type: "SET_CONCEPT_SLUG", conceptSlug: "loops" });
+  assert.equal(state.selectedConceptSlug, "loops");
+
+  state = workspaceReducer(state, { type: "SET_VIEWPORT", width: 640 });
+  assert.equal(state.viewport, "mobile");
+
+  state = workspaceReducer(state, { type: "TOGGLE_LEFT_PANEL" });
+  assert.equal(state.mobileNavOpen, true);
+
+  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/profile" });
+  assert.equal(state.activeMode, "profile");
+  assert.equal(state.mobileNavOpen, false);
+});
