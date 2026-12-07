@@ -126,3 +126,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P09-T03 — Recommendation Models & Migration
 - `python -m unittest tests.test_recommendation_models -v`: `3/3` passing (migration upgrade/downgrade/re-upgrade, `Recommendation` creation & `ON DELETE RESTRICT` FK, enum `CheckConstraint`s).
 - Full backend suite: `Ran 101 tests in 61.714s — OK (skipped=1)`.
+
+### P09-T04 — Deterministic Recommendation Generation Engine
+- `python -m unittest tests.test_recommendation_service -v`: `5/5` passing (cold-start & prerequisite gating, remediation/balance & C++/Python separation, single-step difficulty bounds, 7-day dismissal cooldown & 24h deferral non-reset, rollback & student isolation).
+- Full backend suite: `Ran 106 tests in 67.770s — OK (skipped=1)`.

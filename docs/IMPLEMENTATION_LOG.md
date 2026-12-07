@@ -560,3 +560,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_recommendation_models -v`: `3/3` passing.
   - `python -m unittest discover -s tests`: `Ran 101 tests in 61.714s — OK (skipped=1)`.
+
+### P09-T04 — Implement Deterministic Recommendation Generation Engine
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/recommendation_service.py` (`RULE_VERSION = "v1"`, `refresh_recommendations()`, `is_recommendations_stale()`).
+  - Implemented deterministic priority tiers (Tier 1 remediation, Tier 2 theory/practice balance, Tier 3 next eligible topic progression, Tier 4 low-confidence diagnostics & stale revision), cold-start path, mandatory prerequisite gating, single-step difficulty bounds, C++/Python practical separation, deduplication, 7-day dismissal cooldown, 24h deferral non-reset, and transactional rollback.
+  - Added `backend/tests/test_recommendation_service.py` (`5/5` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_recommendation_service -v`: `5/5` passing.
+  - `python -m unittest discover -s tests`: `Ran 106 tests in 67.770s — OK (skipped=1)`.
