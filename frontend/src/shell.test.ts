@@ -644,3 +644,80 @@ test("recommendations route and typed API client functions", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("requestHint sends POST /api/hints/request and handles fallback, Level 4, and 409 errors", async () => {
+  const { requestHint } = await import("./api/client.ts");
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      if (body.requested_level === 2 && !body.confirm_solution_reveal) {
+        return new Response(
+          JSON.stringify({ detail: { code: "INVALID_HINT_PROGRESSION", message: "Cannot jump to hint level 2." } }),
+          { status: 409 }
+        );
+      }
+      if (body.requested_level === 4 && body.confirm_solution_reveal) {
+        return new Response(
+          JSON.stringify({
+            hint_text: "Step-by-step guided solution",
+            level: 4,
+            category: body.category,
+            source: "deterministic_fallback",
+            personalized: body.personalized,
+            solution_revealed: true,
+            warning: "Solution revealed.",
+            event_id: "ev-4",
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          hint_text: "Gentle nudge",
+          level: 1,
+          category: body.category,
+          source: "ai",
+          personalized: body.personalized,
+          solution_revealed: false,
+          warning: null,
+          event_id: "ev-1",
+        }),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+
+    const r1 = await requestHint("http://127.0.0.1:8000", {
+      category: "conceptual",
+      requested_level: 1,
+      personalized: true,
+      problem_prompt: "What is a variable?",
+    });
+    assert.equal(r1.source, "ai");
+    assert.equal(r1.level, 1);
+
+    await assert.rejects(
+      () =>
+        requestHint("http://127.0.0.1:8000", {
+          category: "conceptual",
+          requested_level: 2,
+          personalized: false,
+          problem_prompt: "What is a variable?",
+        }),
+      /INVALID_HINT_PROGRESSION/
+    );
+
+    const r4 = await requestHint("http://127.0.0.1:8000", {
+      category: "debugging",
+      requested_level: 4,
+      confirm_solution_reveal: true,
+      personalized: true,
+      code_snippet: "print(x)",
+    });
+    assert.equal(r4.source, "deterministic_fallback");
+    assert.equal(r4.solution_revealed, true);
+    assert.ok(r4.warning);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

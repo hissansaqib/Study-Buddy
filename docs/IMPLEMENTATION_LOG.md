@@ -646,3 +646,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_hint_api -v`: `3/3` passing.
   - `python -m unittest discover -s tests`: `Ran 115 tests in 69.458s — OK (skipped=1)`.
+
+### P10-T04 — Implement Progressive Hint System Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added `HintCategory`, `HintRequestPayload`, `HintResponse`, and `requestHint()` to `frontend/src/api/client.ts`.
+  - Created `frontend/src/components/HintPanel.tsx` supporting Levels 1–4, 4 categories, `python`/`cpp` selection, `personalized` toggle, Level 4 warning + explicit confirmation checkbox, inline session-only hint history (`Local AI` vs `Deterministic Fallback`), and loading/error states.
+  - Integrated `HintPanel` into `frontend/src/components/TutorPage.tsx`.
+  - Added `requestHint` test in `frontend/src/shell.test.ts` (`18/18` passing) and verified `tsc -b && vite build`.
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `18/18` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`2.34s`).

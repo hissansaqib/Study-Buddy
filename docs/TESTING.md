@@ -151,3 +151,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P10-T03 — Progressive Hint Backend
 - `python -m unittest tests.test_hint_api -v`: `3/3` passing (404 on missing student, insufficient context clarification without event, authoritative sequential progression, Level 4 confirmation gate, AI + busy fallback, privacy-safe `tutor.hint.requested` event recording).
 - Full backend suite: `Ran 115 tests in 69.458s — OK (skipped=1)`.
+
+### P10-T04 — Progressive Hint System Frontend
+- `npm test` (`frontend/`): `18/18` passing (including `requestHint` Level 1 AI, 409 progression rejection, and Level 4 `confirm_solution_reveal` + deterministic fallback).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `2.34s`.

@@ -759,3 +759,42 @@ export async function explainRecommendation(
     method: "POST",
   });
 }
+
+
+export type HintCategory = "conceptual" | "algorithm" | "syntax" | "debugging";
+
+export interface HintRequestPayload {
+  topic_slug?: string | null;
+  concept_slug?: string | null;
+  language_slug?: "python" | "cpp" | null;
+  category: HintCategory;
+  requested_level: 1 | 2 | 3 | 4;
+  confirm_solution_reveal?: boolean;
+  personalized?: boolean;
+  problem_prompt?: string | null;
+  code_snippet?: string | null;
+  error_output?: string | null;
+  context_key?: string | null;
+  idempotency_key?: string | null;
+}
+
+export interface HintResponse {
+  hint_text: string;
+  level: 1 | 2 | 3 | 4;
+  category: HintCategory;
+  source: "ai" | "deterministic_fallback";
+  personalized: boolean;
+  solution_revealed: boolean;
+  warning: string | null;
+  event_id: string | null;
+}
+
+export async function requestHint(
+  apiBase: string,
+  payload: HintRequestPayload
+): Promise<HintResponse> {
+  return recRequestJson<HintResponse>(`${apiBase}/api/hints/request`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

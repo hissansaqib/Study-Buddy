@@ -28,6 +28,7 @@ import {
   type ClassifiedTutorError,
 } from "../tutorState.ts";
 import { StatusState } from "./StatusState.tsx";
+import { HintPanel } from "./HintPanel.tsx";
 
 interface TutorPageProps {
   apiBase: string;
@@ -683,6 +684,7 @@ export function TutorPage({ apiBase, settings }: TutorPageProps) {
           )}
         </section>
       )}
+      <HintPanel apiBase={apiBase} topicSlug={selectedSlug || null} />
     </div>
   );
 }
