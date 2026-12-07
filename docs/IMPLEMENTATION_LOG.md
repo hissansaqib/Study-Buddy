@@ -502,3 +502,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused: `python -m unittest tests.test_learning_profile_aggregation -v`: `3/3` passing.
   - Full backend suite: `python -m unittest discover -s tests -v`: **96 tests in 55.369s — OK (skipped=1)**.
+
+### P08-T06 — Implement Persistent Learning Profile APIs
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/learning_profile.py` and `backend/app/api/learning_profile.py` exposing `GET /api/profile`, `GET /api/profile/concepts`, `GET /api/profile/concepts/{concept_id}`, `GET /api/profile/mistakes`, `GET /api/profile/history`, and `POST /api/profile/recompute`, registered in `backend/app/main.py`.
+  - Added `backend/tests/test_learning_profile_api.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_learning_profile_api -v`: `2/2` passing.
+  - Full backend suite: `python -m unittest discover -s tests -v`: **98 tests in 62.627s — OK (skipped=1)**.

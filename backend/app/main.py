@@ -10,6 +10,7 @@ from app.api.settings import router as settings_router
 from app.api.backup import router as backup_router
 from app.api.curriculum import router as curriculum_router
 from app.api.learning_events import router as learning_events_router
+from app.api.learning_profile import router as learning_profile_router
 from app.api.ai import router as ai_router
 from app.api.tutor import router as tutor_router
 from app.api.temp_chat import router as temp_chat_router
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(backup_router)
     app.include_router(curriculum_router)
     app.include_router(learning_events_router)
+    app.include_router(learning_profile_router)
     app.include_router(ai_router)
     app.include_router(tutor_router)
     app.include_router(temp_chat_router)
