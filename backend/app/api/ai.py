@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from app.services.llm_provider import (
+    LLMCancelledError,
     LLMConnectionError,
     LLMMalformedResponseError,
     LLMModelUnavailableError,
@@ -53,6 +54,12 @@ def run_ai_diagnostic_test(provider: LLMProvider = Depends(get_llm_provider)) ->
     req = LLMRequest(prompt=prompt_text, temperature=0.0, max_tokens=32)
     try:
         res = provider.generate(req)
+    except LLMCancelledError:
+        return AIDiagnosticResponse(
+            success=False,
+            status_code="cancelled",
+            message="Local AI diagnostic request was cancelled.",
+        )
     except LLMConnectionError:
         return AIDiagnosticResponse(
             success=False,

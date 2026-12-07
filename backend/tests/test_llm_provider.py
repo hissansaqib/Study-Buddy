@@ -7,11 +7,13 @@ from contextlib import nullcontext
 
 from app.config import Settings
 from app.services.llm_provider import (
+    LLMCancelledError,
     LLMConnectionError,
     LLMMalformedResponseError,
     LLMModelUnavailableError,
     LLMRequest,
     LLMTimeoutError,
+    MAX_GENERATION_RETRIES,
     OllamaProvider,
 )
 
@@ -169,6 +171,32 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertIsInstance(res.runtime_available, bool)
         self.assertIsInstance(res.model_available, bool)
         self.assertIsInstance(res.message, str)
+
+    def test_timeout_bounds_no_retry_and_cancellation(self) -> None:
+        self.assertEqual(MAX_GENERATION_RETRIES, 0)
+        with self.assertRaises(ValueError):
+            OllamaProvider(timeout_seconds=0.5)
+        with self.assertRaises(ValueError):
+            OllamaProvider(timeout_seconds=121.0)
+
+        calls = 0
+
+        def timeout_once(req, timeout=None):
+            nonlocal calls
+            calls += 1
+            raise TimeoutError("timed out")
+
+        with self.assertRaises(LLMTimeoutError):
+            OllamaProvider(urlopen_fn=timeout_once).generate(LLMRequest(prompt="hi"))
+        self.assertEqual(calls, 1)
+
+        # Cancelled before dispatch -> never calls urlopen, never retries
+        calls = 0
+        with self.assertRaises(LLMCancelledError):
+            OllamaProvider(urlopen_fn=timeout_once).generate(
+                LLMRequest(prompt="hi", cancel_check=lambda: True)
+            )
+        self.assertEqual(calls, 0)
 
 
 if __name__ == "__main__":

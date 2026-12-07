@@ -340,3 +340,12 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_response_parser.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_response_parser tests.test_ai_schemas -v` (from `backend/`): `Ran 5 tests — OK`.
+
+### P05-T08 — Implement Bounded Timeouts, Cancellation and Retry Behavior
+- **Status**: Complete
+- **Changes**:
+  - Updated `backend/app/services/llm_provider.py` with `MIN_TIMEOUT_SECONDS=1.0`, `MAX_TIMEOUT_SECONDS=120.0`, `MAX_GENERATION_RETRIES=0` (explicit no-retry policy), `LLMCancelledError`, and `LLMRequest.cancel_check`.
+  - Updated `backend/app/api/ai.py` (`POST /api/ai/test`) to return sanitized `status_code="cancelled"` on `LLMCancelledError`.
+  - Extended `backend/tests/test_llm_provider.py` and `backend/tests/test_ai_diagnostic.py`, and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_llm_provider tests.test_ai_diagnostic -v` (from `backend/`): `Ran 11 tests — OK`.

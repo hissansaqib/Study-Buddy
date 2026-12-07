@@ -68,3 +68,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Structured AI Response Parsing & Validation (P05-T07)
 - `backend/tests/test_ai_response_parser.py` (`AIResponseParserTests`): verifies strict JSON & single-fence parsing, rejection of empty/malformed/truncated/prose-wrapped output, `extra="forbid"` schema checks, `task_family`/`template_id`/`template_version` provenance matching, and sanitized `AIResponseParseError` messages.
+
+### Bounded AI Timeouts, Cancellation & Retry Policy (P05-T08)
+- `backend/tests/test_llm_provider.py` (`test_timeout_bounds_no_retry_and_cancellation`) and `backend/tests/test_ai_diagnostic.py`: verify `1.0–120.0s` timeout bounds, `MAX_GENERATION_RETRIES=0` (no automatic retries on timeout, error, or cancellation), `LLMCancelledError` handling (`status_code="cancelled"`), and response cleanup. Synchronous `urllib` enforces per-socket timeouts and cannot abort in-flight server-side Ollama computation once sent.

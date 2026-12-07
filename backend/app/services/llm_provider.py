@@ -31,6 +31,15 @@ class LLMMalformedResponseError(LLMProviderError):
     """Raised when the local LLM runtime returns invalid or incomplete JSON."""
 
 
+class LLMCancelledError(LLMProviderError):
+    """Raised when a local LLM request is cancelled by the caller."""
+
+
+MIN_TIMEOUT_SECONDS = 1.0
+MAX_TIMEOUT_SECONDS = 120.0
+MAX_GENERATION_RETRIES = 0
+
+
 @dataclass(frozen=True)
 class LLMRequest:
     prompt: str
@@ -38,6 +47,7 @@ class LLMRequest:
     temperature: float | None = None
     max_tokens: int | None = None
     model: str | None = None
+    cancel_check: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +93,12 @@ class OllamaProvider:
     ) -> None:
         self.base_url = (base_url or settings.ollama_base_url).rstrip("/")
         self.default_model = default_model or settings.ollama_model
-        self.timeout_seconds = timeout_seconds if timeout_seconds is not None else settings.ollama_timeout_seconds
+        raw_timeout = timeout_seconds if timeout_seconds is not None else settings.ollama_timeout_seconds
+        if not (MIN_TIMEOUT_SECONDS <= raw_timeout <= MAX_TIMEOUT_SECONDS):
+            raise ValueError(
+                f"timeout_seconds must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS}"
+            )
+        self.timeout_seconds = raw_timeout
         self._urlopen = urlopen_fn
 
     def is_available(self) -> bool:
@@ -136,6 +151,9 @@ class OllamaProvider:
         )
 
     def generate(self, request: LLMRequest) -> LLMResponse:
+        if request.cancel_check is not None and request.cancel_check():
+            raise LLMCancelledError("Local AI request was cancelled.")
+
         model = request.model or self.default_model
         payload: dict[str, object] = {
             "model": model,
@@ -175,6 +193,9 @@ class OllamaProvider:
                 raise LLMTimeoutError("Local LLM runtime request timed out.") from exc
             logger.warning("Ollama connection failed model=%s", model)
             raise LLMConnectionError("Local LLM runtime is unreachable.") from exc
+
+        if request.cancel_check is not None and request.cancel_check():
+            raise LLMCancelledError("Local AI request was cancelled.")
 
         try:
             data = json.loads(raw_bytes.decode("utf-8"))

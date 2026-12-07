@@ -3,6 +3,7 @@ import unittest
 from app.api.ai import MAX_DIAGNOSTIC_RESPONSE_CHARS, get_ai_status, run_ai_diagnostic_test
 from app.services.llm_provider import (
     LLMAvailabilityStatus,
+    LLMCancelledError,
     LLMConnectionError,
     LLMMalformedResponseError,
     LLMModelUnavailableError,
@@ -49,6 +50,7 @@ class AIDiagnosticTests(unittest.TestCase):
 
     def test_failure_modes_and_sanitization(self) -> None:
         cases = [
+            (LLMCancelledError("secret"), "cancelled"),
             (LLMConnectionError("secret"), "runtime_unavailable"),
             (LLMModelUnavailableError("secret"), "model_missing"),
             (LLMTimeoutError("secret"), "timeout"),
