@@ -721,3 +721,94 @@ test("requestHint sends POST /api/hints/request and handles fallback, Level 4, a
     globalThis.fetch = originalFetch;
   }
 });
+
+test("fetchCodingLabStatus and executeCodingLab handle Python, C++, stdin, errors, and 503 unavailable", async () => {
+  const { fetchCodingLabStatus, executeCodingLab } = await import("./api/client.ts");
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith("/api/coding-lab/status")) {
+        return new Response(
+          JSON.stringify({
+            available: false,
+            runtime: null,
+            reason: "No hardened container runtime installed.",
+            supported_languages: ["python", "cpp"],
+            limits: { max_code_bytes: 32768 },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/api/coding-lab/execute")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (body.language_slug === "python" && body.stdin === "42") {
+          return new Response(
+            JSON.stringify({
+              status: "passed",
+              stdout: "42\n",
+              stderr: "",
+              exit_code: 0,
+              duration_ms: 15,
+              error_message: null,
+              event_id: "ev-py",
+            }),
+            { status: 200 }
+          );
+        }
+        if (body.language_slug === "cpp") {
+          return new Response(
+            JSON.stringify({
+              status: "compile_error",
+              stdout: "",
+              stderr: "error: expected ';'",
+              exit_code: 1,
+              duration_ms: 12,
+              error_message: "Compilation failed.",
+              event_id: "ev-cpp",
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({ detail: { code: "SANDBOX_UNAVAILABLE", message: "Sandbox unavailable." } }),
+          { status: 503 }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    const st = await fetchCodingLabStatus("http://127.0.0.1:8000");
+    assert.equal(st.available, false);
+    assert.deepEqual(st.supported_languages, ["python", "cpp"]);
+
+    const pyRes = await executeCodingLab("http://127.0.0.1:8000", {
+      language_slug: "python",
+      code: "print(input())",
+      stdin: "42",
+      idempotency_key: "k1",
+    });
+    assert.equal(pyRes.status, "passed");
+    assert.equal(pyRes.stdout, "42\n");
+
+    const cppRes = await executeCodingLab("http://127.0.0.1:8000", {
+      language_slug: "cpp",
+      code: "int main(){",
+      idempotency_key: "k2",
+    });
+    assert.equal(cppRes.status, "compile_error");
+
+    await assert.rejects(
+      () =>
+        executeCodingLab("http://127.0.0.1:8000", {
+          language_slug: "python",
+          code: "print(1)",
+          stdin: "",
+          idempotency_key: "k3",
+        }),
+      /SANDBOX_UNAVAILABLE/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

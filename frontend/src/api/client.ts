@@ -798,3 +798,46 @@ export async function requestHint(
     body: JSON.stringify(payload),
   });
 }
+
+
+export interface CodingLabStatusResponse {
+  available: boolean;
+  runtime: string | null;
+  reason: string;
+  supported_languages: string[];
+  limits: Record<string, unknown>;
+}
+
+export interface CodingLabExecuteRequest {
+  language_slug: "python" | "cpp";
+  code: string;
+  stdin?: string;
+  topic_slug?: string | null;
+  concept_slug?: string | null;
+  context_key?: string | null;
+  idempotency_key?: string | null;
+}
+
+export interface CodingLabExecuteResponse {
+  status: "passed" | "compile_error" | "runtime_error" | "timeout" | "sandbox_unavailable";
+  stdout: string;
+  stderr: string;
+  exit_code: number | null;
+  duration_ms: number;
+  error_message: string | null;
+  event_id: string | null;
+}
+
+export async function fetchCodingLabStatus(apiBase: string): Promise<CodingLabStatusResponse> {
+  return recRequestJson<CodingLabStatusResponse>(`${apiBase}/api/coding-lab/status`);
+}
+
+export async function executeCodingLab(
+  apiBase: string,
+  payload: CodingLabExecuteRequest
+): Promise<CodingLabExecuteResponse> {
+  return recRequestJson<CodingLabExecuteResponse>(`${apiBase}/api/coding-lab/execute`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

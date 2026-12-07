@@ -705,3 +705,16 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_execution_adapter tests.test_coding_lab_api -v`: `7/7` passing.
   - `python -m unittest discover -s tests`: `Ran 122 tests in 77.682s — OK (skipped=1)`.
+
+### P11-T04 — Implement Coding Lab Frontend
+- **Status**: Complete
+- **Changes**:
+  - Installed `codemirror`, `@codemirror/lang-python`, and `@codemirror/lang-cpp` in `frontend/package.json`.
+  - Added `fetchCodingLabStatus` and `executeCodingLab` typed client functions to `frontend/src/api/client.ts`.
+  - Created `frontend/src/components/CodeMirrorEditor.tsx` (CodeMirror 6 with Python/C++ syntax highlighting) and `frontend/src/components/CodingLabPage.tsx` (language selector, starter code, stdin, Run/Clear, sandbox-unavailable banner, stdout/stderr/error output, and embedded `HintPanel`).
+  - Wired `/coding-lab` in `frontend/src/App.tsx`.
+  - Added Coding Lab API tests in `frontend/src/shell.test.ts` (`19/19` passing) and verified `tsc -b && vite build` (`3.46s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `19/19` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`3.46s`).

@@ -9,6 +9,7 @@ import { ChatHistoryPage } from "./components/ChatHistoryPage.tsx";
 import { TempChatPage } from "./components/TempChatPage.tsx";
 import { ProfilePage } from "./components/ProfilePage.tsx";
 import { RecommendationsPage } from "./components/RecommendationsPage.tsx";
+import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -156,6 +157,8 @@ export default function App() {
             <ProfilePage apiBase={API_BASE} />
           ) : activeRoute.path === "/recommendations" ? (
             <RecommendationsPage apiBase={API_BASE} />
+          ) : activeRoute.path === "/coding-lab" ? (
+            <CodingLabPage apiBase={API_BASE} />
           ) : activeRoute.path === "/chat-history" ? (
             <ChatHistoryPage apiBase={API_BASE} />
           ) : (

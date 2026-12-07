@@ -174,3 +174,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P11-T03 — Coding Lab Backend API & Learning Events
 - `python -m unittest tests.test_execution_adapter tests.test_coding_lab_api -v`: `7/7` passing (bounded `Popen` output reading at `MAX_OUTPUT_CHARS`, 404 on missing student, 503 `SANDBOX_UNAVAILABLE` + `unavailable` event, mocked Python/C++ execution, 409 `EVENT_CONFLICT`, privacy & language separation).
 - Full backend suite: `Ran 122 tests in 77.682s — OK (skipped=1)`.
+
+### P11-T04 — Coding Lab Frontend
+- `npm test` (`frontend/`): `19/19` passing (including `fetchCodingLabStatus`, `executeCodingLab` Python/C++ with stdin, `compile_error`, and `503 SANDBOX_UNAVAILABLE`).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `3.46s`.
