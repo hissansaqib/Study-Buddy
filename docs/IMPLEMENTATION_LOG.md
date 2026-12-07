@@ -884,3 +884,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `22/22` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `3.67s`.
   - Privacy, Neutrality & Migrations: Verified published-canonical-only aggregation, explicit `empty_sections`, strictly separated conceptual/Python/C++ mastery & recurring mistakes, read-only GET endpoints, explicit-only `revision.activity.completed` (`outcome_status="recorded"`) with zero mastery inflation/dilution, non-canonical AI recap (`summary_revision` / `quick_revision_summary` v1) + all 5 deterministic fallbacks, zero cloud AI fallback, zero Phase 14 DB migrations (`0008_code_library` remains head), and zero browser storage of revision/profile data.
   - Unverified in this automated run: interactive live browser rendering and live Ollama runtime inference.
+
+### P15-T01 — Design Personalized Revision Architecture
+- **Status**: Complete (Design Only — awaiting review before implementation)
+- **Changes**:
+  - Created `docs/PERSONALIZED_REVISION_DESIGN.md` covering evidence-driven selection, conceptual vs. practical coding distinction, strict Python 3.12 / C++20 separation, prerequisite-first boosting, 5-tier deterministic ranking, 24-hour post-revision cooldown & progressive refresh intervals (`14d -> 21d -> 30d`), cold-start handling, neutral revision activity preservation, local-only optional AI explanations with deterministic fallback, proposed `/api/revision/personalized/{queue,explain}` endpoints/schemas, `/revision` frontend integration, privacy safeguards, testing strategy, and MVP vs. deferred scope.
+  - Confirmed no new database tables/migrations and no new ADRs are required for Phase 15 MVP.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no code or database migrations modified.
