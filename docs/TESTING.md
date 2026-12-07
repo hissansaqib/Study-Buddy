@@ -80,3 +80,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Privacy-Aware AI Diagnostics (P05-T11)
 - `backend/tests/test_ai_diagnostics_logging.py` (`AIDiagnosticsLoggingTests`): verifies `log_ai_event()` emits only allowlisted operational fields (`event`, `provider`, `model`, `status_code`, `duration_ms`, `template_id`, `template_version`) without prompts, responses, or transcripts, and that logging failures do not break generation.
+
+### Phase 6 Learning Prompts & Context Assembly (P06-T02)
+- `backend/tests/test_prompt_templates.py` & `backend/tests/test_ai_context.py`: verify `tutor_explain`, `lecture_generate`, `chat_reply`, and `chat_summarize` v1 registration/deterministic rendering, `StudentPreferenceContext` (`StudentSettings`), and bounded `ConversationTurn` history (`MAX_HISTORY_TURNS=20`).

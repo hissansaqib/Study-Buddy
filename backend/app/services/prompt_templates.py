@@ -69,3 +69,57 @@ prompt_registry.register(
         template_text="Reply with the single word: OK.",
     )
 )
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="tutor_explain",
+        version=1,
+        description="Explain a curriculum concept or topic grounded in context and student preferences.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor. "
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty} | Style: {explanation_style}. "
+            "Distinguish language-neutral concepts from language-specific syntax and do not invent curriculum facts. "
+            "Return valid JSON matching AITaskResponse (task_family='concept_explanation') answering: {question}"
+        ),
+    )
+)
+prompt_registry.register(
+    PromptTemplate(
+        template_id="lecture_generate",
+        version=1,
+        description="Generate a structured topic lecture with explanation, examples, common mistakes, and summary.",
+        template_text=(
+            "You are Study Buddy, a local programming instructor. "
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty} | Style: {explanation_style}. "
+            "Include structured sections for explanation, examples, common mistakes, and summary. "
+            "Do not invent curriculum facts. Return valid JSON matching AITaskResponse (task_family='lecture_generation')."
+        ),
+    )
+)
+prompt_registry.register(
+    PromptTemplate(
+        template_id="chat_reply",
+        version=1,
+        description="Reply to a student's follow-up message using permanent topic conversation history.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor. "
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}. "
+            "Conversation history:\n{history}\n"
+            "Answer the latest student message without inventing facts. "
+            "Return valid JSON matching AITaskResponse (task_family='conversation_response') for: {message}"
+        ),
+    )
+)
+prompt_registry.register(
+    PromptTemplate(
+        template_id="chat_summarize",
+        version=1,
+        description="Summarize a permanent topic conversation preserving key concepts and unresolved points.",
+        template_text=(
+            "Summarize this permanent Study Buddy conversation for topic '{topic_title}'. "
+            "Preserve key concepts, questions, explanations, and unresolved learning points without inventing facts. "
+            "Conversation history:\n{history}\n"
+            "Return valid JSON matching AITaskResponse (task_family='summary_revision')."
+        ),
+    )
+)

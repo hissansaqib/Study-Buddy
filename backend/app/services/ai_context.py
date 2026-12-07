@@ -3,6 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.curriculum import ProgrammingLanguage, Topic
+from app.repositories.student_repo import get_local_student
+
+MAX_HISTORY_TURNS = 20
 
 
 @dataclass(frozen=True)
@@ -19,11 +22,27 @@ class CurriculumContextRef:
 
 
 @dataclass(frozen=True)
+class StudentPreferenceContext:
+    preferred_language: str
+    preferred_explanation_style: str
+    preferred_difficulty: str
+
+
+@dataclass(frozen=True)
+class ConversationTurn:
+    role: str
+    content: str
+    created_at: str
+
+
+@dataclass(frozen=True)
 class AIRequestContext:
     context_type: str
     curriculum: CurriculumContextRef | None
     explicit_facts: tuple[tuple[str, str], ...]
     provenance: tuple[ContextSourceRef, ...]
+    preferences: StudentPreferenceContext | None = None
+    conversation_history: tuple[ConversationTurn, ...] = ()
 
 
 def assemble_ai_context(
@@ -32,6 +51,8 @@ def assemble_ai_context(
     context_type: str,
     topic_slug: str | None = None,
     explicit_facts: dict[str, str] | None = None,
+    include_student_preferences: bool = False,
+    conversation_history: list[ConversationTurn] | None = None,
 ) -> AIRequestContext:
     """Assemble deterministic, minimized AI context from explicitly requested sources."""
     facts = tuple(sorted((str(k), str(v)) for k, v in (explicit_facts or {}).items()))
@@ -45,6 +66,7 @@ def assemble_ai_context(
         )
 
     curriculum_ref: CurriculumContextRef | None = None
+    preferences_ref: StudentPreferenceContext | None = None
     provenance: list[ContextSourceRef] = []
 
     if topic_slug is not None and db is not None:
@@ -65,6 +87,21 @@ def assemble_ai_context(
             )
             provenance.append(ContextSourceRef(source_type="curriculum_topic", source_id=topic.id))
 
+    if include_student_preferences and db is not None:
+        student = get_local_student(db)
+        if student is not None and student.settings is not None:
+            preferences_ref = StudentPreferenceContext(
+                preferred_language=student.settings.preferred_language,
+                preferred_explanation_style=student.settings.preferred_explanation_style,
+                preferred_difficulty=student.settings.preferred_difficulty,
+            )
+            provenance.append(ContextSourceRef(source_type="student_settings", source_id=student.settings.id))
+
+    bounded_history: tuple[ConversationTurn, ...] = ()
+    if conversation_history:
+        bounded_history = tuple(conversation_history[-MAX_HISTORY_TURNS:])
+        provenance.append(ContextSourceRef(source_type="permanent_conversation", source_id=None))
+
     if facts:
         provenance.append(ContextSourceRef(source_type="explicit_facts", source_id=None))
 
@@ -73,4 +110,6 @@ def assemble_ai_context(
         curriculum=curriculum_ref,
         explicit_facts=facts,
         provenance=tuple(provenance),
+        preferences=preferences_ref,
+        conversation_history=bounded_history,
     )

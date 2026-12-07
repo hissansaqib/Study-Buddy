@@ -63,6 +63,30 @@ class PromptTemplateTests(unittest.TestCase):
         self.assertTrue(res.success)
         self.assertEqual(provider.last_prompt, prompt_registry.get("ai_diagnostic", version=1).render())
 
+    def test_phase6_learning_templates_registered_and_render_deterministically(self) -> None:
+        t_explain = prompt_registry.get("tutor_explain", version=1)
+        self.assertEqual(t_explain.version, 1)
+        r1 = t_explain.render(
+            topic_title="Variables", language="python", difficulty="beginner", explanation_style="balanced", question="What is a variable?"
+        )
+        self.assertEqual(r1, t_explain.render(
+            topic_title="Variables", language="python", difficulty="beginner", explanation_style="balanced", question="What is a variable?"
+        ))
+        self.assertIn("concept_explanation", r1)
+
+        t_lec = prompt_registry.get("lecture_generate", version=1)
+        self.assertIn("lecture_generation", t_lec.render(
+            topic_title="Variables", language="cpp", difficulty="beginner", explanation_style="detailed"
+        ))
+
+        t_chat = prompt_registry.get("chat_reply", version=1)
+        self.assertIn("conversation_response", t_chat.render(
+            topic_title="Variables", language="python", difficulty="beginner", history="student: hi", message="why?"
+        ))
+
+        t_sum = prompt_registry.get("chat_summarize", version=1)
+        self.assertIn("summary_revision", t_sum.render(topic_title="Variables", history="student: hi"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,13 @@ from alembic.config import Config
 from sqlalchemy.orm import sessionmaker
 
 from app.db.session import create_sqlite_engine
-from app.services.ai_context import ContextSourceRef, assemble_ai_context
+from app.repositories.student_repo import create_local_student
+from app.services.ai_context import (
+    ContextSourceRef,
+    ConversationTurn,
+    MAX_HISTORY_TURNS,
+    assemble_ai_context,
+)
 from app.services.curriculum_seed import seed_representative_curriculum
 from app.storage_paths import resolve_storage_paths
 
@@ -46,6 +52,24 @@ class AIContextTests(unittest.TestCase):
                     missing = assemble_ai_context(db, context_type="topic_preview", topic_slug="nonexistent")
                     self.assertIsNone(missing.curriculum)
                     self.assertEqual(missing.provenance, ())
+
+                    # Student preferences + bounded permanent conversation history
+                    create_local_student(db, "Context Learner")
+                    turns = [
+                        ConversationTurn(role="student", content=f"msg {i}", created_at="2026-12-07T00:00:00Z")
+                        for i in range(MAX_HISTORY_TURNS + 5)
+                    ]
+                    full_ctx = assemble_ai_context(
+                        db,
+                        context_type="tutor_chat",
+                        topic_slug="cpp-variables-and-types",
+                        include_student_preferences=True,
+                        conversation_history=turns,
+                    )
+                    self.assertIsNotNone(full_ctx.preferences)
+                    self.assertEqual(full_ctx.preferences.preferred_language, "python")
+                    self.assertEqual(len(full_ctx.conversation_history), MAX_HISTORY_TURNS)
+                    self.assertEqual(full_ctx.conversation_history[0].content, "msg 5")
             finally:
                 eng.dispose()
 

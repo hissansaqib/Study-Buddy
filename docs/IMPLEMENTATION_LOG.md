@@ -375,3 +375,12 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_ai_diagnostics_logging.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_ai_diagnostics_logging -v` (from `backend/`): `Ran 2 tests — OK`.
+
+### P06-T02 — Register Versioned AI Learning Prompts and Extend Context Assembly
+- **Status**: Complete
+- **Changes**:
+  - Registered `tutor_explain`, `lecture_generate`, `chat_reply`, and `chat_summarize` (all v1) in `backend/app/services/prompt_templates.py`.
+  - Extended `backend/app/services/ai_context.py` with `StudentPreferenceContext`, `ConversationTurn`, and `MAX_HISTORY_TURNS=20` while keeping `diagnostic` context-free.
+  - Extended `backend/tests/test_prompt_templates.py` and `backend/tests/test_ai_context.py`; updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_prompt_templates tests.test_ai_context -v`: `Ran 7 tests — OK`.
