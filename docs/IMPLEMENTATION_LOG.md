@@ -458,3 +458,10 @@ Chronological, append-only record of implementation tasks.
   - Frontend build (`npm run build`): `tsc -b && vite build` passed.
   - Confirmed zero transcript persistence in SQLite, `localStorage`/`sessionStorage`, backups, or logs; explicit user approval required before recording `tutor.temporary_chat.signal_approved` `LearningEvent`; Phase 6 permanent chat unaffected.
   - **Limitation:** Interactive browser smoke testing against a live local Ollama runtime was not performed in this session.
+
+### P08-T01 — Inspect and Design the Persistent Learning Profile
+- **Status**: Complete
+- **Changes**:
+  - Inspected `backend/app/models/learning_event.py`, `backend/app/models/student.py`, `backend/app/models/curriculum.py`, `backend/app/schemas/learning_event.py`, `backend/app/services/learning_event_service.py`, `backend/app/services/ai_context.py`, and `docs/LEARNING_EVENT_CONTRACT.md` (§§10–11).
+  - Created `docs/LEARNING_PROFILE_DESIGN.md` defining the 8-dimension persistent learning profile, differential evidence reliability & weighting rules, language-boundary isolation, repeated/contradictory/outdated/low-confidence handling, explainable `DerivedEvidence` traceability, privacy/student-ownership boundaries, `0006_learning_profile` schema, `/api/profile/*` API contracts, unresolved decisions, and the bounded Phase 8 sequence (`P08-T02`–`P08-T05`).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
