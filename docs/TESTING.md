@@ -103,3 +103,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P08-T04 — Deterministic Learning Evidence Derivation (`2026-12-07`)
 - `python -m unittest tests.test_learning_profile_derivation -v`: `4/4` passing (weights, idempotency, traceability, language separation, theoretical/practical split, contradictory/stale/hint-revealed handling, failed derivation isolation & retry recovery).
 - `python -m unittest discover -s tests -v`: **93 tests — OK (skipped=1)**.
+
+### P08-T05 — Learning Profile Aggregation, Recalculation & Snapshots (`2026-12-07`)
+- `python -m unittest tests.test_learning_profile_aggregation -v`: `3/3` passing (empty/insufficient evidence, recalculation idempotency, snapshot duplicate prevention & historical preservation, topic completion progress).
+- `python -m unittest discover -s tests -v`: **96 tests — OK (skipped=1)**.

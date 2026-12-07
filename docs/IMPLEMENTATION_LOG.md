@@ -493,3 +493,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused: `python -m unittest tests.test_learning_profile_derivation -v`: `4/4` passing.
   - Full backend suite: `python -m unittest discover -s tests -v`: **93 tests in 41.122s — OK (skipped=1)**.
+
+### P08-T05 — Implement Learning Profile Aggregation, Recalculation and Snapshots
+- **Status**: Complete
+- **Changes**:
+  - Refined `backend/app/services/learning_profile_derivation.py` to detect concept mastery-state changes, `>= 5%` overall progress shifts, and `TopicCompletion` updates for milestone-triggered `ProfileSnapshot`s while preventing duplicate snapshots and preserving historical rows.
+  - Added `backend/tests/test_learning_profile_aggregation.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_learning_profile_aggregation -v`: `3/3` passing.
+  - Full backend suite: `python -m unittest discover -s tests -v`: **96 tests in 55.369s — OK (skipped=1)**.

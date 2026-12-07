@@ -211,6 +211,14 @@ def _aggregate_records(
         .order_by(LearningEvent.occurred_at.asc(), LearningEvent.recorded_at.asc(), LearningEvent.id.asc())
     ).all()
 
+    # Capture previous concept mastery states before deterministic rebuild
+    prev_states = {
+        (r.concept_id, r.language_slug): r.mastery_state
+        for r in db.execute(
+            select(ConceptMasteryRecord).where(ConceptMasteryRecord.student_id == student_id)
+        ).scalars().all()
+    }
+
     # Clear existing projections for deterministic rebuild
     db.query(ConceptMasteryRecord).filter(ConceptMasteryRecord.student_id == student_id).delete()
     db.query(SkillDimensionProfile).filter(SkillDimensionProfile.student_id == student_id).delete()
@@ -374,7 +382,15 @@ def _aggregate_records(
     profile.last_derived_at = now
     db.flush()
 
-    # Milestone snapshot check
+    new_states = {
+        (r.concept_id, r.language_slug): r.mastery_state
+        for r in db.execute(
+            select(ConceptMasteryRecord).where(ConceptMasteryRecord.student_id == student_id)
+        ).scalars().all()
+    }
+    state_changed = bool(prev_states) and new_states != prev_states
+
+    # Milestone snapshot check (never rewrite historical snapshots)
     last_snap = db.execute(
         select(ProfileSnapshot)
         .where(ProfileSnapshot.student_id == student_id)
@@ -382,10 +398,18 @@ def _aggregate_records(
         .limit(1)
     ).scalar_one_or_none()
 
-    meaningful_change = (
+    unchanged_from_last = (
+        last_snap is not None
+        and last_snap.overall_progress_pct == overall_pct
+        and last_snap.mastered_concepts_count == mastered_count
+        and last_snap.theoretical_score == profile.theoretical_score
+        and last_snap.practical_score == profile.practical_score
+    )
+    meaningful_change = not unchanged_from_last and (
         last_snap is None
         or abs(overall_pct - last_snap.overall_progress_pct) >= 5.0
         or mastered_count != last_snap.mastered_concepts_count
+        or state_changed
     )
     if meaningful_change:
         db.add(

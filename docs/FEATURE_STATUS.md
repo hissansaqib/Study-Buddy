@@ -71,6 +71,7 @@
 | `P08-T02` | Finalize learning profile evidence and derivation design | **Verified** | Finalized post-commit derivation timing, milestone snapshots, initial heuristic weights, mastery vs. confidence, and `/api/profile/*` contracts |
 | `P08-T03` | Implement learning profile database models and migration | **Verified** | `0006_learning_profile` + 6 models (`DerivedEvidence`, `LearningProfile`, `ConceptMasteryRecord`, `SkillDimensionProfile`, `RecurringMistakeRecord`, `ProfileSnapshot`); `89` backend tests (`1` skipped) |
 | `P08-T04` | Implement deterministic learning evidence derivation | **Verified** | `learning_profile_derivation.py` + post-commit hook in `learning_event_service.py`; `93` backend tests (`1` skipped) |
+| `P08-T05` | Implement learning profile aggregation, recalculation and snapshots | **Verified** | Milestone-triggered `ProfileSnapshot`s, duplicate prevention, historical preservation, `recompute_profile()`; `96` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
