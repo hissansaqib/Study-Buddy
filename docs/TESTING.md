@@ -218,3 +218,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full frontend suite: `npm test` (`21/21` passing) + `npm run build` (`tsc -b && vite build` succeeded in `6.29s`).
 - Privacy, fallback & storage verification: Zero cloud AI fallbacks, zero raw learner data in `ai_diagnostics`, zero new DB migrations or fabricated `LearningEvent`s, and React-memory-only `CodingLabHandoff` (no `localStorage`/`sessionStorage`/`IndexedDB`).
 - Note: Interactive live browser rendering and live Ollama runtime inference were not executed in this automated exit gate (covered via mocked `OllamaProvider` and automated unit/API tests).
+
+### P14-T02 — Quick Revision Backend Service
+- `python -m unittest tests.test_revision_service -v`: `4/4` passing (catalog & sheet canonical-only filtering excluding drafts/non-canonical items, explicit `empty_sections` for sparse topics, strictly separated conceptual/Python/C++ mastery & recurring mistakes, idempotent `revision.activity.completed` recording with `outcome_status="recorded"`, neutral derivation safeguard proving zero `DerivedEvidence`/mastery inflation while preserving genuine `demonstrated_strength`, and AI `summary_revision` valid output with trusted provenance + `ai_disabled`/`ai_busy`/`ai_timeout`/`ai_unavailable`/`ai_invalid_output` deterministic fallbacks).
+- Full backend suite: `Ran 143 tests in 47.135s — OK (skipped=1)`.

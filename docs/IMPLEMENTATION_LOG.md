@@ -839,3 +839,16 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend/frontend runtime code modified. Verified Git diff and clean repository state.
+
+### P14-T02 — Implement Quick Revision Backend Service
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/revision.py` with strict (`extra="forbid"`) schemas for catalog items/responses, canonical revision sheets, separated conceptual/Python/C++ mastery & recurring mistakes, revision activity, and optional AI summaries (`is_canonical=False`).
+  - Registered `quick_revision_summary` v1 prompt template in `backend/app/services/prompt_templates.py` for the `summary_revision` task family.
+  - Created `backend/app/services/revision_service.py` implementing `list_revision_catalog()`, `get_revision_sheet()`, `record_revision_activity()`, and `generate_revision_ai_summary()` with published-canonical-only filtering, explicit `empty_sections`, `ai_admission` + `OllamaProvider` + `build_trusted_provenance()` + privacy-safe `log_ai_event()`, and deterministic fallback for all failure modes.
+  - Updated `backend/app/services/learning_profile_derivation.py` so `revision.activity.completed` with `outcome_status="recorded"` (or neutral/empty) has zero derivation weight (`0.0`) and neutral outcome (`None`), preventing mastery inflation while preserving event history and genuine `demonstrated_strength` derivation.
+  - Added `backend/tests/test_revision_service.py` (`4/4` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_revision_service -v`: `4/4` passing.
+  - `python -m unittest discover -s tests`: `Ran 143 tests in 47.135s — OK (skipped=1)`.

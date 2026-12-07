@@ -211,3 +211,23 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="quick_revision_summary",
+        version=1,
+        description="Generate a concise non-canonical quick revision recap grounded in published canonical items.",
+        template_text=(
+            "You are Study Buddy, a local programming revision assistant.\n"
+            "Target: {target_title} ({target_type}) | Language: {language}\n"
+            "Published Canonical Excerpts:\n{canonical_context}\n"
+            "Student Mastery & Recurring Mistakes (conceptual, Python, and C++ are strictly separate):\n{personalization_context}\n"
+            "Rules:\n"
+            "1. Ground your recap strictly in the published canonical excerpts and student mistake context.\n"
+            "2. Do not invent curriculum facts, mastery scores, or assessment outcomes.\n"
+            "3. Return ONLY valid JSON with keys: summary_text (concise paragraph), "
+            "key_points (list of 1-8 concise strings), mistake_reminders (list of 0-6 concise strings)."
+        ),
+    )
+)

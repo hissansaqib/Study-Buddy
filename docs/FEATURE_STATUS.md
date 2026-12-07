@@ -105,6 +105,7 @@
 | `P13-T04` | Implement Cross-Language Learning frontend | **Verified** | `CrossLanguagePage.tsx` (`/cross-language`), `crossLanguageHelpers.ts`, typed `/api/cross-language/*` client, in-memory `CodingLabHandoff`; `21/21` frontend tests + `vite build` |
 | `P13-T05` | Final Cross-Language Learning verification & Phase 13 exit gate | **PASS** | Full backend (`139` tests, `1` skipped), frontend (`21/21`), `vite build` passed; **P13-T05 — PASS; Phase 13 — CLOSED** |
 | `P14-T01` | Inspect and design Quick Revision architecture | **Verified** | `docs/QUICK_REVISION_DESIGN.md` created (canonical-first sheets, separated conceptual/Python/C++ mastery, neutral `revision.activity.completed` safeguard, `summary_revision` AI + deterministic fallback, `/api/revision/*`, `/revision` UI) |
+| `P14-T02` | Implement Quick Revision backend service | **Verified** | `schemas/revision.py`, `quick_revision_summary` v1 prompt, `services/revision_service.py`, neutral derivation safeguard in `learning_profile_derivation.py`, `test_revision_service.py` (`4/4`); `143` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

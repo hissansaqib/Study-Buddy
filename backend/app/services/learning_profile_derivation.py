@@ -53,6 +53,8 @@ def _parse_details(raw: str) -> dict[str, Any]:
 
 def _base_weight(event: LearningEvent, details: dict[str, Any]) -> float:
     outcome = (event.outcome_status or details.get("outcome_status") or "").lower()
+    if event.event_type == "revision.activity.completed" and outcome in {"recorded", "neutral", ""}:
+        return 0.0
     if outcome in {"pending", "unknown", "unavailable"}:
         return 0.0
     if event.evidence_origin == "approved_chat_signal":
@@ -83,6 +85,8 @@ def _is_positive_outcome(event: LearningEvent, details: dict[str, Any]) -> bool 
             return False
         return None
     outcome = (event.outcome_status or details.get("outcome_status") or "").lower()
+    if event.event_type == "revision.activity.completed" and outcome in {"recorded", "neutral", ""}:
+        return None
     if outcome in {"passed", "correct", "success", "completed", "resolved"}:
         return True
     if outcome in {"failed", "incorrect", "error", "compile_error", "runtime_error"}:
