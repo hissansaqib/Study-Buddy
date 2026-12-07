@@ -423,3 +423,9 @@ Chronological, append-only record of implementation tasks.
   - Frontend build (`npm run build`): `tsc -b && vite build` passed.
   - Confirmed permanent chat persistence, student ownership, multiple lecture/summary retention, error handling (`429` busy, `503` unavailable, `422` validation, offline), and absence of Phase 7 temporary chat.
   - **Limitation:** Interactive browser smoke testing against a live local Ollama runtime was not performed in this session.
+
+### P07-T01 — Inspect and Design Temporary AI Chat
+- **Status**: Complete
+- **Changes**:
+  - Created `docs/TEMPORARY_CHAT_DESIGN.md` defining the stateless `/api/temp-chat/*` architecture, reuse of Phase 5/6 AI infrastructure, strict non-persistence boundaries (no SQLite, logs, backups, or `localStorage`), and explicit user-approved educational-insight extraction via `POST /api/learning-events`.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
