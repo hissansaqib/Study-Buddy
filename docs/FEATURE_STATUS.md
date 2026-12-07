@@ -95,6 +95,7 @@
 | `P11-T04` | Implement Coding Lab frontend | **Verified** | CodeMirror 6 (`CodeMirrorEditor.tsx`), `CodingLabPage.tsx` (`/coding-lab`), `HintPanel` integration, `/api/coding-lab/*` client; `19/19` frontend tests + `vite build` |
 | `P11-T05` | Final Coding Lab verification & Phase 11 exit gate | **PASS** | Full backend (`122` tests, `1` skipped), frontend (`19/19`), `vite build` passed; Phase 11 closed (live sandbox execution pending host WSL2/Podman) |
 | `P12-T01` | Personal Code Library architecture and design | **Verified** | `docs/PERSONAL_CODE_LIBRARY_DESIGN.md` created (SQLite-first `code_library_entries`, `0008_code_library`, `/api/code-library/*`, Coding Lab save/load) |
+| `P12-T02` | Implement Personal Code Library model and migration | **Verified** | `CodeLibraryEntry` model + `0008_code_library` migration (`32KB` code limit, `python`/`cpp` check) + `test_code_library_models.py`; `125` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

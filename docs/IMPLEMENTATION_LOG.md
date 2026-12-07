@@ -734,3 +734,14 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no migrations, backend, or frontend implementation changes made.
+
+### P12-T02 — Implement Personal Code Library Model and Migration
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/models/code_library.py` (`CodeLibraryEntry` with UUID PK, `student_id` FK `ON DELETE RESTRICT`, `language_slug` `python`/`cpp` check, `length(cast(code as blob)) <= 32768` check, `tags_json`, nullable `topic_id`/`concept_id` FKs `ON DELETE SET NULL`, `ix_code_library_student_lang`, `ix_code_library_student_updated`) and registered it in `backend/app/models/__init__.py`.
+  - Created Alembic migration `backend/alembic/versions/0008_code_library.py` (`0007_recommendations` → `0008_code_library`).
+  - Added `backend/tests/test_code_library_models.py` (`3/3` passing) and updated `backend/tests/test_db_lifecycle.py` expected head to `0008_code_library`.
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_code_library_models tests.test_db_lifecycle -v`: `7/7` passing.
+  - `python -m unittest discover -s tests`: `Ran 125 tests in 80.428s — OK (skipped=1)`.

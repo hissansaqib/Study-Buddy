@@ -183,3 +183,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full backend suite: `Ran 122 tests in 71.917s — OK (skipped=1)`.
 - Full frontend suite: `npm test` (`19/19` passing) + `npm run build` (`tsc -b && vite build` succeeded in `7.26s`).
 - Outstanding environment dependency: WSL2 + Podman (or Docker) with `gcc:14` and `python:3.12-slim` images are not yet installed on the host, so live container execution remains unverified (adapter fails closed with `503 SANDBOX_UNAVAILABLE`).
+
+### P12-T02 — Personal Code Library Model & Migration
+- `python -m unittest tests.test_code_library_models tests.test_db_lifecycle -v`: `7/7` passing (upgrade/downgrade/re-upgrade `0008_code_library`, `CodeLibraryEntry` creation & `ON DELETE RESTRICT` student FK, language & `32,768`-byte `CheckConstraint`s, DB lifecycle).
+- Full backend suite: `Ran 125 tests in 80.428s — OK (skipped=1)` (including backup/restore regression tests).
