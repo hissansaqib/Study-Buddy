@@ -946,3 +946,15 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; read-only inspections performed on existing routes, profile API, models, and event service.
+
+### P16-T02 — Implement Learning Analytics Backend Service
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/analytics.py` with strict `ConfigDict(extra="forbid")` schemas (`LearningAnalyticsResponse`, `AnalyticsSummary`, `AnalyticsActivityOverview`, `AnalyticsLanguageBreakdown`, `AnalyticsMasteryDistribution`, `AnalyticsInsightItem`, `AnalyticsMistakesOverview`, `AnalyticsTrendsOverview`).
+  - Created `backend/app/services/analytics_service.py` implementing strictly read-only `get_learning_analytics_overview()` scoped to `student_id`, selecting only non-sensitive scalar columns from `LearningEvent` (never `details_json` or `metadata_json`), deduplicating by `LearningEvent.id`, excluding neutral revision/hint events from assessed metrics, separating conceptual/Python/C++ and theoretical/practical scores, and enforcing `insufficient_history` / `insufficient_evidence` thresholds.
+  - Created `backend/tests/test_analytics_service.py` (`4/4` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_analytics_service -v`: `4/4` passing (`1.284s`).
+  - `python -m unittest discover -s tests`: `Ran 165 tests in 62.751s — OK (skipped=1)`.
+  - Zero database migrations added (`0008_code_library` remains head).

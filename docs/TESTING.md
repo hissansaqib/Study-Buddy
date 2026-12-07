@@ -253,3 +253,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Backend:** `python -m unittest discover -s tests` — `161` passed (`1` skipped, `47.411s`).
 - **Frontend:** `npm test` — `24/24` passed (`207.7ms`); `npm run build` (`tsc -b && vite build`) — succeeded (`3.74s`).
 - **Audit:** Zero Phase 15 migrations (`0008_code_library` remains head); zero browser storage (`localStorage`/`sessionStorage`/`indexedDB`) in `RevisionPage.tsx` and `revisionHelpers.ts`; **Phase 15 — PASS**.
+
+### Learning Analytics Backend Service (P16-T02)
+- `python -m unittest tests.test_analytics_service -v` (`4/4` passing): verifies empty-dataset null ratios and read-only guarantee, all time windows (`7d`, `30d`, `90d`, `all`), distinct `LearningEvent.id` counting (multiple `DerivedEvidence` rows per event), neutral revision/hint exclusion from assessed attempts and mastery, strict conceptual/Python/C++ and theoretical/practical separation, active-student isolation, snapshot trend `insufficient_history` (< 2 snapshots) vs. delta calculations, and contradictory-evidence counting.
+- Full backend suite: `python -m unittest discover -s tests` — `165` tests passing (`1` skipped).

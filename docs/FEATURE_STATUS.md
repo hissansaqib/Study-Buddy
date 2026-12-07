@@ -115,6 +115,7 @@
 | `P15-T04` | Implement personalized revision frontend | **Verified** | Typed `/api/revision/personalized/{queue,explain}` client, `revisionHelpers.ts` formatters, `RevisionPage.tsx` **For You** tab + preserved full catalog & Coding Lab handoff, explicit AI explain + fallback labels; `24/24` frontend tests + `vite build` |
 | `P15-T05` | Personalized Revision final verification & Phase 15 exit gate | **PASS** | Full backend (`161` tests, `1` skipped), frontend (`24/24`), `vite build` (`3.74s`) passed; zero Phase 15 DB migrations (`0008_code_library`); **P15-T05 — PASS; Phase 15 — CLOSED** |
 | `P16-T01` | Design learning analytics architecture | **Verified** | `docs/LEARNING_ANALYTICS_DESIGN.md` created (read-only `GET /api/analytics/overview`, windowed activity/trends, strict conceptual/Python/C++ & theory/practice separation, zero DB migrations, `/analytics` UI) |
+| `P16-T02` | Implement learning analytics backend service | **Verified** | `schemas/analytics.py`, `services/analytics_service.py` (read-only, distinct event counting, neutral-activity exclusion, separated conceptual/Python/C++, trend thresholds), `test_analytics_service.py` (`4/4`); `165` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
