@@ -10,6 +10,7 @@ import { TempChatPage } from "./components/TempChatPage.tsx";
 import { ProfilePage } from "./components/ProfilePage.tsx";
 import { RecommendationsPage } from "./components/RecommendationsPage.tsx";
 import { CodingLabPage } from "./components/CodingLabPage.tsx";
+import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -31,6 +32,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   const [backend, setBackend] = useState<BackendState>(() => loadingBackendState());
   const [settings, setSettings] = useState<StudentSettings | null>(null);
+  const [pendingLabHandoff, setPendingLabHandoff] = useState<CodingLabHandoff | null>(null);
   const [settingsLoading, setSettingsLoading] = useState<boolean>(true);
   const [settingsError, setSettingsError] = useState<string | null>(null);
 
@@ -158,7 +160,20 @@ export default function App() {
           ) : activeRoute.path === "/recommendations" ? (
             <RecommendationsPage apiBase={API_BASE} />
           ) : activeRoute.path === "/coding-lab" ? (
-            <CodingLabPage apiBase={API_BASE} />
+            <CodingLabPage
+              apiBase={API_BASE}
+              handoffCode={pendingLabHandoff}
+              onConsumeHandoff={() => setPendingLabHandoff(null)}
+            />
+          ) : activeRoute.path === "/code-library" ? (
+            <CodeLibraryPage
+              apiBase={API_BASE}
+              onOpenInCodingLab={(handoff) => {
+                setPendingLabHandoff(handoff);
+                window.history.pushState({}, "", "/coding-lab");
+                setPathname("/coding-lab");
+              }}
+            />
           ) : activeRoute.path === "/chat-history" ? (
             <ChatHistoryPage apiBase={API_BASE} />
           ) : (

@@ -841,3 +841,91 @@ export async function executeCodingLab(
     body: JSON.stringify(payload),
   });
 }
+
+
+export interface CodeLibraryEntry {
+  id: string;
+  student_id: string;
+  title: string;
+  description: string;
+  language_slug: "python" | "cpp";
+  code: string;
+  tags: string[];
+  topic_id: string | null;
+  concept_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CodeLibraryListResponse {
+  student_id: string;
+  items: CodeLibraryEntry[];
+}
+
+export interface CodeLibraryEntryCreatePayload {
+  title: string;
+  description?: string;
+  language_slug: "python" | "cpp";
+  code: string;
+  tags?: string[];
+  topic_id?: string | null;
+  concept_id?: string | null;
+}
+
+export interface CodeLibraryEntryUpdatePayload {
+  title?: string;
+  description?: string;
+  language_slug?: "python" | "cpp";
+  code?: string;
+  tags?: string[];
+  topic_id?: string | null;
+  concept_id?: string | null;
+}
+
+export async function fetchCodeLibrary(
+  apiBase: string,
+  filters?: { q?: string; language_slug?: string; tag?: string; topic_id?: string; concept_id?: string }
+): Promise<CodeLibraryListResponse> {
+  const params = new URLSearchParams();
+  if (filters?.q) params.set("q", filters.q);
+  if (filters?.language_slug) params.set("language_slug", filters.language_slug);
+  if (filters?.tag) params.set("tag", filters.tag);
+  if (filters?.topic_id) params.set("topic_id", filters.topic_id);
+  if (filters?.concept_id) params.set("concept_id", filters.concept_id);
+  const qs = params.toString();
+  return recRequestJson<CodeLibraryListResponse>(`${apiBase}/api/code-library${qs ? `?${qs}` : ""}`);
+}
+
+export async function createCodeLibraryEntry(
+  apiBase: string,
+  payload: CodeLibraryEntryCreatePayload
+): Promise<CodeLibraryEntry> {
+  return recRequestJson<CodeLibraryEntry>(`${apiBase}/api/code-library`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCodeLibraryEntry(
+  apiBase: string,
+  entryId: string,
+  payload: CodeLibraryEntryUpdatePayload
+): Promise<CodeLibraryEntry> {
+  return recRequestJson<CodeLibraryEntry>(`${apiBase}/api/code-library/${encodeURIComponent(entryId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCodeLibraryEntry(
+  apiBase: string,
+  entryId: string
+): Promise<void> {
+  const res = await fetch(`${apiBase}/api/code-library/${encodeURIComponent(entryId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok && res.status !== 204) {
+    const text = await res.text();
+    throw new Error(text || `Delete failed with status ${res.status}`);
+  }
+}

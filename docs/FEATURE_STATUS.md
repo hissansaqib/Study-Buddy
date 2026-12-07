@@ -97,6 +97,7 @@
 | `P12-T01` | Personal Code Library architecture and design | **Verified** | `docs/PERSONAL_CODE_LIBRARY_DESIGN.md` created (SQLite-first `code_library_entries`, `0008_code_library`, `/api/code-library/*`, Coding Lab save/load) |
 | `P12-T02` | Implement Personal Code Library model and migration | **Verified** | `CodeLibraryEntry` model + `0008_code_library` migration (`32KB` code limit, `python`/`cpp` check) + `test_code_library_models.py`; `125` backend tests (`1` skipped) |
 | `P12-T03` | Implement Personal Code Library backend API | **Verified** | `/api/code-library` (`GET`/`POST`, `GET`/`PATCH`/`DELETE /{id}`), search/filters, UTF-8 `32KB` validation, `extra="forbid"`, `test_code_library_api.py`; `128` backend tests (`1` skipped) |
+| `P12-T04` | Implement Personal Code Library frontend | **Verified** | `CodeLibraryPage.tsx` (`/code-library`), Coding Lab save/load in-memory handoff with unsaved-code confirmation, `/api/code-library/*` client; `20/20` frontend tests + `vite build` |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

@@ -191,3 +191,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P12-T03 — Personal Code Library Backend API
 - `python -m unittest tests.test_code_library_api -v`: `3/3` passing (multibyte UTF-8 `32,768`-byte validation, `extra="forbid"`, CRUD, search/filter by `q`/`language_slug`/`topic_id`/`concept_id`/`tag`, 404 `CODE_ENTRY_NOT_FOUND`, 422 invalid curriculum ref, zero fabricated `LearningEvent`s).
 - Full backend suite: `Ran 128 tests in 80.781s — OK (skipped=1)`.
+
+### P12-T04 — Personal Code Library Frontend
+- `npm test` (`frontend/`): `20/20` passing (including `fetchCodeLibrary`, `createCodeLibraryEntry`, `updateCodeLibraryEntry`, `deleteCodeLibraryEntry`, search/filter query params, and 404 error handling).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `7.14s`.

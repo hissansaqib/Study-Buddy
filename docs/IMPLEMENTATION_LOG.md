@@ -757,3 +757,16 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_code_library_api -v`: `3/3` passing.
   - `python -m unittest discover -s tests`: `Ran 128 tests in 80.781s — OK (skipped=1)`.
+
+### P12-T04 — Implement Personal Code Library Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `/api/code-library/*` client functions (`fetchCodeLibrary`, `createCodeLibraryEntry`, `updateCodeLibraryEntry`, `deleteCodeLibraryEntry`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/components/CodeLibraryPage.tsx` with search (`q`), language/tag filters, stale-request guard, CodeMirror 6 create/edit form, delete, and "Open in Coding Lab".
+  - Updated `frontend/src/components/CodingLabPage.tsx` with "Save to Library" and in-memory handoff loading with explicit confirmation before replacing unsaved editor content.
+  - Wired `/code-library` and in-memory `pendingLabHandoff` state in `frontend/src/App.tsx`.
+  - Added Code Library API tests in `frontend/src/shell.test.ts` (`20/20` passing) and verified `tsc -b && vite build` (`7.14s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `20/20` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`7.14s`).

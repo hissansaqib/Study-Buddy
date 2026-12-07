@@ -812,3 +812,72 @@ test("fetchCodingLabStatus and executeCodingLab handle Python, C++, stdin, error
     globalThis.fetch = originalFetch;
   }
 });
+
+test("code library API client supports CRUD, search/filter query params, and error handling", async () => {
+  const {
+    fetchCodeLibrary,
+    createCodeLibraryEntry,
+    updateCodeLibraryEntry,
+    deleteCodeLibraryEntry,
+  } = await import("./api/client.ts");
+
+  const originalFetch = globalThis.fetch;
+  try {
+    const sample = {
+      id: "entry-1",
+      student_id: "stu-1",
+      title: "Loop Demo",
+      description: "Basic loop",
+      language_slug: "python",
+      code: "for i in range(3): print(i)",
+      tags: ["loops"],
+      topic_id: null,
+      concept_id: null,
+      created_at: "2026-12-07T00:00:00Z",
+      updated_at: "2026-12-07T00:00:00Z",
+    };
+
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("/api/code-library?") && (!init || init.method === undefined)) {
+        assert.ok(u.includes("q=loop"));
+        assert.ok(u.includes("language_slug=python"));
+        return new Response(JSON.stringify({ student_id: "stu-1", items: [sample] }), { status: 200 });
+      }
+      if (u.endsWith("/api/code-library") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        assert.equal(body.language_slug, "cpp");
+        return new Response(JSON.stringify({ ...sample, id: "entry-2", language_slug: "cpp", title: body.title }), { status: 201 });
+      }
+      if (u.endsWith("/api/code-library/entry-1") && init?.method === "PATCH") {
+        return new Response(JSON.stringify({ ...sample, title: "Updated" }), { status: 200 });
+      }
+      if (u.endsWith("/api/code-library/entry-1") && init?.method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return new Response(JSON.stringify({ detail: { code: "CODE_ENTRY_NOT_FOUND" } }), { status: 404 });
+    }) as typeof fetch;
+
+    const listRes = await fetchCodeLibrary("http://127.0.0.1:8000", { q: "loop", language_slug: "python" });
+    assert.equal(listRes.items.length, 1);
+
+    const created = await createCodeLibraryEntry("http://127.0.0.1:8000", {
+      title: "C++ Main",
+      language_slug: "cpp",
+      code: "int main(){return 0;}",
+    });
+    assert.equal(created.language_slug, "cpp");
+
+    const updated = await updateCodeLibraryEntry("http://127.0.0.1:8000", "entry-1", { title: "Updated" });
+    assert.equal(updated.title, "Updated");
+
+    await deleteCodeLibraryEntry("http://127.0.0.1:8000", "entry-1");
+
+    await assert.rejects(
+      () => deleteCodeLibraryEntry("http://127.0.0.1:8000", "missing"),
+      /CODE_ENTRY_NOT_FOUND/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
