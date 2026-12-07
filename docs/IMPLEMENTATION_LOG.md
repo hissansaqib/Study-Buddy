@@ -930,3 +930,11 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test`: `24/24` passing.
   - `npm run build`: `tsc -b && vite build` succeeded (`3.75s`).
+
+### P15-T05 — Personalized Revision Final Verification and Phase 15 Exit Gate
+- **Status**: Complete (**P15-T05 — PASS; Phase 15 — CLOSED**)
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests` — `Ran 161 tests in 47.411s — OK (skipped=1)`.
+  - Frontend: `npm test` — `24/24` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `3.74s`.
+  - Privacy, Neutrality & Migrations: Verified deterministic 5-tier ranking, strict conceptual/Python/C++ separation, prerequisite boost & cycle safety, 24h cooldown + negative-event override, progressive refresh intervals (`14d -> 21d -> 30d`), Recommendation dismiss/defer suppression, read-only GET queue, active-student isolation, explicit-only neutral `revision.activity.completed` (`outcome_status="recorded"`), non-canonical local AI explanations + all 5 deterministic fallbacks, zero cloud AI fallback, zero Phase 15 DB migrations (`0008_code_library` remains head), and zero browser storage of revision/profile data.
+  - Unverified in this automated run: interactive live browser rendering and live Ollama runtime inference.
