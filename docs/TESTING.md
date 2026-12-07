@@ -111,3 +111,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P08-T06 — Persistent Learning Profile APIs (`2026-12-07`)
 - `python -m unittest tests.test_learning_profile_api -v`: `2/2` passing (missing student 404, all 6 `/api/profile/*` endpoints, traceability, 404 concept, recompute idempotency).
 - `python -m unittest discover -s tests -v`: **98 tests — OK (skipped=1)**.
+
+### P08-T07 — Learning Profile Dashboard Frontend (`2026-12-07`)
+- `npm test` (from `frontend/`): **16/16 passing**.
+- `npm run build` (from `frontend/`): `tsc -b && vite build` passed (`dist/` built in 2.56s).

@@ -511,3 +511,13 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused: `python -m unittest tests.test_learning_profile_api -v`: `2/2` passing.
   - Full backend suite: `python -m unittest discover -s tests -v`: **98 tests in 62.627s — OK (skipped=1)**.
+
+### P08-T07 — Implement Learning Profile Dashboard Frontend
+- **Status**: Complete
+- **Changes**:
+  - Extended `frontend/src/api/client.ts` with typed `/api/profile/*` interfaces and functions (`getLearningProfile`, `getProfileConcepts`, `getProfileConceptDetail`, `getProfileMistakes`, `getProfileHistory`, `recomputeLearningProfile`).
+  - Added `/profile` route in `frontend/src/routes.ts` and created `frontend/src/components/ProfilePage.tsx`, wired into `frontend/src/App.tsx`.
+  - Added focused unit tests in `frontend/src/shell.test.ts` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test` (from `frontend/`): **16/16 passing**.
+  - `npm run build` (from `frontend/`): `tsc -b && vite build` passed.

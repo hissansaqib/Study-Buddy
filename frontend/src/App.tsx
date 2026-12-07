@@ -7,6 +7,7 @@ import { TopicsPage } from "./components/TopicsPage.tsx";
 import { TutorPage } from "./components/TutorPage.tsx";
 import { ChatHistoryPage } from "./components/ChatHistoryPage.tsx";
 import { TempChatPage } from "./components/TempChatPage.tsx";
+import { ProfilePage } from "./components/ProfilePage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -150,6 +151,8 @@ export default function App() {
             <TutorPage apiBase={API_BASE} settings={settings} />
           ) : activeRoute.path === "/temp-chat" ? (
             <TempChatPage apiBase={API_BASE} />
+          ) : activeRoute.path === "/profile" ? (
+            <ProfilePage apiBase={API_BASE} />
           ) : activeRoute.path === "/chat-history" ? (
             <ChatHistoryPage apiBase={API_BASE} />
           ) : (

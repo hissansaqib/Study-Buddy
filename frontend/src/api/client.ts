@@ -517,3 +517,158 @@ export async function tempChatApproveInsights(
     fetchFn,
   );
 }
+
+export interface SkillDimensionProfileItem {
+  skill_dimension: string;
+  language_slug: string | null;
+  score: number;
+  confidence_score: number;
+  evidence_count: number;
+  rule_version: string;
+  updated_at: string;
+}
+
+export interface LearningProfileData {
+  student_id: string;
+  overall_progress_pct: number;
+  theoretical_score: number;
+  practical_score: number;
+  confidence_level: string;
+  derivation_status: string;
+  derivation_error: string | null;
+  rule_version: string;
+  last_derived_at: string | null;
+  strengths: string[];
+  weaknesses: string[];
+  skill_dimensions: SkillDimensionProfileItem[];
+}
+
+export interface ConceptMasteryItem {
+  concept_id: string;
+  language_slug: string | null;
+  mastery_state: string;
+  mastery_score: number;
+  confidence_score: number;
+  evidence_count: number;
+  supporting_event_ids: string[];
+  rule_version: string;
+  updated_at: string;
+}
+
+export interface DerivedEvidenceSummaryItem {
+  id: string;
+  source_event_id: string;
+  skill_dimension: string;
+  classification: string;
+  weight: number;
+  confidence_status: string;
+  rule_version: string;
+  explanation_text: string;
+  created_at: string;
+}
+
+export interface ConceptMasteryDetailData {
+  concept_id: string;
+  records: ConceptMasteryItem[];
+  supporting_evidence: DerivedEvidenceSummaryItem[];
+}
+
+export interface RecurringMistakeItem {
+  id: string;
+  concept_id: string | null;
+  language_slug: string | null;
+  mistake_key: string;
+  description: string;
+  occurrence_count: number;
+  first_seen_at: string;
+  last_seen_at: string;
+  resolved_at: string | null;
+  supporting_event_ids: string[];
+  rule_version: string;
+}
+
+export interface ProfileSnapshotItem {
+  id: string;
+  snapshot_date: string;
+  milestone_reason: string;
+  overall_progress_pct: number;
+  mastered_concepts_count: number;
+  theoretical_score: number;
+  practical_score: number;
+  rule_version: string;
+  created_at: string;
+}
+
+export async function getLearningProfile(
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<LearningProfileData> {
+  return apiRequest<LearningProfileData>("/api/profile", { method: "GET" }, apiBase, fetchFn);
+}
+
+export async function getProfileConcepts(
+  params: { language_slug?: string; mastery_state?: string; limit?: number; offset?: number } = {},
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConceptMasteryItem[]> {
+  const qs = new URLSearchParams();
+  if (params.language_slug) qs.set("language_slug", params.language_slug);
+  if (params.mastery_state) qs.set("mastery_state", params.mastery_state);
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  const query = qs.toString();
+  return apiRequest<ConceptMasteryItem[]>(
+    `/api/profile/concepts${query ? `?${query}` : ""}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function getProfileConceptDetail(
+  conceptId: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConceptMasteryDetailData> {
+  return apiRequest<ConceptMasteryDetailData>(
+    `/api/profile/concepts/${encodeURIComponent(conceptId)}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function getProfileMistakes(
+  limit = 50,
+  offset = 0,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<RecurringMistakeItem[]> {
+  return apiRequest<RecurringMistakeItem[]>(
+    `/api/profile/mistakes?limit=${limit}&offset=${offset}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function getProfileHistory(
+  limit = 50,
+  offset = 0,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ProfileSnapshotItem[]> {
+  return apiRequest<ProfileSnapshotItem[]>(
+    `/api/profile/history?limit=${limit}&offset=${offset}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function recomputeLearningProfile(
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<LearningProfileData> {
+  return apiRequest<LearningProfileData>("/api/profile/recompute", { method: "POST" }, apiBase, fetchFn);
+}

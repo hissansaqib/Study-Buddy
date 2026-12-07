@@ -14,8 +14,8 @@ import {
   onlineBackendState,
 } from "./healthState.ts";
 
-test("all 11 required routes are defined and matchable", () => {
-  assert.equal(APP_ROUTES.length, 11);
+test("all 12 required routes are defined and matchable", () => {
+  assert.equal(APP_ROUTES.length, 12);
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
@@ -481,4 +481,93 @@ test("tempChatReply, tempChatExtractInsights, and tempChatApproveInsights call s
     mockFetch,
   );
   assert.equal(approved.event_type, "tutor.temporary_chat.signal_approved");
+});
+
+test("learning profile API client functions handle responses, filters, and errors", async () => {
+  const {
+    getLearningProfile,
+    getProfileConcepts,
+    getProfileConceptDetail,
+    getProfileMistakes,
+    getProfileHistory,
+    recomputeLearningProfile,
+  } = await import("./api/client.ts");
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/api/profile") && init?.method === "GET") {
+      return new Response(
+        JSON.stringify({
+          student_id: "s1",
+          overall_progress_pct: 40.0,
+          theoretical_score: 0.8,
+          practical_score: 0.6,
+          confidence_level: "medium",
+          derivation_status: "completed",
+          derivation_error: null,
+          rule_version: "v1",
+          last_derived_at: null,
+          strengths: ["conceptual_understanding"],
+          weaknesses: [],
+          skill_dimensions: [],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes("/api/profile/concepts?")) {
+      assert.ok(url.includes("language_slug=python"));
+      assert.ok(url.includes("mastery_state=developing"));
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (url.endsWith("/api/profile/concepts/c1")) {
+      return new Response(JSON.stringify({ concept_id: "c1", records: [], supporting_evidence: [] }), { status: 200 });
+    }
+    if (url.includes("/api/profile/mistakes")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (url.includes("/api/profile/history")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (url.endsWith("/api/profile/recompute") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          student_id: "s1",
+          overall_progress_pct: 40.0,
+          theoretical_score: 0.8,
+          practical_score: 0.6,
+          confidence_level: "medium",
+          derivation_status: "completed",
+          derivation_error: null,
+          rule_version: "v1",
+          last_derived_at: null,
+          strengths: [],
+          weaknesses: [],
+          skill_dimensions: [],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+  }) as typeof fetch;
+
+  const prof = await getLearningProfile("http://127.0.0.1:8000", mockFetch);
+  assert.equal(prof.overall_progress_pct, 40.0);
+
+  const concepts = await getProfileConcepts(
+    { language_slug: "python", mastery_state: "developing", limit: 10, offset: 0 },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.deepEqual(concepts, []);
+
+  const detail = await getProfileConceptDetail("c1", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(detail.concept_id, "c1");
+
+  assert.deepEqual(await getProfileMistakes(20, 0, "http://127.0.0.1:8000", mockFetch), []);
+  assert.deepEqual(await getProfileHistory(20, 0, "http://127.0.0.1:8000", mockFetch), []);
+
+  const recomp = await recomputeLearningProfile("http://127.0.0.1:8000", mockFetch);
+  assert.equal(recomp.derivation_status, "completed");
+
+  await assert.rejects(() => getProfileConceptDetail("missing", "http://127.0.0.1:8000", mockFetch));
 });
