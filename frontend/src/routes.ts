@@ -13,7 +13,7 @@ export const APP_ROUTES: AppRoute[] = [
   { path: "/assessments", label: "Assessments", description: "Theoretical MCQs, conceptual questions, output prediction, and dry-run tracing (planned for Phase 9)." },
   { path: "/coding-lab", label: "Coding Lab", description: "Integrated C++, Python, and future Java coding workspace with isolated execution (planned for Phase 11 & 12)." },
   { path: "/code-library", label: "Code Library", description: "Locally saved student code, version history, and topic associations (planned for Phase 14)." },
-  { path: "/revision", label: "Quick Revision", description: "Quick revision references and six personalized revision modes (planned for Phase 18)." },
+  { path: "/revision", label: "Quick Revision", description: "Canonical quick revision sheets, separated mastery, optional local AI recap, and explicit activity logging." },
   { path: "/analytics", label: "Learning Analytics", description: "Multidimensional skill evidence, recurring mistakes, and learning history (planned for Phase 15)." },
   { path: "/profile", label: "Learning Profile", description: "Persistent learning profile, concept mastery, skill dimensions, and evidence traceability." },
   { path: "/recommendations", label: "Recommendations", description: "Personalized next topics, practice activities, and revision priorities." },

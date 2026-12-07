@@ -1059,3 +1059,231 @@ export async function compareCrossLanguageConcept(
     body: JSON.stringify(payload),
   });
 }
+
+// --- Phase 14: Quick Revision ---
+
+export type RevisionTargetType = "topic" | "concept";
+export type RevisionCatalogFilter = "all" | "suggested" | "recent";
+export type RevisionLanguageFilter = "conceptual" | "python" | "cpp";
+export type RevisionSectionKey = "recap" | "syntax" | "examples" | "common_mistakes";
+export type RevisionAISource = "ai" | "deterministic_fallback";
+export type RevisionFallbackReason =
+  | "ai_disabled"
+  | "ai_busy"
+  | "ai_unavailable"
+  | "ai_timeout"
+  | "ai_invalid_output";
+
+export interface RevisionMasterySlot {
+  scope: "conceptual" | "python" | "cpp";
+  language_slug: "python" | "cpp" | null;
+  mastery_state: string;
+  mastery_score: number | null;
+  confidence_score: number | null;
+  evidence_count: number;
+  updated_at: string | null;
+}
+
+export interface RevisionRecurringMistake {
+  mistake_key: string;
+  description: string;
+  language_slug: "python" | "cpp" | null;
+  occurrence_count: number;
+  last_seen_at: string;
+}
+
+export interface RevisionPersonalizationContext {
+  conceptual_mastery: RevisionMasterySlot;
+  python_mastery: RevisionMasterySlot;
+  cpp_mastery: RevisionMasterySlot;
+  recurring_mistakes_conceptual: RevisionRecurringMistake[];
+  recurring_mistakes_python: RevisionRecurringMistake[];
+  recurring_mistakes_cpp: RevisionRecurringMistake[];
+}
+
+export interface RevisionCatalogItem {
+  target_type: RevisionTargetType;
+  target_id: string;
+  slug: string;
+  title: string;
+  description: string;
+  subject_slug: string | null;
+  subject_title: string | null;
+  language_slug: "python" | "cpp" | null;
+  difficulty_level: string | null;
+  suggested_priority: number;
+  suggestion_reason: string | null;
+  last_revised_at: string | null;
+  conceptual_mastery: RevisionMasterySlot;
+  python_mastery: RevisionMasterySlot;
+  cpp_mastery: RevisionMasterySlot;
+}
+
+export interface RevisionCatalogResponse {
+  items: RevisionCatalogItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface RevisionCanonicalItem {
+  content_item_id: string;
+  content_version_id: string;
+  slug: string;
+  content_type: string;
+  title: string;
+  language_slug: "python" | "cpp" | null;
+  body: Record<string, unknown>;
+}
+
+export interface RevisionCanonicalSections {
+  recap: RevisionCanonicalItem[];
+  syntax: RevisionCanonicalItem[];
+  examples: RevisionCanonicalItem[];
+  common_mistakes: RevisionCanonicalItem[];
+  empty_sections: RevisionSectionKey[];
+}
+
+export interface RevisionNavLink {
+  target_type: RevisionTargetType;
+  slug: string;
+  title: string;
+  language_slug: "python" | "cpp" | null;
+  relation: string;
+}
+
+export interface RevisionNavigation {
+  prerequisites: RevisionNavLink[];
+  dependents: RevisionNavLink[];
+  related_concepts: RevisionNavLink[];
+  related_topics: RevisionNavLink[];
+}
+
+export interface RevisionHistorySummary {
+  last_revised_at: string | null;
+  revision_count: number;
+  last_assessed_at: string | null;
+}
+
+export interface RevisionTargetMeta {
+  target_type: RevisionTargetType;
+  target_id: string;
+  slug: string;
+  title: string;
+  description: string;
+  subject_slug: string | null;
+  subject_title: string | null;
+  language_slug: "python" | "cpp" | null;
+  difficulty_level: string | null;
+  subtopics: string[];
+  learning_objectives: string[];
+}
+
+export interface RevisionSheetResponse {
+  target: RevisionTargetMeta;
+  canonical_sections: RevisionCanonicalSections;
+  personalization: RevisionPersonalizationContext;
+  navigation: RevisionNavigation;
+  history: RevisionHistorySummary;
+}
+
+export interface RevisionActivityRequest {
+  target_type: RevisionTargetType;
+  slug: string;
+  language_slug?: "python" | "cpp" | null;
+  sections_viewed?: RevisionSectionKey[];
+  used_ai_summary?: boolean;
+  duration_seconds?: number | null;
+  idempotency_key: string;
+}
+
+export interface RevisionActivityResponse {
+  status: "created" | "replayed";
+  event_id: string;
+  recorded_at: string;
+  outcome_status: "recorded";
+}
+
+export interface RevisionAISummaryRequest {
+  target_type: RevisionTargetType;
+  slug: string;
+  language_slug?: "python" | "cpp" | null;
+  focus_on_mistakes?: boolean;
+  use_ai?: boolean;
+}
+
+export interface RevisionAISummaryResponse {
+  target_type: RevisionTargetType;
+  slug: string;
+  source: RevisionAISource;
+  is_canonical: false;
+  summary_text: string;
+  key_points: string[];
+  mistake_reminders: string[];
+  provenance: {
+    task_family: string;
+    template_id: string;
+    template_version: number;
+    model: string;
+    provider: string;
+    generated_at: string;
+    topic_slug: string | null;
+    concept_slug: string | null;
+  } | null;
+  fallback_reason: RevisionFallbackReason | null;
+}
+
+export async function fetchRevisionCatalog(
+  apiBase = DEFAULT_API_BASE,
+  params?: {
+    subject_slug?: string;
+    language_slug?: RevisionLanguageFilter;
+    target_type?: RevisionTargetType;
+    filter?: RevisionCatalogFilter;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }
+): Promise<RevisionCatalogResponse> {
+  const qs = new URLSearchParams();
+  if (params?.subject_slug) qs.set("subject_slug", params.subject_slug);
+  if (params?.language_slug) qs.set("language_slug", params.language_slug);
+  if (params?.target_type) qs.set("target_type", params.target_type);
+  if (params?.filter) qs.set("filter", params.filter);
+  if (params?.q && params.q.trim()) qs.set("q", params.q.trim());
+  if (typeof params?.limit === "number") qs.set("limit", String(params.limit));
+  if (typeof params?.offset === "number") qs.set("offset", String(params.offset));
+  const query = qs.toString();
+  return recRequestJson<RevisionCatalogResponse>(
+    `${apiBase}/api/revision/catalog${query ? `?${query}` : ""}`
+  );
+}
+
+export async function fetchRevisionSheet(
+  targetType: RevisionTargetType,
+  slug: string,
+  apiBase = DEFAULT_API_BASE
+): Promise<RevisionSheetResponse> {
+  const qs = new URLSearchParams({ target_type: targetType, slug });
+  return recRequestJson<RevisionSheetResponse>(`${apiBase}/api/revision/sheet?${qs.toString()}`);
+}
+
+export async function recordRevisionActivity(
+  payload: RevisionActivityRequest,
+  apiBase = DEFAULT_API_BASE
+): Promise<RevisionActivityResponse> {
+  return recRequestJson<RevisionActivityResponse>(`${apiBase}/api/revision/activity`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function requestRevisionAISummary(
+  payload: RevisionAISummaryRequest,
+  apiBase = DEFAULT_API_BASE
+): Promise<RevisionAISummaryResponse> {
+  return recRequestJson<RevisionAISummaryResponse>(`${apiBase}/api/revision/ai-summary`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

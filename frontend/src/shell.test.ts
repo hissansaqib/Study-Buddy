@@ -5,9 +5,19 @@ import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./t
 import {
   ApiError,
   ensureLocalStudentAndSettings,
+  fetchRevisionCatalog,
+  fetchRevisionSheet,
   patchSettings,
+  recordRevisionActivity,
+  requestRevisionAISummary,
   resetInitLock,
 } from "./api/client.ts";
+import {
+  buildRevisionCodingLabHandoff,
+  buildRevisionIdempotencyKey,
+  formatRevisionFallbackReason,
+  formatRevisionMasteryBadge,
+} from "./revisionHelpers.ts";
 import {
   loadingBackendState,
   offlineBackendState,
@@ -1028,6 +1038,226 @@ test("cross-language route, API client, mapping/mastery formatting, and Coding L
         }),
       /CONCEPT_NOT_FOUND/
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("quick revision helpers, route, read-only sheet, explicit activity, and AI fallback", async () => {
+  assert.equal(matchRoute("/revision")?.label, "Quick Revision");
+
+  assert.equal(
+    formatRevisionMasteryBadge({
+      scope: "cpp",
+      language_slug: "cpp",
+      mastery_state: "insufficient_evidence",
+      mastery_score: null,
+      confidence_score: null,
+      evidence_count: 0,
+      updated_at: null,
+    }),
+    "No evidence yet"
+  );
+  assert.equal(
+    formatRevisionMasteryBadge({
+      scope: "python",
+      language_slug: "python",
+      mastery_state: "developing",
+      mastery_score: 0.65,
+      confidence_score: 0.5,
+      evidence_count: 3,
+      updated_at: "2026-12-07T10:00:00Z",
+    }),
+    "developing (65%, 3 evidence)"
+  );
+  assert.equal(formatRevisionFallbackReason("ai_unavailable"), "Local AI runtime unavailable");
+  assert.equal(
+    buildRevisionIdempotencyKey("topic", "cpp-variables-and-types", "abc123"),
+    "rev:topic:cpp-variables-and-types:abc123"
+  );
+
+  const handoff = buildRevisionCodingLabHandoff({
+    content_item_id: "ci-1",
+    content_version_id: "cv-1",
+    slug: "syntax-cpp-variables",
+    content_type: "syntax_reference",
+    title: "C++ Variable Declarations",
+    language_slug: "cpp",
+    body: { code: "int x = 5;" },
+  });
+  assert.deepEqual(handoff, {
+    language_slug: "cpp",
+    code: "int x = 5;",
+    title: "C++ Variable Declarations",
+  });
+  assert.equal(
+    buildRevisionCodingLabHandoff({
+      content_item_id: "ci-2",
+      content_version_id: "cv-2",
+      slug: "lecture-neutral",
+      content_type: "lecture_section",
+      title: "What Is a Variable?",
+      language_slug: null,
+      body: { markdown: "A variable binds a name to a value." },
+    }),
+    null
+  );
+
+  const originalFetch = globalThis.fetch;
+  let activityPostCount = 0;
+  try {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("/api/revision/catalog")) {
+        assert.ok(u.includes("filter=suggested"));
+        assert.ok(u.includes("language_slug=cpp"));
+        assert.ok(u.includes("q=var"));
+        return new Response(
+          JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }),
+          { status: 200 }
+        );
+      }
+      if (u.includes("/api/revision/sheet")) {
+        if (u.includes("slug=missing")) {
+          return new Response(
+            JSON.stringify({ detail: { code: "REVISION_TARGET_NOT_FOUND" } }),
+            { status: 404 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            target: {
+              target_type: "topic",
+              target_id: "t-1",
+              slug: "cpp-variables-and-types",
+              title: "Variables & Types (C++)",
+              description: "Static types in C++.",
+              subject_slug: "programming-fundamentals",
+              subject_title: "Programming Fundamentals",
+              language_slug: "cpp",
+              difficulty_level: "beginner",
+              subtopics: [],
+              learning_objectives: [],
+            },
+            canonical_sections: {
+              recap: [],
+              syntax: [],
+              examples: [],
+              common_mistakes: [],
+              empty_sections: ["recap", "syntax", "examples", "common_mistakes"],
+            },
+            personalization: {
+              conceptual_mastery: {
+                scope: "conceptual",
+                language_slug: null,
+                mastery_state: "insufficient_evidence",
+                mastery_score: null,
+                confidence_score: null,
+                evidence_count: 0,
+                updated_at: null,
+              },
+              python_mastery: {
+                scope: "python",
+                language_slug: "python",
+                mastery_state: "insufficient_evidence",
+                mastery_score: null,
+                confidence_score: null,
+                evidence_count: 0,
+                updated_at: null,
+              },
+              cpp_mastery: {
+                scope: "cpp",
+                language_slug: "cpp",
+                mastery_state: "insufficient_evidence",
+                mastery_score: null,
+                confidence_score: null,
+                evidence_count: 0,
+                updated_at: null,
+              },
+              recurring_mistakes_conceptual: [],
+              recurring_mistakes_python: [],
+              recurring_mistakes_cpp: [],
+            },
+            navigation: {
+              prerequisites: [],
+              dependents: [],
+              related_concepts: [],
+              related_topics: [],
+            },
+            history: {
+              last_revised_at: null,
+              revision_count: 0,
+              last_assessed_at: null,
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/api/revision/activity") && init?.method === "POST") {
+        activityPostCount += 1;
+        return new Response(
+          JSON.stringify({
+            status: "created",
+            event_id: "ev-1",
+            recorded_at: "2026-12-07T12:00:00Z",
+            outcome_status: "recorded",
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/api/revision/ai-summary") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            target_type: "topic",
+            slug: "cpp-variables-and-types",
+            source: "deterministic_fallback",
+            is_canonical: false,
+            summary_text: "Deterministic quick recap.",
+            key_points: ["Review published canonical sections."],
+            mistake_reminders: [],
+            provenance: null,
+            fallback_reason: "ai_unavailable",
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const cat = await fetchRevisionCatalog("http://127.0.0.1:8000", {
+      filter: "suggested",
+      language_slug: "cpp",
+      q: "var",
+    });
+    assert.equal(cat.total, 0);
+
+    const sheet = await fetchRevisionSheet("topic", "cpp-variables-and-types", "http://127.0.0.1:8000");
+    assert.equal(sheet.target.slug, "cpp-variables-and-types");
+    assert.equal(activityPostCount, 0);
+
+    await assert.rejects(
+      () => fetchRevisionSheet("topic", "missing", "http://127.0.0.1:8000"),
+      /REVISION_TARGET_NOT_FOUND/
+    );
+
+    const act = await recordRevisionActivity(
+      {
+        target_type: "topic",
+        slug: "cpp-variables-and-types",
+        idempotency_key: "rev:topic:cpp-variables-and-types:1",
+      },
+      "http://127.0.0.1:8000"
+    );
+    assert.equal(act.outcome_status, "recorded");
+    assert.equal(activityPostCount, 1);
+
+    const ai = await requestRevisionAISummary(
+      { target_type: "topic", slug: "cpp-variables-and-types", use_ai: true },
+      "http://127.0.0.1:8000"
+    );
+    assert.equal(ai.source, "deterministic_fallback");
+    assert.equal(ai.is_canonical, false);
+    assert.equal(ai.fallback_reason, "ai_unavailable");
   } finally {
     globalThis.fetch = originalFetch;
   }

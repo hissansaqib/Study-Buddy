@@ -226,3 +226,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P14-T03 — Quick Revision API
 - `python -m unittest tests.test_revision_api -v`: `6/6` passing (route registration in `create_app()`, `404 STUDENT_NOT_FOUND` on all 4 endpoints without an active student, read-only `GET /api/revision/catalog` & `GET /api/revision/sheet` with filters/empty_sections creating zero `LearningEvent`s, `404 REVISION_TARGET_NOT_FOUND` & strict `extra="forbid"` validation, `POST /api/revision/activity` neutral `outcome_status="recorded"` + idempotent replay + `409 IDEMPOTENCY_CONFLICT` + zero mastery inflation, and `POST /api/revision/ai-summary` deterministic fallback & valid non-canonical AI output).
 - Full backend suite: `Ran 149 tests in 47.980s — OK (skipped=1)`.
+
+### P14-T04 — Quick Revision Frontend
+- `npm test` (`frontend/`): `22/22` passing (including `/revision` route matching, `fetchRevisionCatalog` with `filter`/`language_slug`/`q`, read-only `fetchRevisionSheet` creating zero activity POSTs & `404 REVISION_TARGET_NOT_FOUND` handling, explicit `recordRevisionActivity` (`outcome_status="recorded"`), `requestRevisionAISummary` non-canonical fallback display, mastery/fallback formatting, and in-memory `CodingLabHandoff` construction).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `4.70s`.

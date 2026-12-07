@@ -863,3 +863,16 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_revision_api -v`: `6/6` passing.
   - `python -m unittest discover -s tests`: `Ran 149 tests in 47.980s — OK (skipped=1)`.
+
+### P14-T04 — Implement Quick Revision Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `/api/revision/{catalog,sheet,activity,ai-summary}` client functions and types (`fetchRevisionCatalog`, `fetchRevisionSheet`, `recordRevisionActivity`, `requestRevisionAISummary`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/revisionHelpers.ts` (`formatRevisionMasteryBadge`, `formatRevisionFallbackReason`, `buildRevisionCodingLabHandoff`, `buildRevisionIdempotencyKey`).
+  - Created `frontend/src/components/RevisionPage.tsx` with catalog search/filters (`all`/`suggested`/`recent`, language, target type), published canonical sections with explicit empty states, separated conceptual/Python/C++ mastery and recurring mistakes, separate revision vs. assessment history, explicit-only "Mark Revised" button, optional non-canonical local AI recap with deterministic fallback labels, in-memory "Try in Coding Lab" handoff, and `StatusState` loading/empty/error/retry states.
+  - Wired `/revision` to `RevisionPage` in `frontend/src/App.tsx` and updated the `/revision` description in `frontend/src/routes.ts`.
+  - Added frontend tests in `frontend/src/shell.test.ts` (`22/22` passing) and verified `tsc -b && vite build` (`4.70s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `22/22` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`4.70s`).
