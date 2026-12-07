@@ -178,3 +178,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P11-T04 — Coding Lab Frontend
 - `npm test` (`frontend/`): `19/19` passing (including `fetchCodingLabStatus`, `executeCodingLab` Python/C++ with stdin, `compile_error`, and `503 SANDBOX_UNAVAILABLE`).
 - `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `3.46s`.
+
+### P11-T05 — Phase 11 Final Verification & Exit Gate (PASS)
+- Full backend suite: `Ran 122 tests in 71.917s — OK (skipped=1)`.
+- Full frontend suite: `npm test` (`19/19` passing) + `npm run build` (`tsc -b && vite build` succeeded in `7.26s`).
+- Outstanding environment dependency: WSL2 + Podman (or Docker) with `gcc:14` and `python:3.12-slim` images are not yet installed on the host, so live container execution remains unverified (adapter fails closed with `503 SANDBOX_UNAVAILABLE`).
