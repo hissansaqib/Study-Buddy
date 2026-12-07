@@ -186,3 +186,28 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="cross_language_compare",
+        version=1,
+        description="Compare a language-neutral programming concept across Python 3.12 and C++20 with strict JSON output.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor.\n"
+            "Compare the same underlying programming concept across Python 3.12 (python) and C++20 (cpp).\n"
+            "Concept: {concept_title} — {concept_description}\n"
+            "Direction: {source_language} -> {target_language} | Mapping Status: {mapping_status}\n"
+            "Difficulty: {difficulty} | Style: {explanation_style}\n"
+            "Canonical Curriculum Context:\n{canonical_context}\n"
+            "Learner Profile Context (Python and C++ mastery are strictly separate):\n{profile_context}\n"
+            "Rules:\n"
+            "1. Distinguish the language-neutral concept from language-specific syntax and semantics.\n"
+            "2. Do not invent curriculum topics, mappings, or learner mastery scores.\n"
+            "3. Return ONLY valid JSON matching CrossLanguageAIOutput with task_family='cross_language_explanation', "
+            "neutral_overview, python_explanation, python_code_example, python_example_notes, python_common_mistakes, "
+            "cpp_explanation, cpp_code_example, cpp_example_notes, cpp_common_mistakes, "
+            "syntax_differences, and semantic_differences."
+        ),
+    )
+)

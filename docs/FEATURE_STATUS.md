@@ -100,6 +100,7 @@
 | `P12-T04` | Implement Personal Code Library frontend | **Verified** | `CodeLibraryPage.tsx` (`/code-library`), Coding Lab save/load in-memory handoff with unsaved-code confirmation, `/api/code-library/*` client; `20/20` frontend tests + `vite build` |
 | `P12-T05` | Final Personal Code Library verification & Phase 12 exit gate | **PASS** | Full backend (`128` tests, `1` skipped), frontend (`20/20`), `vite build` passed; **Phase 12 — CLOSED** |
 | `P13-T01` | Inspect and design Cross-Language Learning | **Verified** | `docs/CROSS_LANGUAGE_LEARNING_DESIGN.md` created (Python 3.12 vs C++20, mapping fallback, separated mastery, `cross_language_explanation` AI + deterministic fallback, `/api/cross-language/*`, `/cross-language` UI) |
+| `P13-T02` | Implement Cross-Language comparison service | **Verified** | `cross_language_compare` v1 prompt, `schemas/cross_language.py`, `services/cross_language_service.py`, `test_cross_language_service.py` (`6/6`); `134` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

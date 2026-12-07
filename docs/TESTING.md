@@ -200,3 +200,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full backend suite: `Ran 128 tests in 46.210s — OK (skipped=1)` (including `0008_code_library` upgrade/downgrade/re-upgrade and backup/restore regression).
 - Full frontend suite: `npm test` (`20/20` passing) + `npm run build` (`tsc -b && vite build` succeeded in `3.84s`).
 - Note: Interactive live browser verification was not executed in this automated gate.
+
+### P13-T02 — Cross-Language Comparison Service
+- `python -m unittest tests.test_cross_language_service -v`: `6/6` passing (schema rejection of unsupported/identical languages & malformed slugs, complete/partial concept mapping resolution, unknown concept `404` error, strict separation of conceptual/Python/C++ mastery & recurring mistakes, valid AI output with trusted `AIProvenance` and zero fabricated content/events, deterministic fallback on invalid JSON, connection error, timeout, and busy admission).
+- Full backend suite: `Ran 134 tests in 88.492s — OK (skipped=1)`.

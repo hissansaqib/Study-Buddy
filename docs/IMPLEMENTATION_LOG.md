@@ -787,3 +787,15 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend/frontend runtime code modified. Verified Git diff and clean repository state.
+
+### P13-T02 — Implement Cross-Language Comparison Service
+- **Status**: Complete
+- **Changes**:
+  - Registered `cross_language_compare` v1 prompt template in `backend/app/services/prompt_templates.py` using the `cross_language_explanation` task family.
+  - Created `backend/app/schemas/cross_language.py` with strict (`extra="forbid"`) request, concept-list, AI output, personalization, and comparison response schemas restricted to `python` and `cpp`.
+  - Created `backend/app/services/cross_language_service.py` implementing `list_cross_language_concepts()` and `compare_cross_language_concept()` with complete/partial/unmapped detection, strictly separated conceptual/Python/C++ mastery and recurring mistakes, `ai_admission` + `OllamaProvider` integration, trusted `AIProvenance`, privacy-safe `log_ai_event()` diagnostics, and deterministic fallback without fabricating mappings, mastery, canonical content, or learning events.
+  - Added `backend/tests/test_cross_language_service.py` (`6/6` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_cross_language_service -v`: `6/6` passing.
+  - `python -m unittest discover -s tests`: `Ran 134 tests in 88.492s — OK (skipped=1)`.
