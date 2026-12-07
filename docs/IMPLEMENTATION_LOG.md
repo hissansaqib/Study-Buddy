@@ -998,3 +998,16 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; read-only inspections performed on `models/student.py`, `schemas/student.py`, `api/settings.py`, `api/student.py`, `api/ai.py`, `api/backup.py`, `config.py`, and `SettingsPage.tsx`.
+
+### P17-T02 — Implement Settings and Preferences Backend
+- **Status**: Complete
+- **Changes**:
+  - Hardened `backend/app/schemas/student.py` (`ConfigDict(extra="forbid")` on `StudentCreate`, `StudentUpdate`, `SettingsUpdate`; blank `display_name` rejection; safe path validation on `workspace_dir` and `backup_dir` rejecting `..`, null bytes, and control chars; added `RuntimeSettingsSummaryResponse`).
+  - Added `reset_settings()` to `backend/app/repositories/student_repo.py`.
+  - Added `POST /api/settings/reset` and sanitized read-only `GET /api/settings/runtime` to `backend/app/api/settings.py`.
+  - Created `backend/tests/test_settings_preferences_api.py` (`4/4` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_settings_preferences_api -v`: `4/4` passing (`0.854s`).
+  - `python -m unittest discover -s tests`: `Ran 172 tests in 71.685s — OK (skipped=1)`.
+  - Zero database migrations added (`0008_code_library` remains head).

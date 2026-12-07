@@ -270,3 +270,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Backend:** `python -m unittest discover -s tests` — `168` passed (`1` skipped, `60.571s`).
 - **Frontend:** `npm test` — `26/26` passed (`349.6ms`); `npm run build` (`tsc -b && vite build`) — succeeded (`4.67s`).
 - **Audit:** Zero Phase 16 migrations (`0008_code_library` remains head); zero browser storage (`localStorage`/`sessionStorage`/`indexedDB`) in `AnalyticsPage.tsx` and `analyticsHelpers.ts`; **Phase 16 — PASS**.
+
+### Settings and Preferences Backend (P17-T02)
+- `python -m unittest tests.test_settings_preferences_api -v` (`4/4` passing): verifies `ConfigDict(extra="forbid")` on `StudentCreate`, `StudentUpdate`, and `SettingsUpdate`, safe path validation (rejecting `..` traversal, null bytes, and control characters), `404` when active student is missing, partial updates, `POST /api/settings/reset` preserving learning events/profile/code library, and sanitized `GET /api/settings/runtime` (no raw custom paths or internal URLs, `cloud_ai_fallback_enabled=false`, `sandbox_isolation_enforced=true`).
+- Full backend suite: `python -m unittest discover -s tests` — `172` tests passing (`1` skipped).

@@ -120,6 +120,7 @@
 | `P16-T04` | Implement learning analytics frontend | **Verified** | `AnalyticsPage.tsx` (`/analytics`), `analyticsHelpers.ts`, typed `fetchLearningAnalyticsOverview` client, window/language filters, separated Conceptual/Python/C++ panels, accessible activity table, `StatusState` states; `26/26` frontend tests + `vite build` |
 | `P16-T05` | Learning Analytics final verification & Phase 16 exit gate | **PASS** | Full backend (`168` tests, `1` skipped), frontend (`26/26`), `vite build` (`4.67s`) passed; zero Phase 16 DB migrations (`0008_code_library`); **P16-T05 — PASS; Phase 16 — CLOSED** |
 | `P17-T01` | Design settings and preferences architecture | **Verified** | `docs/SETTINGS_PREFERENCES_DESIGN.md` created (user preferences vs. runtime/admin separation, strict validation & safe path checks, `GET /api/settings/runtime` + `POST /api/settings/reset`, zero DB migrations, upgraded `/settings` UI) |
+| `P17-T02` | Implement settings and preferences backend | **Verified** | Hardened `StudentCreate`/`StudentUpdate`/`SettingsUpdate` (`extra="forbid"`, safe path validation), `GET /api/settings/runtime`, `POST /api/settings/reset`, `test_settings_preferences_api.py` (`4/4`); `172` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

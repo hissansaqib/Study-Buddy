@@ -52,3 +52,15 @@ def update_settings(db: Session, settings: StudentSettings, updates: dict) -> St
             setattr(settings, key, value)
     db.refresh(settings)
     return settings
+
+
+def reset_settings(db: Session, settings: StudentSettings) -> StudentSettings:
+    with transaction_scope(db):
+        settings.theme = "system"
+        settings.preferred_explanation_style = "balanced"
+        settings.preferred_difficulty = "beginner"
+        settings.preferred_language = "python"
+        settings.workspace_dir = None
+        settings.backup_dir = None
+    db.refresh(settings)
+    return settings
