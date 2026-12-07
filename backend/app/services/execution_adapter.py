@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from typing import Literal, Protocol
 
@@ -200,6 +201,28 @@ class ContainerExecutionAdapter:
             ]
             return self._run_subprocess(run_cmd, req.stdin, RUN_TIMEOUT_SECONDS, start, stage="run")
 
+    def _read_bounded_stream(self, stream, bucket: list[str]) -> None:
+        if stream is None:
+            return
+        chunks: list[bytes] = []
+        total = 0
+        limit = MAX_OUTPUT_CHARS
+        try:
+            while True:
+                chunk = stream.read(4096)
+                if not chunk:
+                    break
+                if total < limit:
+                    keep = chunk[: limit - total]
+                    chunks.append(keep)
+                    total += len(keep)
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+        bucket.append(b"".join(chunks).decode("utf-8", errors="replace"))
+
     def _run_subprocess(
         self,
         cmd: list[str],
@@ -210,24 +233,12 @@ class ContainerExecutionAdapter:
         stage: Literal["compile", "run"],
     ) -> ExecutionResult:
         try:
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 cmd,
-                input=stdin_data,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 shell=False,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            elapsed = int((time.monotonic() - start_time) * 1000)
-            return ExecutionResult(
-                status="timeout",
-                stdout=_truncate_output(exc.stdout),
-                stderr=_truncate_output(exc.stderr),
-                exit_code=None,
-                duration_ms=elapsed,
-                error_message=f"Execution timed out during {stage} ({timeout_seconds:.1f}s limit).",
             )
         except OSError as exc:
             elapsed = int((time.monotonic() - start_time) * 1000)
@@ -237,13 +248,45 @@ class ContainerExecutionAdapter:
                 stderr="",
                 exit_code=None,
                 duration_ms=elapsed,
-                error_message=f"Sandbox invocation failed: {exc}",
+                error_message=f"Sandbox invocation failed: {type(exc).__name__}",
             )
 
+        out_bucket: list[str] = []
+        err_bucket: list[str] = []
+        t_out = threading.Thread(target=self._read_bounded_stream, args=(proc.stdout, out_bucket), daemon=True)
+        t_err = threading.Thread(target=self._read_bounded_stream, args=(proc.stderr, err_bucket), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        try:
+            if proc.stdin is not None:
+                try:
+                    proc.stdin.write(stdin_data.encode("utf-8"))
+                    proc.stdin.close()
+                except BrokenPipeError:
+                    pass
+            returncode = proc.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            t_out.join(timeout=1.0)
+            t_err.join(timeout=1.0)
+            elapsed = int((time.monotonic() - start_time) * 1000)
+            return ExecutionResult(
+                status="timeout",
+                stdout=out_bucket[0] if out_bucket else "",
+                stderr=err_bucket[0] if err_bucket else "",
+                exit_code=None,
+                duration_ms=elapsed,
+                error_message=f"Execution timed out during {stage} ({timeout_seconds:.1f}s limit).",
+            )
+
+        t_out.join(timeout=1.0)
+        t_err.join(timeout=1.0)
         elapsed = int((time.monotonic() - start_time) * 1000)
-        stdout = _truncate_output(proc.stdout)
-        stderr = _truncate_output(proc.stderr)
-        if proc.returncode == 0:
+        stdout = out_bucket[0] if out_bucket else ""
+        stderr = err_bucket[0] if err_bucket else ""
+        if returncode == 0:
             return ExecutionResult(
                 status="passed",
                 stdout=stdout,
@@ -255,7 +298,7 @@ class ContainerExecutionAdapter:
             status="compile_error" if stage == "compile" else "runtime_error",
             stdout=stdout,
             stderr=stderr,
-            exit_code=proc.returncode,
+            exit_code=returncode,
             duration_ms=elapsed,
-            error_message=f"{'Compilation' if stage == 'compile' else 'Runtime'} failed with exit code {proc.returncode}.",
+            error_message=f"{'Compilation' if stage == 'compile' else 'Runtime'} failed with exit code {returncode}.",
         )

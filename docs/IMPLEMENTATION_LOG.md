@@ -693,3 +693,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_execution_adapter -v`: `4/4` passing.
   - `python -m unittest discover -s tests`: `Ran 119 tests in 73.299s — OK (skipped=1)`.
+
+### P11-T03 — Implement Coding Lab Backend API and Learning Events
+- **Status**: Complete
+- **Changes**:
+  - Updated `backend/app/services/execution_adapter.py` to replace `subprocess.run(capture_output=True)` with `subprocess.Popen` + `_read_bounded_stream()` threads enforcing a true `MAX_OUTPUT_CHARS` memory bound.
+  - Created `backend/app/schemas/coding_lab.py`, `backend/app/services/coding_lab_service.py`, and `backend/app/api/coding_lab.py` (`GET /api/coding-lab/status`, `POST /api/coding-lab/execute`), registered in `backend/app/main.py`.
+  - Recorded `coding.execution.attempted` `LearningEvent`s with `passed`/`failed`/`unavailable` outcomes and privacy-safe `details_json` (no raw `code` or `stdin`).
+  - Updated `backend/tests/test_execution_adapter.py` and added `backend/tests/test_coding_lab_api.py` (`7/7` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_execution_adapter tests.test_coding_lab_api -v`: `7/7` passing.
+  - `python -m unittest discover -s tests`: `Ran 122 tests in 77.682s — OK (skipped=1)`.

@@ -170,3 +170,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - `python -m unittest tests.test_execution_adapter -v`: `4/4` passing (fail-closed `sandbox_unavailable`, language/size bounds validation, mocked Podman isolation flags & outcomes, C++ compile error & timeout).
 - Full backend suite: `Ran 119 tests in 73.299s — OK (skipped=1)`.
 - Blocker noted: WSL2, Podman, and Docker are not installed on the host, so live container execution remains unverified until owner-authorized sandbox installation.
+
+### P11-T03 — Coding Lab Backend API & Learning Events
+- `python -m unittest tests.test_execution_adapter tests.test_coding_lab_api -v`: `7/7` passing (bounded `Popen` output reading at `MAX_OUTPUT_CHARS`, 404 on missing student, 503 `SANDBOX_UNAVAILABLE` + `unavailable` event, mocked Python/C++ execution, 409 `EVENT_CONFLICT`, privacy & language separation).
+- Full backend suite: `Ran 122 tests in 77.682s — OK (skipped=1)`.

@@ -91,6 +91,7 @@
 | `P10-T06` | Final hint system verification & Phase 10 exit gate | **PASS** | Full backend (`115` tests, `1` skipped), frontend (`18/18`), `vite build` passed; Phase 10 closed |
 | `P11-T01` | Coding Lab architecture and design | **Verified** | `docs/CODING_LAB_DESIGN.md` created (CodeMirror 6, `ExecutionAdapter`, WSL2/Podman not yet installed, `/api/coding-lab/*`, `coding.execution.attempted`) |
 | `P11-T02` | Implement secure execution sandbox and ExecutionAdapter | **Verified** | `execution_adapter.py` (`ContainerExecutionAdapter`, fail-closed `sandbox_unavailable` when WSL2/Podman absent, `test_execution_adapter.py`); `119` backend tests (`1` skipped) |
+| `P11-T03` | Implement Coding Lab backend API and Learning Events | **Verified** | `GET /api/coding-lab/status`, `POST /api/coding-lab/execute`, `coding_lab_service.py`, `coding.execution.attempted` events, bounded `Popen` output reader; `122` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
