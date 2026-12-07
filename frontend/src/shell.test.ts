@@ -141,3 +141,234 @@ test("getLearningPathContext handles first, middle, and last topic boundaries", 
   assert.equal(last?.previous?.slug, "t2");
   assert.equal(last?.next, null);
 });
+
+import {
+  createConversation,
+  explainConcept,
+  generateLecture,
+  listConversationMessages,
+  listConversations,
+  listLectures,
+  sendConversationMessage,
+  summarizeConversation,
+  type ChatMessageResponse,
+  type ConversationSummaryResponse,
+  type GeneratedLectureResponse,
+} from "./api/client.ts";
+import {
+  classifyTutorError,
+  extractLectureSections,
+  prependSummaryPreservingHistory,
+  sortMessagesChronologically,
+  validateConversationTitle,
+  validateMessageInput,
+  validateQuestionInput,
+} from "./tutorState.ts";
+
+test("tutor validation helpers reject empty and oversized inputs", () => {
+  assert.ok(validateQuestionInput("   ") !== null);
+  assert.equal(validateQuestionInput("What is a pointer?"), null);
+  assert.ok(validateConversationTitle("") !== null);
+  assert.equal(validateConversationTitle("Pointers Q&A"), null);
+  assert.ok(validateMessageInput("  ") !== null);
+  assert.equal(validateMessageInput("Can you give an example?"), null);
+});
+
+test("classifyTutorError maps busy, unavailable, validation, and offline errors", () => {
+  assert.equal(classifyTutorError(new ApiError(429, "Busy", "ai_busy")).kind, "busy");
+  assert.equal(classifyTutorError(new ApiError(503, "Offline", "ai_unavailable")).kind, "unavailable");
+  assert.equal(classifyTutorError(new ApiError(422, "Invalid")).kind, "validation");
+  assert.equal(classifyTutorError(new TypeError("Failed to fetch")).kind, "offline");
+});
+
+test("explainConcept sends POST /api/tutor/explain and parses structured error detail", async () => {
+  const mockFetch = (async (url: string, init?: RequestInit) => {
+    assert.equal(url, "http://127.0.0.1:8000/api/tutor/explain");
+    assert.equal(init?.method, "POST");
+    return new Response(
+      JSON.stringify({
+        task_family: "concept_explanation",
+        validation_status: "valid",
+        provenance: {
+          task_family: "concept_explanation",
+          template_id: "tutor_explain",
+          template_version: 1,
+          model: "qwen2.5-coder:7b",
+          provider: "ollama",
+          generated_at: "2026-12-07T10:00:00Z",
+          topic_slug: "python-variables",
+          concept_slug: null,
+        },
+        summary_text: "Variables bind names to objects.",
+        structured_items: ["Use descriptive names"],
+        error_message: null,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const res = await explainConcept(
+    { topic_slug: "python-variables", question: "What is a variable?" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(res.summary_text, "Variables bind names to objects.");
+
+  const errorFetch = (async () =>
+    new Response(
+      JSON.stringify({ detail: { error_code: "ai_busy", message: "Another AI request is in progress." } }),
+      { status: 429, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      explainConcept(
+        { topic_slug: "python-variables", question: "What is a variable?" },
+        "http://127.0.0.1:8000",
+        errorFetch,
+      ),
+    (err: unknown) => err instanceof ApiError && err.status === 429 && err.errorCode === "ai_busy",
+  );
+});
+
+test("lecture generation, retrieval, and section extraction work together", async () => {
+  const lecture: GeneratedLectureResponse = {
+    id: "lec-1",
+    topic_id: "top-1",
+    difficulty_level: "beginner",
+    content: {
+      explanation: "Loops repeat work.",
+      examples: ["for i in range(3): print(i)"],
+      common_mistakes: ["Off-by-one bounds"],
+      summary: "Use for-loops for known ranges.",
+    },
+    provenance: {
+      task_family: "lecture_generation",
+      template_id: "lecture_generate",
+      template_version: 1,
+      model: "qwen2.5-coder:7b",
+      provider: "ollama",
+      generated_at: "2026-12-07T10:00:00Z",
+      topic_slug: "python-loops",
+      concept_slug: null,
+    },
+    created_at: "2026-12-07T10:00:00Z",
+  };
+
+  const mockFetch = (async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      return new Response(JSON.stringify(lecture), { status: 201 });
+    }
+    assert.ok(url.includes("topic_slug=python-loops"));
+    return new Response(JSON.stringify([lecture]), { status: 200 });
+  }) as typeof fetch;
+
+  const created = await generateLecture(
+    { topic_slug: "python-loops", difficulty_level: "beginner" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(created.id, "lec-1");
+
+  const list = await listLectures("python-loops", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(list.length, 1);
+
+  const sections = extractLectureSections(list[0]);
+  assert.equal(sections.explanation, "Loops repeat work.");
+  assert.deepEqual(sections.examples, ["for i in range(3): print(i)"]);
+  assert.deepEqual(sections.commonMistakes, ["Off-by-one bounds"]);
+  assert.equal(sections.summary, "Use for-loops for known ranges.");
+});
+
+test("permanent topic chat ordering, turns, and summary history preservation", async () => {
+  const msgs: ChatMessageResponse[] = [
+    {
+      id: "m2",
+      conversation_id: "c1",
+      role: "assistant",
+      content: "Second",
+      provenance: null,
+      created_at: "2026-12-07T10:01:00Z",
+    },
+    {
+      id: "m1",
+      conversation_id: "c1",
+      role: "user",
+      content: "First",
+      provenance: null,
+      created_at: "2026-12-07T10:00:00Z",
+    },
+  ];
+  const sorted = sortMessagesChronologically(msgs);
+  assert.deepEqual(
+    sorted.map((m) => m.id),
+    ["m1", "m2"],
+  );
+
+  const s1: ConversationSummaryResponse = {
+    id: "s1",
+    conversation_id: "c1",
+    summary_text: "First summary",
+    provenance: {
+      task_family: "summary_revision",
+      template_id: "chat_summarize",
+      template_version: 1,
+      model: "qwen2.5-coder:7b",
+      provider: "ollama",
+      generated_at: "2026-12-07T10:02:00Z",
+      topic_slug: null,
+      concept_slug: null,
+    },
+    created_at: "2026-12-07T10:02:00Z",
+  };
+  const s2: ConversationSummaryResponse = { ...s1, id: "s2", summary_text: "Second summary" };
+  const combined = prependSummaryPreservingHistory([s1], s2);
+  assert.deepEqual(
+    combined.map((s) => s.id),
+    ["s2", "s1"],
+  );
+
+  const mockFetch = (async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/conversations") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "c1",
+          topic_id: "t1",
+          title: "Loops Chat",
+          created_at: "2026-12-07T10:00:00Z",
+          updated_at: "2026-12-07T10:00:00Z",
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.endsWith("/conversations")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (url.endsWith("/messages") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({ user_message: msgs[1], assistant_message: msgs[0] }),
+        { status: 201 },
+      );
+    }
+    if (url.endsWith("/messages")) {
+      return new Response(JSON.stringify(msgs), { status: 200 });
+    }
+    if (url.endsWith("/summary")) {
+      return new Response(JSON.stringify(s1), { status: 201 });
+    }
+    return new Response("Not found", { status: 404 });
+  }) as typeof fetch;
+
+  const conv = await createConversation(
+    { topic_slug: "python-loops", title: "Loops Chat" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(conv.id, "c1");
+  assert.deepEqual(await listConversations(undefined, "http://127.0.0.1:8000", mockFetch), []);
+  assert.equal((await listConversationMessages("c1", "http://127.0.0.1:8000", mockFetch)).length, 2);
+  const turn = await sendConversationMessage("c1", { content: "First" }, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(turn.assistant_message.id, "m2");
+  const summary = await summarizeConversation("c1", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(summary.summary_text, "First summary");
+});

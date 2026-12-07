@@ -402,3 +402,15 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_tutor_api.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Focused: `python -m unittest tests.test_tutor_api -v`: `Ran 3 tests — OK`.
+
+
+### P06-T05 — Implement AI Tutor and Chat History Frontend
+- **Status**: Complete
+- **Changes**:
+  - Extended `frontend/src/api/client.ts` with typed `/api/tutor/*` request/response interfaces and structured FastAPI error parsing (`error_code` + `message` + validation arrays).
+  - Created `frontend/src/tutorState.ts` with error classification, input validation, chronological message sorting, lecture section extraction, and summary history preservation.
+  - Created `frontend/src/components/TutorPage.tsx` (`/tutor`) and `frontend/src/components/ChatHistoryPage.tsx` (`/chat-history`), wired into `frontend/src/App.tsx` and styled in `frontend/src/index.css`.
+  - Added focused unit tests in `frontend/src/shell.test.ts` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test` (from `frontend/`): `12/12` passing.
+  - `npm run build` (from `frontend/`): `tsc -b && vite build` passed.

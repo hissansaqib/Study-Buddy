@@ -35,9 +35,11 @@ export interface SettingsPatch {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  errorCode?: string;
+  constructor(status: number, message: string, errorCode?: string) {
     super(message);
     this.status = status;
+    this.errorCode = errorCode;
   }
 }
 
@@ -58,13 +60,23 @@ export async function apiRequest<T>(
   });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
+    let errorCode: string | undefined;
     try {
-      const body = (await res.json()) as { detail?: string };
-      if (body?.detail) detail = String(body.detail);
+      const body = (await res.json()) as {
+        detail?: string | { error_code?: string; message?: string } | Array<{ msg?: string }>;
+      };
+      if (typeof body?.detail === "string") {
+        detail = body.detail;
+      } else if (Array.isArray(body?.detail) && body.detail.length > 0) {
+        detail = body.detail.map((item) => item.msg ?? "Validation error").join("; ");
+      } else if (body?.detail && typeof body.detail === "object" && !Array.isArray(body.detail)) {
+        if (body.detail.message) detail = String(body.detail.message);
+        if (body.detail.error_code) errorCode = String(body.detail.error_code);
+      }
     } catch {
       // ignore non-JSON error body
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, errorCode);
   }
   return (await res.json()) as T;
 }
@@ -253,5 +265,183 @@ export async function undoTopicComplete(
     `/api/curriculum/topics/${encodeURIComponent(topicSlug)}/complete`,
     { method: "DELETE" },
     apiBase,
+  );
+}
+
+// --- Phase 6: AI Tutor, Lectures & Permanent Topic Chats ---
+
+export interface AIProvenance {
+  task_family: string;
+  template_id: string;
+  template_version: number;
+  model: string;
+  provider: string;
+  generated_at: string;
+  topic_slug: string | null;
+  concept_slug: string | null;
+}
+
+export interface AITaskResponse {
+  task_family: string;
+  validation_status: "valid" | "invalid" | "error";
+  provenance: AIProvenance;
+  summary_text: string | null;
+  structured_items: string[];
+  error_message: string | null;
+}
+
+export interface TutorExplainRequest {
+  topic_slug: string;
+  concept_slug?: string | null;
+  question: string;
+}
+
+export interface LectureGenerateRequest {
+  topic_slug: string;
+  difficulty_level: DifficultyLevel;
+}
+
+export interface GeneratedLectureResponse {
+  id: string;
+  topic_id: string;
+  difficulty_level: string;
+  content: Record<string, unknown>;
+  provenance: AIProvenance;
+  created_at: string;
+}
+
+export interface ConversationCreateRequest {
+  topic_slug: string;
+  title: string;
+}
+
+export interface ConversationResponse {
+  id: string;
+  topic_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessageCreateRequest {
+  content: string;
+}
+
+export interface ChatMessageResponse {
+  id: string;
+  conversation_id: string;
+  role: string;
+  content: string;
+  provenance: AIProvenance | null;
+  created_at: string;
+}
+
+export interface ChatTurnResponse {
+  user_message: ChatMessageResponse;
+  assistant_message: ChatMessageResponse;
+}
+
+export interface ConversationSummaryResponse {
+  id: string;
+  conversation_id: string;
+  summary_text: string;
+  provenance: AIProvenance;
+  created_at: string;
+}
+
+export async function explainConcept(
+  payload: TutorExplainRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AITaskResponse> {
+  return apiRequest<AITaskResponse>(
+    "/api/tutor/explain",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function generateLecture(
+  payload: LectureGenerateRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<GeneratedLectureResponse> {
+  return apiRequest<GeneratedLectureResponse>(
+    "/api/tutor/lectures",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function listLectures(
+  topicSlug?: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<GeneratedLectureResponse[]> {
+  const query = topicSlug ? `?topic_slug=${encodeURIComponent(topicSlug)}` : "";
+  return apiRequest<GeneratedLectureResponse[]>(`/api/tutor/lectures${query}`, {}, apiBase, fetchFn);
+}
+
+export async function listConversations(
+  topicSlug?: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationResponse[]> {
+  const query = topicSlug ? `?topic_slug=${encodeURIComponent(topicSlug)}` : "";
+  return apiRequest<ConversationResponse[]>(`/api/tutor/conversations${query}`, {}, apiBase, fetchFn);
+}
+
+export async function createConversation(
+  payload: ConversationCreateRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationResponse> {
+  return apiRequest<ConversationResponse>(
+    "/api/tutor/conversations",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function listConversationMessages(
+  conversationId: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ChatMessageResponse[]> {
+  return apiRequest<ChatMessageResponse[]>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function sendConversationMessage(
+  conversationId: string,
+  payload: ChatMessageCreateRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ChatTurnResponse> {
+  return apiRequest<ChatTurnResponse>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages`,
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function summarizeConversation(
+  conversationId: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationSummaryResponse> {
+  return apiRequest<ConversationSummaryResponse>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/summary`,
+    { method: "POST" },
+    apiBase,
+    fetchFn,
   );
 }

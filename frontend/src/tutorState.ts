@@ -1,0 +1,124 @@
+import {
+  ApiError,
+  type ChatMessageResponse,
+  type ConversationSummaryResponse,
+  type GeneratedLectureResponse,
+} from "./api/client.ts";
+
+export type TutorErrorKind = "offline" | "busy" | "unavailable" | "validation" | "error";
+
+export interface ClassifiedTutorError {
+  kind: TutorErrorKind;
+  message: string;
+}
+
+export function classifyTutorError(err: unknown): ClassifiedTutorError {
+  if (err instanceof ApiError) {
+    if (err.status === 429 || err.errorCode === "ai_busy") {
+      return {
+        kind: "busy",
+        message: err.message || "AI tutor is currently busy with another request. Please try again shortly.",
+      };
+    }
+    if (err.status === 503 || err.errorCode === "ai_unavailable") {
+      return {
+        kind: "unavailable",
+        message: err.message || "Local AI runtime is unavailable. Check that Ollama is running in Settings.",
+      };
+    }
+    if (err.status === 400 || err.status === 422) {
+      return {
+        kind: "validation",
+        message: err.message || "Please check your input and try again.",
+      };
+    }
+    return {
+      kind: "error",
+      message: err.message || `Request failed (HTTP ${err.status}).`,
+    };
+  }
+  if (err instanceof TypeError) {
+    return {
+      kind: "offline",
+      message: "Local backend is unreachable. Check your connection and retry.",
+    };
+  }
+  return {
+    kind: "error",
+    message: err instanceof Error ? err.message : "An unexpected error occurred.",
+  };
+}
+
+export function validateQuestionInput(question: string): string | null {
+  const trimmed = question.trim();
+  if (!trimmed) return "Please enter a question about the selected topic.";
+  if (trimmed.length > 2000) return "Question must be 2000 characters or fewer.";
+  return null;
+}
+
+export function validateConversationTitle(title: string): string | null {
+  const trimmed = title.trim();
+  if (!trimmed) return "Please enter a conversation title.";
+  if (trimmed.length > 200) return "Title must be 200 characters or fewer.";
+  return null;
+}
+
+export function validateMessageInput(content: string): string | null {
+  const trimmed = content.trim();
+  if (!trimmed) return "Please enter a message.";
+  if (trimmed.length > 2000) return "Message must be 2000 characters or fewer.";
+  return null;
+}
+
+export function sortMessagesChronologically(messages: ChatMessageResponse[]): ChatMessageResponse[] {
+  return [...messages].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+}
+
+export interface LectureSections {
+  explanation: string;
+  examples: string[];
+  commonMistakes: string[];
+  summary: string;
+}
+
+function toStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => String(item).trim()).filter(Boolean);
+}
+
+export function extractLectureSections(lecture: GeneratedLectureResponse): LectureSections {
+  const content = lecture.content ?? {};
+  const structuredItems = toStringArray(content.structured_items);
+
+  const explanation =
+    typeof content.explanation === "string" && content.explanation.trim()
+      ? content.explanation.trim()
+      : typeof content.summary_text === "string" && content.summary_text.trim()
+        ? content.summary_text.trim()
+        : "";
+
+  const examples = toStringArray(content.examples);
+  const commonMistakes = toStringArray(content.common_mistakes);
+
+  const summary =
+    typeof content.summary === "string" && content.summary.trim()
+      ? content.summary.trim()
+      : structuredItems.length > 0 && examples.length === 0
+        ? structuredItems.join(" • ")
+        : "";
+
+  return {
+    explanation,
+    examples: examples.length > 0 ? examples : structuredItems,
+    commonMistakes,
+    summary,
+  };
+}
+
+export function prependSummaryPreservingHistory(
+  existing: ConversationSummaryResponse[],
+  next: ConversationSummaryResponse,
+): ConversationSummaryResponse[] {
+  const filtered = existing.filter((item) => item.id !== next.id);
+  return [next, ...filtered];
+}

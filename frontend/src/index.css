@@ -137,3 +137,198 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* Phase 6: AI Tutor & Chat History */
+.tutor-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.tutor-topic-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.tutor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.tutor-field-grow {
+  flex: 1 1 260px;
+}
+
+.tutor-topic-summary {
+  margin-top: 0.75rem;
+}
+
+.tutor-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, transparent);
+}
+
+.tutor-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tutor-tab {
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tutor-tab.active {
+  background: var(--accent, #2563eb);
+  color: #ffffff;
+  border-color: var(--accent, #2563eb);
+}
+
+.tutor-form,
+.tutor-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tutor-inline-form {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.tutor-result-card,
+.tutor-summary-card {
+  margin-top: 1rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tutor-prose h4 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.tutor-provenance {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.field-error {
+  color: var(--danger, #dc2626);
+  font-size: 0.88rem;
+  margin: 0;
+}
+
+.tutor-lecture-header,
+.tutor-history-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.tutor-lecture-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.tutor-lecture-layout,
+.tutor-chat-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 1rem;
+}
+
+.tutor-lecture-list ul,
+.tutor-chat-sidebar ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tutor-list-btn {
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.tutor-list-btn.active {
+  border-color: var(--accent, #2563eb);
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.tutor-chat-notice {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.tutor-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.tutor-message {
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.tutor-message-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.tutor-summaries {
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 768px) {
+  .tutor-lecture-layout,
+  .tutor-chat-layout {
+    grid-template-columns: 1fr;
+  }
+}

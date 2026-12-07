@@ -61,6 +61,7 @@
 | `P06-T02` | Register versioned learning prompts & extend context assembly (`838643d`) | **Verified** | `tutor_explain`, `lecture_generate`, `chat_reply`, `chat_summarize` v1; `78` backend tests (`1` skipped) |
 | `P06-T03` | Implement permanent tutor chat & generated lecture persistence (`874b73c`) | **Verified** | `0005_ai_tutor_chats` (`TopicConversation`, `TopicMessage`, `TopicConversationSummary`, `GeneratedLecture`); `81` backend tests |
 | `P06-T04` | Implement AI tutor, lecture & permanent topic chat APIs | **Verified** | `/api/tutor/*` (`explain`, `lectures`, `conversations`, `messages`, `summary`) + `tutor_orchestrator.py`; `3/3` focused tests |
+| `P06-T05` | Implement AI tutor and chat history frontend | **Verified** | `TutorPage.tsx`, `ChatHistoryPage.tsx`, `tutorState.ts`, `client.ts`; `12/12` frontend tests + `vite build` |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

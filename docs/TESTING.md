@@ -89,3 +89,5 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### AI Tutor, Lecture & Permanent Topic Chat APIs (P06-T04)
 - `backend/tests/test_tutor_api.py` (`TutorApiTests`): verifies `POST /api/tutor/explain`, `POST/GET /api/tutor/lectures`, `GET/POST /api/tutor/conversations`, `GET/POST /api/tutor/conversations/{id}/messages`, and `POST /api/tutor/conversations/{id}/summary` with mocked `LLMProvider` (trusted provenance override, atomic chat turns, cross-student 404 isolation, busy/timeout/connection/malformed rejections, and privacy-safe logging).
+
+- `frontend/src/shell.test.ts` (`P06-T05` additions): verifies `/api/tutor/*` typed client calls, structured error parsing (`ai_busy`, `ai_unavailable`, validation, offline), input validation, lecture section extraction, chronological message sorting, and summary history preservation (`12/12` passing).

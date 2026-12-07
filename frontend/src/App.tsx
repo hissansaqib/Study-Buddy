@@ -4,6 +4,8 @@ import { getInitialTheme, resolveTheme, saveTheme, type Theme } from "./theme.ts
 import { StatusState } from "./components/StatusState.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
 import { TopicsPage } from "./components/TopicsPage.tsx";
+import { TutorPage } from "./components/TutorPage.tsx";
+import { ChatHistoryPage } from "./components/ChatHistoryPage.tsx";
 import {
   ensureLocalStudentAndSettings,
   patchSettings,
@@ -143,6 +145,10 @@ export default function App() {
                 setPathname(target);
               }}
             />
+          ) : activeRoute.path === "/tutor" ? (
+            <TutorPage apiBase={API_BASE} settings={settings} />
+          ) : activeRoute.path === "/chat-history" ? (
+            <ChatHistoryPage apiBase={API_BASE} />
           ) : (
             <StatusState
               variant="empty"
