@@ -830,3 +830,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `21/21` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `6.29s`.
   - Privacy, Fallback & Scope: Verified complete/partial/unmapped concept handling, strictly separated conceptual/Python/C++ mastery & recurring mistakes, AI disabled/busy/unavailable/timeout/invalid-output fallbacks, trusted `AIProvenance`, zero fabricated mappings/content/events, no cloud AI fallback, no new DB migrations, and React-memory-only `CodingLabHandoff`.
   - Unverified in this automated run: interactive live browser rendering and live Ollama inference.
+
+### P14-T01 — Inspect and Design Quick Revision Architecture
+- **Status**: Complete (Design & Inspection Only)
+- **Changes**:
+  - Inspected curriculum models and seed (`backend/app/models/curriculum.py`, `backend/app/services/curriculum_seed.py`), learning events (`backend/app/models/learning_event.py`, `backend/app/schemas/learning_event.py`), learning profile & derivation (`backend/app/models/learning_profile.py`, `backend/app/services/learning_profile_derivation.py`), recommendations (`backend/app/services/recommendation_service.py`), local AI schemas & prompts (`backend/app/schemas/ai.py`, `backend/app/services/prompt_templates.py`), and frontend shell/navigation (`frontend/src/routes.ts`, `frontend/src/App.tsx`).
+  - Created `docs/QUICK_REVISION_DESIGN.md` defining Quick Revision MVP scope, canonical-first content aggregation, identified curriculum-content gaps, separated conceptual/Python/C++ mastery and recurring mistakes, neutral `revision.activity.completed` (`outcome_status="recorded"`) tracking with derivation safeguard against fabricated mastery, optional local AI recap (`summary_revision` / `quick_revision_summary` v1) with deterministic fallback, `/api/revision/{catalog,sheet,activity,ai-summary}` contracts, `/revision` UI + Coding Lab handoff, and bounded P14 task breakdown (`P14-T02`–`P14-T05`).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend/frontend runtime code modified. Verified Git diff and clean repository state.
