@@ -76,6 +76,7 @@
 | `P08-T07` | Implement learning profile dashboard frontend | **Verified** | `ProfilePage.tsx` (`/profile`), typed `/api/profile/*` client, filters/pagination, evidence detail, recompute; `16/16` frontend tests + `vite build` |
 | `P08-T08` | Final learning profile integration verification & Phase 8 exit gate | **PASS** | Full backend (`98` tests, `1` skipped), frontend (`16/16`), `vite build` passed; Phase 8 closed |
 | `P09-T01` | Inspect existing learning profile and design personalization engine | **Verified** | `docs/PERSONALIZATION_ENGINE_DESIGN.md` created (deterministic rules, cold-start, language separation, `/api/recommendations/*`, `recommendations` table) |
+| `P09-T02` | Finalize personalization engine design decisions | **Verified** | Finalized lazy refresh timing, 24h deferral window, no settings schema change, lifecycle transitions, and `/api/recommendations/*` contracts |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

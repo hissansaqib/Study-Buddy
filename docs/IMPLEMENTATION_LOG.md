@@ -539,3 +539,12 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend or frontend implementation changes made.
+
+### P09-T02 — Finalize Personalization Engine Design Decisions
+- **Status**: Complete
+- **Changes**:
+  - Finalized `docs/PERSONALIZATION_ENGINE_DESIGN.md`: resolved lazy refresh on `GET /api/recommendations` + explicit `POST /api/recommendations/refresh`, 24-hour default deferral window with non-reset on refresh, and no `StudentSettings` schema change for Phase 9 MVP.
+  - Documented deterministic rule ordering/tie-breaking, difficulty step bounds, C++/Python practical separation, lifecycle transitions, `Recommendation` model (`0007_recommendations`), `/api/recommendations/*` contracts, AI fallback, and testing/acceptance criteria.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend or frontend implementation changes made.
