@@ -1023,3 +1023,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test`: `28/28` passing.
   - `npm run build`: `tsc -b && vite build` succeeded (`3.77s`).
+
+### P17-T04 — Verify Settings and Close Phase 17
+- **Status**: Complete (**P17-T04 — PASS; Phase 17 — CLOSED**)
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests` — `Ran 172 tests in 51.608s — OK (skipped=1)`.
+  - Frontend: `npm test` — `28/28` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `4.39s`.
+  - Security, Privacy & Migrations: Verified `ConfigDict(extra="forbid")`, safe `workspace_dir`/`backup_dir` validation (rejecting `..`, null bytes, control chars), read-only sanitized `GET /api/settings/runtime` (no secrets, no raw paths, `cloud_ai_fallback_enabled=false`, `sandbox_isolation_enforced=true`), `POST /api/settings/reset` preserving learning history/profile/code library, zero Phase 17 DB migrations (`0008_code_library` remains head), and zero unapproved browser storage.
+  - Updated 17-module MVP audit table in `docs/FEATURE_STATUS.md`.
+  - Unverified in this automated run: interactive live browser rendering, live local Ollama runtime inference, and live WSL2/Podman container isolation.

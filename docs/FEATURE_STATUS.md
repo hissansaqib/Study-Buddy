@@ -122,6 +122,25 @@
 | `P17-T01` | Design settings and preferences architecture | **Verified** | `docs/SETTINGS_PREFERENCES_DESIGN.md` created (user preferences vs. runtime/admin separation, strict validation & safe path checks, `GET /api/settings/runtime` + `POST /api/settings/reset`, zero DB migrations, upgraded `/settings` UI) |
 | `P17-T02` | Implement settings and preferences backend | **Verified** | Hardened `StudentCreate`/`StudentUpdate`/`SettingsUpdate` (`extra="forbid"`, safe path validation), `GET /api/settings/runtime`, `POST /api/settings/reset`, `test_settings_preferences_api.py` (`4/4`); `172` backend tests (`1` skipped) |
 | `P17-T03` | Implement settings and preferences frontend | **Verified** | Upgraded `SettingsPage.tsx` (identity, preferences, read-only AI/sandbox runtime + Test Local AI, safe backup + Reset Preferences confirmation, persistent vs. temp privacy notice), `settingsHelpers.ts`, typed client methods; `28/28` frontend tests + `vite build` |
+| `P17-T04` | Settings and Preferences final verification & Phase 17 exit gate | **PASS** | Full backend (`172` tests, `1` skipped), frontend (`28/28`), `vite build` (`4.39s`) passed; zero Phase 17 DB migrations (`0008_code_library`); **P17-T04 — PASS; Phase 17 — CLOSED** |
 
-## Learning Modules (17 Consolidated Modules)
-All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
+## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
+| # | Module | Status | Notes |
+|---|---|---|---|
+| 1 | Dashboard (`/`) | **Deferred / Placeholder** | Shell route `/` only; consolidated Dashboard (Phase 19) not yet implemented |
+| 2 | Local AI Engine (`/api/ai/*`) | **Implemented (Live Ollama Unverified)** | `OllamaProvider`, `ai_admission`, `PromptTemplateRegistry`, provenance & diagnostics; verified via mocked provider & deterministic fallbacks |
+| 3 | AI Concept Tutor (`/tutor`) | **Implemented (Live Ollama Unverified)** | Concept explanation & lecture generation; automated unit/API/frontend tests passing |
+| 4 | Permanent Topic Chats (`/chat-history`) | **Implemented (Live Ollama Unverified)** | Persistent conversations & summaries; automated tests passing |
+| 5 | Temporary AI Chat (`/temp-chat`) | **Implemented (Live Ollama Unverified)** | Ephemeral in-memory chat + explicit insight extraction; automated tests passing |
+| 6 | Learning Profile (`/profile`) | **Implemented & Automated-Tested** | Deterministic derivation, 8 skill dimensions, concept mastery, recurring mistakes, snapshots |
+| 7 | Personalization Engine (`/recommendations`) | **Implemented & Automated-Tested** | 5-tier deterministic recommendations + optional local AI explanation |
+| 8 | Assessment Center (`/assessments`) | **Deferred / Placeholder** | Shell route `/assessments` only; dedicated Assessment Center not yet implemented |
+| 9 | Hint System (`/tutor`, `/coding-lab`) | **Implemented (Live Ollama Unverified)** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
+| 10 | Coding Lab (`/coding-lab`) | **Implemented (Live Sandbox Unverified)** | CodeMirror 6 + `ContainerExecutionAdapter` (fail-closed `sandbox_unavailable` when WSL2/Podman absent) |
+| 11 | AI Code Analyzer | **Deferred / Post-MVP** | Not yet implemented |
+| 12 | Personal Code Library (`/code-library`) | **Implemented & Automated-Tested** | SQLite `code_library_entries`, CRUD API, Coding Lab save/load handoff |
+| 13 | Cross-Language Learning (`/cross-language`) | **Implemented (Live Ollama Unverified)** | Python 3.12 vs C++20 comparison, separated mastery, Coding Lab handoff |
+| 14 | Quick Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | Canonical sheets, separated mastery, neutral activity logging, deterministic fallback |
+| 15 | Personalized Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | 5-tier queue, 24h cooldown, progressive refresh, optional local AI explain |
+| 16 | Learning Analytics (`/analytics`) | **Implemented & Automated-Tested** | Read-only windowed activity, separated Python/C++, theory vs. practice, trends |
+| 17 | Settings and Preferences (`/settings`) | **Implemented & Automated-Tested** | Student identity/preferences, read-only runtime status, AI test, backup, reset |
