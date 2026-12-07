@@ -616,3 +616,11 @@ Chronological, append-only record of implementation tasks.
   - Migration `0007_recommendations`: upgrade, downgrade to `0006_learning_profile`, and re-upgrade verified.
   - Privacy & Safety: No raw event payloads or temporary-chat transcripts exposed; AI explanations are optional, bounded, and fall back deterministically.
   - Unverified in this automated run: live Ollama runtime and interactive browser rendering.
+
+### P10-T01 — Inspect Existing Architecture and Design the Hint System
+- **Status**: Complete
+- **Changes**:
+  - Created `docs/HINT_SYSTEM_DESIGN.md` defining the backend-owned Progressive Hint System: 4 ordered hint levels (Level 1 gentle nudge through Level 4 guided solution with `confirm_solution_reveal`), 4 hint categories, C++/Python evidence separation, `personalized` vs. generic mode, `tutor.hint.requested` `LearningEvent` integration, `POST /api/hints/request` contract, privacy/security bounds, deterministic offline fallback, and open design decisions.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; no backend or frontend implementation changes made.
