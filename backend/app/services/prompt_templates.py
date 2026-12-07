@@ -231,3 +231,23 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="personalized_revision_explain",
+        version=1,
+        description="Explain why a personalized revision target was prioritized without fabricating mastery or content.",
+        template_text=(
+            "You are Study Buddy, a local programming revision advisor.\n"
+            "Target: {target_title} ({target_type}) | Language Scope: {language_scope} | Focus Mode: {focus_mode}\n"
+            "Deterministic Priority Tier: {priority_tier} | Reason: {reason_summary}\n"
+            "Evidence Summary (conceptual, Python, and C++ are strictly separate): {evidence_summary}\n"
+            "Rules:\n"
+            "1. Explain concisely why this item is prioritized based strictly on the provided evidence summary.\n"
+            "2. Do not invent mastery scores, mistakes, or curriculum facts.\n"
+            "3. Return ONLY valid JSON with keys: explanation_text (concise paragraph), "
+            "suggested_steps (list of 1-5 concrete revision steps)."
+        ),
+    )
+)

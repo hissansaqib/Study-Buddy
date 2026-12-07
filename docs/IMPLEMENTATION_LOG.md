@@ -893,3 +893,16 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no code or database migrations modified.
+
+### P15-T02 — Implement Personalized Revision Backend Service
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/personalized_revision.py` with strict `ConfigDict(extra="forbid")` schemas (`PersonalizedRevisionItem`, `PersonalizedRevisionQueueResponse`, `PersonalizedRevisionExplainRequest`, `PersonalizedRevisionAIOutput`, `PersonalizedRevisionExplainResponse`).
+  - Registered immutable `personalized_revision_explain` v1 prompt template in `backend/app/services/prompt_templates.py`.
+  - Created `backend/app/services/personalized_revision_service.py` implementing deterministic read-only `build_personalized_revision_queue()` (5 ranking tiers, strict conceptual/Python/C++ separation, conceptual-vs-practical gap detection, prerequisite-first boost & cycle-safe depth, 24h post-revision cooldown with negative-event override, progressive refresh intervals `14d -> 21d -> 30d`, `Recommendation` dismiss/defer suppression, cold-start non-fabrication) and optional local AI `explain_personalized_revision_item()` (`ai_admission.admit()`, `OllamaProvider`, `build_trusted_provenance()`, `log_ai_event()`, deterministic fallback).
+  - Created `backend/tests/test_personalized_revision_service.py` (`8/8` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_personalized_revision_service -v`: `8/8` passing.
+  - `python -m unittest discover -s tests`: `Ran 157 tests in 52.480s — OK (skipped=1)`.
+  - Zero database migrations added (`0008_code_library` remains head).

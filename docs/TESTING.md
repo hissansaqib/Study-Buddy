@@ -236,3 +236,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Full frontend suite: `npm test` (`22/22` passing) + `npm run build` (`tsc -b && vite build` succeeded in `3.67s`).
 - Privacy, neutrality & migration verification: Confirmed zero new DB migrations (`0008_code_library` remains head), zero `localStorage`/`sessionStorage`/`indexedDB` usage in Quick Revision frontend modules, read-only GET endpoints, neutral `revision.activity.completed` (`outcome_status="recorded"`) with zero mastery inflation/dilution, and non-canonical AI/deterministic fallback behavior.
 - Note: Interactive live browser rendering and live Ollama runtime inference were not executed in this automated exit gate (covered via mocked `OllamaProvider` and automated unit/API tests).
+
+### Personalized Revision Backend Service (P15-T02)
+- `python -m unittest tests.test_personalized_revision_service -v` (`8/8` passing): verifies all 5 deterministic ranking tiers, strict conceptual/Python/C++ separation, conceptual-vs-practical gap detection, 24h post-revision cooldown and negative-event override, progressive refresh intervals (`14d → 21d → 30d`), prerequisite-first boosting and cycle safety, dismissed/deferred recommendation suppression, student isolation, cold-start non-fabrication, read-only guarantee, and local AI explanation provenance + all 5 deterministic fallbacks.
+- Full backend suite: `python -m unittest discover -s tests` — `157` tests passing (`1` skipped).
