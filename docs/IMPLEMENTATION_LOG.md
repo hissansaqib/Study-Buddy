@@ -770,3 +770,11 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test`: `20/20` passing.
   - `npm run build`: `tsc -b && vite build` succeeded (`7.14s`).
+
+### P12-T05 — Final Personal Code Library Verification and Phase Exit Gate
+- **Status**: Complete (**P12-T05 — PASS; Phase 12 — CLOSED**)
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests` — `Ran 128 tests in 46.210s — OK (skipped=1)`.
+  - Frontend: `npm test` — `20/20` passing; `npm run build` (`tsc -b && vite build`) — passed in `3.84s`.
+  - Migration & Privacy: Verified `0008_code_library` upgrade/downgrade/re-upgrade, backup/restore compatibility, active-student scoping (`404 CODE_ENTRY_NOT_FOUND`), `32,768`-byte UTF-8 limit, zero fabricated `LearningEvent`s, and in-memory-only React handoff (no browser storage of private code).
+  - Unverified in this automated run: interactive live browser rendering.
