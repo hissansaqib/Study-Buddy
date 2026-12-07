@@ -99,3 +99,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P08-T03 — Learning Profile Models & Migration (`2026-12-07`)
 - `python -m unittest tests.test_learning_profile_models -v`: `2/2` passing (migration `0006_learning_profile` upgrade/downgrade/re-upgrade, model relationships, uniqueness, `RESTRICT` FK on `LearningEvent`).
 - `python -m unittest discover -s tests -v`: **89 tests — OK (skipped=1)**.
+
+### P08-T04 — Deterministic Learning Evidence Derivation (`2026-12-07`)
+- `python -m unittest tests.test_learning_profile_derivation -v`: `4/4` passing (weights, idempotency, traceability, language separation, theoretical/practical split, contradictory/stale/hint-revealed handling, failed derivation isolation & retry recovery).
+- `python -m unittest discover -s tests -v`: **93 tests — OK (skipped=1)**.

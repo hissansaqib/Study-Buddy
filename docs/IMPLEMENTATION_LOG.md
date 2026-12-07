@@ -483,3 +483,13 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused: `python -m unittest tests.test_learning_profile_models -v`: `2/2` passing.
   - Full backend suite: `python -m unittest discover -s tests -v`: **89 tests in 36.533s — OK (skipped=1)**.
+
+### P08-T04 — Implement Deterministic Learning Evidence Derivation
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/learning_profile_derivation.py` (`RULE_VERSION = "v1"`) implementing deterministic `DerivedEvidence` conversion, initial heuristic weighting, language-boundary isolation, theoretical vs. practical aggregation, confidence & mastery calculation, recurring-mistake aggregation, milestone-triggered `ProfileSnapshot`s, and idempotent `recompute_profile()`.
+  - Wired post-commit `derive_for_event(db, row.id)` in `backend/app/services/learning_event_service.py` (only on `outcome == "created"`, in its own `transaction_scope(db)` with failure isolation).
+  - Added `backend/tests/test_learning_profile_derivation.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_learning_profile_derivation -v`: `4/4` passing.
+  - Full backend suite: `python -m unittest discover -s tests -v`: **93 tests in 41.122s — OK (skipped=1)**.

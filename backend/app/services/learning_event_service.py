@@ -16,6 +16,7 @@ from app.models.curriculum import (
 )
 from app.models.learning_event import LearningEvent
 from app.repositories.student_repo import get_local_student
+from app.services.learning_profile_derivation import derive_for_event
 from app.schemas.learning_event import (
     CANONICAL_EVENT_TYPES,
     LearningEventCreate,
@@ -199,7 +200,9 @@ def record_learning_event(db: Session, payload: LearningEventCreate) -> tuple[st
             return "replayed", _to_response(winner)
         raise EventConflictError("idempotency_key already used with a different payload.")
 
-    return "created", _to_response(row)
+    response = _to_response(row)
+    derive_for_event(db, row.id)
+    return "created", response
 
 
 def list_learning_events(
