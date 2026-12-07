@@ -990,3 +990,11 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `26/26` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `4.67s`.
   - Privacy, Isolation & Migrations: Verified active-student scoping (`_require_student`), zero `details_json`/`metadata_json`/raw code/chat transcript exposure, distinct `LearningEvent.id` counting, neutral revision/hint exclusion from mastery, separated Conceptual/Python/C++ and theoretical/practical metrics, `insufficient_history`/`insufficient_evidence` thresholds, read-only GET behavior, zero Phase 16 DB migrations (`0008_code_library` remains head), and zero browser storage in `AnalyticsPage.tsx` and `analyticsHelpers.ts`.
   - Unverified in this automated run: interactive live browser rendering of `/analytics`.
+
+### P17-T01 — Design Settings and Preferences Architecture
+- **Status**: Complete (Design Only — awaiting review before implementation)
+- **Changes**:
+  - Created `docs/SETTINGS_PREFERENCES_DESIGN.md` defining the boundary between student-editable preferences (`students`, `student_settings`) and environment-controlled runtime/security settings (`config.py`, sandbox isolation), strict `extra="forbid"` + safe path validation, reuse of `/api/student`, `/api/settings`, `/api/ai/{status,test}`, and `/api/backup`, proposed `GET /api/settings/runtime` and `POST /api/settings/reset` endpoints, zero DB migrations (`0008_code_library` remains head), upgraded `/settings` UI, and Phase 17 task breakdown (`P17-T01`–`P17-T05`).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; read-only inspections performed on `models/student.py`, `schemas/student.py`, `api/settings.py`, `api/student.py`, `api/ai.py`, `api/backup.py`, `config.py`, and `SettingsPage.tsx`.
