@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from app.services.ai_admission import AIAdmissionBusyError, ai_admission
 from app.services.llm_provider import (
     LLMCancelledError,
     LLMConnectionError,
@@ -53,7 +54,14 @@ def run_ai_diagnostic_test(provider: LLMProvider = Depends(get_llm_provider)) ->
     prompt_text = prompt_registry.get("ai_diagnostic", version=1).render()
     req = LLMRequest(prompt=prompt_text, temperature=0.0, max_tokens=32)
     try:
-        res = provider.generate(req)
+        with ai_admission.admit():
+            res = provider.generate(req)
+    except AIAdmissionBusyError:
+        return AIDiagnosticResponse(
+            success=False,
+            status_code="busy",
+            message="Local AI runtime is busy with another request. Please try again shortly.",
+        )
     except LLMCancelledError:
         return AIDiagnosticResponse(
             success=False,

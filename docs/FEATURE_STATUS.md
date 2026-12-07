@@ -54,7 +54,8 @@
 | `P05-T05` | Implement context assembly through explicit services (`c8212b8`) | **Verified** | `AIRequestContext` + `assemble_ai_context()` (`ai_context.py`); `65` backend tests (`1` skipped) |
 | `P05-T06` | Define structured request/response schemas for AI task families (`6934067`) | **Verified** | `AITaskRequest`, `AITaskResponse`, `AIProvenance` (`schemas/ai.py`); `67` backend tests (`1` skipped) |
 | `P05-T07` | Implement structured AI response parsing and validation (`0e86f99`) | **Verified** | `parse_ai_task_response()` (`ai_response_parser.py`); `70` backend tests (`1` skipped) |
-| `P05-T08` | Implement bounded timeouts, cancellation & retry behavior | **Verified** | Timeout bounds (`1.0–120.0s`), `LLMCancelledError`, explicit no-retry (`MAX_GENERATION_RETRIES=0`); `11/11` focused tests passing |
+| `P05-T08` | Implement bounded timeouts, cancellation & retry behavior (`37dca62`) | **Verified** | Timeout bounds (`1.0–120.0s`), `LLMCancelledError`, `MAX_GENERATION_RETRIES=0`; `71` backend tests (`1` skipped) |
+| `P05-T09` | Implement controlled AI request concurrency and progress states | **Verified** | `AIAdmissionController` (`max_active=1`, immediate `busy` rejection, `POST /api/ai/test`); `2/2` focused tests passing |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

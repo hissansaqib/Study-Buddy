@@ -71,3 +71,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Bounded AI Timeouts, Cancellation & Retry Policy (P05-T08)
 - `backend/tests/test_llm_provider.py` (`test_timeout_bounds_no_retry_and_cancellation`) and `backend/tests/test_ai_diagnostic.py`: verify `1.0–120.0s` timeout bounds, `MAX_GENERATION_RETRIES=0` (no automatic retries on timeout, error, or cancellation), `LLMCancelledError` handling (`status_code="cancelled"`), and response cleanup. Synchronous `urllib` enforces per-socket timeouts and cannot abort in-flight server-side Ollama computation once sent.
+
+### Controlled AI Request Concurrency (P05-T09)
+- `backend/tests/test_ai_admission.py` (`AIAdmissionTests`): verifies `AIAdmissionController(max_active=1)` immediate-admission policy, `status_code="busy"` on concurrent `POST /api/ai/test`, unblocked `GET /api/ai/status`, `max_seen == 1`, and guaranteed slot release on success, timeout, and cancellation.

@@ -349,3 +349,12 @@ Chronological, append-only record of implementation tasks.
   - Extended `backend/tests/test_llm_provider.py` and `backend/tests/test_ai_diagnostic.py`, and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - `python -m unittest tests.test_llm_provider tests.test_ai_diagnostic -v` (from `backend/`): `Ran 11 tests — OK`.
+
+### P05-T09 — Implement Controlled AI Request Concurrency and Progress States
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/ai_admission.py` (`AIAdmissionController(max_active=1)`, `AIAdmissionBusyError`, `ai_admission` singleton) with immediate-admission / busy-rejection policy and guaranteed slot release in `finally`.
+  - Integrated `ai_admission.admit()` into `POST /api/ai/test` in `backend/app/api/ai.py` returning `status_code="busy"` when occupied; `GET /api/ai/status` remains unblocked.
+  - Added `backend/tests/test_ai_admission.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_ai_admission -v` (from `backend/`): `Ran 2 tests — OK`.
