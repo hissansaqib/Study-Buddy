@@ -852,3 +852,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_revision_service -v`: `4/4` passing.
   - `python -m unittest discover -s tests`: `Ran 143 tests in 47.135s — OK (skipped=1)`.
+
+### P14-T03 — Implement Quick Revision API
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/api/revision.py` exposing `GET /api/revision/catalog`, `GET /api/revision/sheet`, `POST /api/revision/activity`, and `POST /api/revision/ai-summary` guarded by `_require_student(db)` with sanitized structured error responses (`404 STUDENT_NOT_FOUND`, `404 REVISION_TARGET_NOT_FOUND`, `409 IDEMPOTENCY_CONFLICT`, `422 EVENT_VALIDATION_ERROR`).
+  - Registered `revision_router` in `backend/app/main.py`.
+  - Added `backend/tests/test_revision_api.py` (`6/6` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_revision_api -v`: `6/6` passing.
+  - `python -m unittest discover -s tests`: `Ran 149 tests in 47.980s — OK (skipped=1)`.

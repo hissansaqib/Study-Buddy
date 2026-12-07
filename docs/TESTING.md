@@ -222,3 +222,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P14-T02 — Quick Revision Backend Service
 - `python -m unittest tests.test_revision_service -v`: `4/4` passing (catalog & sheet canonical-only filtering excluding drafts/non-canonical items, explicit `empty_sections` for sparse topics, strictly separated conceptual/Python/C++ mastery & recurring mistakes, idempotent `revision.activity.completed` recording with `outcome_status="recorded"`, neutral derivation safeguard proving zero `DerivedEvidence`/mastery inflation while preserving genuine `demonstrated_strength`, and AI `summary_revision` valid output with trusted provenance + `ai_disabled`/`ai_busy`/`ai_timeout`/`ai_unavailable`/`ai_invalid_output` deterministic fallbacks).
 - Full backend suite: `Ran 143 tests in 47.135s — OK (skipped=1)`.
+
+### P14-T03 — Quick Revision API
+- `python -m unittest tests.test_revision_api -v`: `6/6` passing (route registration in `create_app()`, `404 STUDENT_NOT_FOUND` on all 4 endpoints without an active student, read-only `GET /api/revision/catalog` & `GET /api/revision/sheet` with filters/empty_sections creating zero `LearningEvent`s, `404 REVISION_TARGET_NOT_FOUND` & strict `extra="forbid"` validation, `POST /api/revision/activity` neutral `outcome_status="recorded"` + idempotent replay + `409 IDEMPOTENCY_CONFLICT` + zero mastery inflation, and `POST /api/revision/ai-summary` deterministic fallback & valid non-canonical AI output).
+- Full backend suite: `Ran 149 tests in 47.980s — OK (skipped=1)`.
