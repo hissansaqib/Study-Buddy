@@ -799,3 +799,14 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_cross_language_service -v`: `6/6` passing.
   - `python -m unittest discover -s tests`: `Ran 134 tests in 88.492s — OK (skipped=1)`.
+
+### P13-T03 — Implement Cross-Language API Endpoints
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/api/cross_language.py` exposing `GET /api/cross-language/concepts` (with `mapping_status`, `q`, `limit`, `offset`) and `POST /api/cross-language/compare` guarded by `_require_student(db)` with sanitized structured `404` (`STUDENT_NOT_FOUND`, `CONCEPT_NOT_FOUND`) error responses.
+  - Registered `cross_language_router` in `backend/app/main.py`.
+  - Added `backend/tests/test_cross_language_api.py` (`5/5` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_cross_language_api -v`: `5/5` passing.
+  - `python -m unittest discover -s tests`: `Ran 139 tests in 95.700s — OK (skipped=1)`.

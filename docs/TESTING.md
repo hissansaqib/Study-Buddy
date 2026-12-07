@@ -204,3 +204,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P13-T02 — Cross-Language Comparison Service
 - `python -m unittest tests.test_cross_language_service -v`: `6/6` passing (schema rejection of unsupported/identical languages & malformed slugs, complete/partial concept mapping resolution, unknown concept `404` error, strict separation of conceptual/Python/C++ mastery & recurring mistakes, valid AI output with trusted `AIProvenance` and zero fabricated content/events, deterministic fallback on invalid JSON, connection error, timeout, and busy admission).
 - Full backend suite: `Ran 134 tests in 88.492s — OK (skipped=1)`.
+
+### P13-T03 — Cross-Language API Endpoints
+- `python -m unittest tests.test_cross_language_api -v`: `5/5` passing (route registration in `create_app()`, `/api/cross-language/concepts` listing with `mapping_status`/`q`/`limit`/`offset`, `404 STUDENT_NOT_FOUND` when no local student exists, `404 CONCEPT_NOT_FOUND`, `extra="forbid"` rejection of client-supplied `student_id` & unsupported languages, AI success & disabled/busy/unavailable/timeout/invalid fallback, zero fabricated `LearningEvent`s, and `/api/profile` + `/api/curriculum/topics` regression).
+- Full backend suite: `Ran 139 tests in 95.700s — OK (skipped=1)`.
