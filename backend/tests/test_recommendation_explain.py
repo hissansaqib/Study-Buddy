@@ -14,6 +14,7 @@ from app.models.curriculum import ProgrammingLanguage, Subject, Topic
 from app.models.recommendation import Recommendation
 from app.models.student import Student, StudentSettings
 from app.services.ai_admission import ai_admission
+from app.services.llm_provider import LLMRequest, LLMResponse
 
 
 def _alembic_cfg(db_url: str) -> Config:
@@ -59,9 +60,16 @@ class RecommendationExplainTests(unittest.TestCase):
             rec = get_recommendations(category=None, language_slug=None, db=db).items[0]
             captured_prompts: list[str] = []
 
-            def _fake_generate(self_provider, *, prompt: str, timeout_seconds: float = 15.0):
-                captured_prompts.append(prompt)
-                return "Great place to start! Python Basics will build your foundation."
+            def _fake_generate(self_provider, request: LLMRequest) -> LLMResponse:
+                self.assertIsInstance(request, LLMRequest)
+                self.assertEqual(self_provider.timeout_seconds, 15.0)
+                captured_prompts.append(request.prompt)
+                return LLMResponse(
+                    text="Great place to start! Python Basics will build your foundation.",
+                    model="qwen2.5-coder:7b",
+                    provider="ollama",
+                    finish_status="stop",
+                )
 
             with patch("app.api.recommendations.OllamaProvider.generate", new=_fake_generate):
                 res = post_recommendation_explain(rec.id, db=db)
@@ -94,11 +102,17 @@ class RecommendationExplainTests(unittest.TestCase):
             self.assertEqual(res2.explanation, rec.reason_summary)
 
             # 3. Empty or oversized output
-            with patch("app.api.recommendations.OllamaProvider.generate", return_value="   "):
+            with patch(
+                "app.api.recommendations.OllamaProvider.generate",
+                return_value=LLMResponse(text="   ", model="qwen2.5-coder:7b", provider="ollama", finish_status="stop"),
+            ):
                 res3 = post_recommendation_explain(rec.id, db=db)
             self.assertEqual(res3.source, "deterministic_fallback")
 
-            with patch("app.api.recommendations.OllamaProvider.generate", return_value="x" * 1001):
+            with patch(
+                "app.api.recommendations.OllamaProvider.generate",
+                return_value=LLMResponse(text="x" * 1001, model="qwen2.5-coder:7b", provider="ollama", finish_status="stop"),
+            ):
                 res4 = post_recommendation_explain(rec.id, db=db)
             self.assertEqual(res4.source, "deterministic_fallback")
 

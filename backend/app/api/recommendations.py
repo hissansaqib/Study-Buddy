@@ -14,7 +14,7 @@ from app.schemas.recommendation import (
     RecommendationResponse,
 )
 from app.services.ai_admission import AIAdmissionBusyError, ai_admission
-from app.services.llm_provider import OllamaProvider
+from app.services.llm_provider import LLMProviderError, LLMRequest, OllamaProvider
 from app.services.prompt_templates import prompt_registry
 from app.services.recommendation_service import (
     RULE_VERSION,
@@ -196,9 +196,9 @@ def post_recommendation_explain(
             reason_summary=rec.reason_summary,
         )
         with ai_admission.admit():
-            provider = OllamaProvider()
-            raw = provider.generate(prompt=prompt, timeout_seconds=15.0)
-        text = str(raw).strip() if raw is not None else ""
+            provider = OllamaProvider(timeout_seconds=15.0)
+            llm_res = provider.generate(LLMRequest(prompt=prompt))
+        text = llm_res.text.strip() if isinstance(llm_res.text, str) else ""
         if not text or len(text) > 1000:
             return RecommendationExplainResponse(
                 id=rec.id,
@@ -210,7 +210,7 @@ def post_recommendation_explain(
             explanation=text,
             source="ai",
         )
-    except (AIAdmissionBusyError, Exception):
+    except (AIAdmissionBusyError, LLMProviderError, TimeoutError):
         return RecommendationExplainResponse(
             id=rec.id,
             explanation=rec.reason_summary,

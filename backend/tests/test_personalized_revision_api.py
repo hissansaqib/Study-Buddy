@@ -189,7 +189,7 @@ class PersonalizedRevisionAPITests(unittest.TestCase):
         )
 
         # 1. AI success with trusted provenance
-        async def _fake_generate(self_prov, request):
+        def _fake_generate(self_prov, request):
             return LLMResponse(
                 text=ai_json,
                 model="qwen2.5-coder:7b",
@@ -227,21 +227,21 @@ class PersonalizedRevisionAPITests(unittest.TestCase):
             r_busy = asyncio.run(post_personalized_revision_explain(payload=req, db=self.db))
             self.assertEqual(r_busy.fallback_reason, "ai_busy")
 
-        async def _raise_timeout(self_prov, request):
+        def _raise_timeout(self_prov, request):
             raise LLMTimeoutError("timeout")
 
         with patch("app.services.llm_provider.OllamaProvider.generate", new=_raise_timeout):
             r_to = asyncio.run(post_personalized_revision_explain(payload=req, db=self.db))
             self.assertEqual(r_to.fallback_reason, "ai_timeout")
 
-        async def _raise_unavail(self_prov, request):
+        def _raise_unavail(self_prov, request):
             raise LLMProviderError("offline")
 
         with patch("app.services.llm_provider.OllamaProvider.generate", new=_raise_unavail):
             r_un = asyncio.run(post_personalized_revision_explain(payload=req, db=self.db))
             self.assertEqual(r_un.fallback_reason, "ai_unavailable")
 
-        async def _bad_json(self_prov, request):
+        def _bad_json(self_prov, request):
             return LLMResponse(
                 text="not-json",
                 model="qwen2.5-coder:7b",

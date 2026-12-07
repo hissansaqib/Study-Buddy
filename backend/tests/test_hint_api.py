@@ -16,6 +16,7 @@ from app.models.learning_event import LearningEvent
 from app.models.student import Student, StudentSettings
 from app.schemas.hint import HintRequest
 from app.services.ai_admission import ai_admission
+from app.services.llm_provider import LLMRequest, LLMResponse
 
 
 def _alembic_cfg(db_url: str) -> Config:
@@ -88,8 +89,18 @@ class HintApiTests(unittest.TestCase):
             self.assertEqual(ctx_jump.exception.status_code, 409)
             self.assertEqual(ctx_jump.exception.detail["code"], "INVALID_HINT_PROGRESSION")
 
-            # Level 1..3 with AI mocked
-            with patch("app.services.hint_service.OllamaProvider.generate", return_value="AI hint text"):
+            # Level 1..3 with AI mocked matching real synchronous LLMRequest -> LLMResponse contract
+            def _fake_hint_generate(self_provider, request: LLMRequest) -> LLMResponse:
+                self.assertIsInstance(request, LLMRequest)
+                self.assertEqual(self_provider.timeout_seconds, 20.0)
+                return LLMResponse(
+                    text="AI hint text",
+                    model="qwen2.5-coder:7b",
+                    provider="ollama",
+                    finish_status="stop",
+                )
+
+            with patch("app.services.hint_service.OllamaProvider.generate", new=_fake_hint_generate):
                 r1 = post_hint_request(
                     HintRequest(category="debugging", requested_level=1, language_slug="python", context_key="q1", code_snippet="secret_code_123", idempotency_key="h1"),
                     db=db,

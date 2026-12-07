@@ -837,13 +837,13 @@ async def explain_personalized_revision_item(
     start = time.monotonic()
     try:
         with ai_admission.admit():
-            llm_resp = await active_provider.generate(LLMRequest(prompt=prompt))
+            llm_resp = active_provider.generate(LLMRequest(prompt=prompt, response_format="json"))
     except AIAdmissionBusyError:
         log_ai_event(
             event="summary_revision",
             status_code="ai_busy",
             provider=getattr(active_provider, "provider_name", "ollama"),
-            model=getattr(active_provider, "model", None),
+            model=getattr(active_provider, "default_model", getattr(active_provider, "model", None)),
             duration_ms=int((time.monotonic() - start) * 1000),
             template_id=tmpl.template_id,
             template_version=tmpl.version,
@@ -854,7 +854,7 @@ async def explain_personalized_revision_item(
             event="summary_revision",
             status_code="ai_timeout",
             provider=getattr(active_provider, "provider_name", "ollama"),
-            model=getattr(active_provider, "model", None),
+            model=getattr(active_provider, "default_model", getattr(active_provider, "model", None)),
             duration_ms=int((time.monotonic() - start) * 1000),
             template_id=tmpl.template_id,
             template_version=tmpl.version,
@@ -865,7 +865,7 @@ async def explain_personalized_revision_item(
             event="summary_revision",
             status_code="ai_unavailable",
             provider=getattr(active_provider, "provider_name", "ollama"),
-            model=getattr(active_provider, "model", None),
+            model=getattr(active_provider, "default_model", getattr(active_provider, "model", None)),
             duration_ms=int((time.monotonic() - start) * 1000),
             template_id=tmpl.template_id,
             template_version=tmpl.version,

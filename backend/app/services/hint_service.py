@@ -18,7 +18,7 @@ from app.schemas.hint import HintRequest, HintResponse
 from app.schemas.learning_event import LearningEventCreate
 from app.services.ai_admission import AIAdmissionBusyError, ai_admission
 from app.services.learning_event_service import record_learning_event
-from app.services.llm_provider import OllamaProvider
+from app.services.llm_provider import LLMProviderError, LLMRequest, OllamaProvider
 from app.services.prompt_templates import prompt_registry
 
 
@@ -215,14 +215,14 @@ def request_hint(db: Session, student_id: str, req: HintRequest) -> HintResponse
             error_output=req.error_output or "(none)",
         )
         with ai_admission.admit():
-            raw = OllamaProvider().generate(prompt=prompt, timeout_seconds=20.0)
-        candidate = str(raw).strip() if raw is not None else ""
+            llm_res = OllamaProvider(timeout_seconds=20.0).generate(LLMRequest(prompt=prompt))
+        candidate = llm_res.text.strip() if isinstance(llm_res.text, str) else ""
         if candidate and len(candidate) <= 2000:
             hint_text = candidate
             source = "ai"
         else:
             hint_text = _FALLBACK_HINTS[(req.category, req.requested_level)]
-    except (AIAdmissionBusyError, Exception):
+    except (AIAdmissionBusyError, LLMProviderError, TimeoutError):
         hint_text = _FALLBACK_HINTS[(req.category, req.requested_level)]
 
     solution_revealed = req.requested_level == 4

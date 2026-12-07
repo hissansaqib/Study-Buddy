@@ -44,10 +44,10 @@ class _StubLLMProvider(LLMProvider):
         self._response_text = response_text
         self._exc = exc
 
-    async def check_status(self):  # pragma: no cover
+    def check_status(self):  # pragma: no cover
         raise NotImplementedError
 
-    async def generate(self, request: LLMRequest) -> LLMResponse:
+    def generate(self, request: LLMRequest) -> LLMResponse:
         if self._exc is not None:
             raise self._exc
         return LLMResponse(

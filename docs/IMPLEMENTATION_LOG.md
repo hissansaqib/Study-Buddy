@@ -1047,3 +1047,16 @@ Chronological, append-only record of implementation tasks.
   - Focused suite: `22/22` passing (`2.313s`).
   - Live local Ollama (`qwen2.5-coder:7b`) `temp_chat_reply` smoke verification: passed (`validation_status="valid"`, `template_id="temp_chat_reply"`).
   - Complete backend suite: `Ran 178 tests in 58.133s — OK (skipped=1)`.
+
+### P2 — Fix OllamaProvider.generate() Caller Integration
+- **Status**: Complete
+- **Changes**:
+  - Removed invalid `await` on synchronous `LLMProvider.generate()` and enabled `response_format="json"` in `backend/app/services/revision_service.py` and `backend/app/services/personalized_revision_service.py`.
+  - Fixed `backend/app/services/hint_service.py` (`OllamaProvider(timeout_seconds=20.0).generate(LLMRequest(prompt=prompt))`, reading `.text`, narrowing fallback catch to `(AIAdmissionBusyError, LLMProviderError, TimeoutError)`).
+  - Fixed `backend/app/api/recommendations.py` (`OllamaProvider(timeout_seconds=15.0).generate(LLMRequest(prompt=prompt))`, reading `.text`, narrowing fallback catch to `(AIAdmissionBusyError, LLMProviderError, TimeoutError)`).
+  - Updated test doubles across `test_revision_service.py`, `test_revision_api.py`, `test_personalized_revision_service.py`, `test_personalized_revision_api.py`, `test_hint_api.py`, and `test_recommendation_explain.py` to match the real synchronous `LLMRequest -> LLMResponse` contract, and added `backend/tests/test_ollama_caller_integration.py` exercising the real `OllamaProvider.generate()` across all 4 callers.
+  - Updated `docs/TESTING.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused suite: `29/29` passing (`7.387s`).
+  - Live local Ollama (`qwen2.5-coder:7b`): all 4 workflows succeeded with `source="ai"`.
+  - Complete backend suite: `Ran 179 tests in 82.514s — OK (skipped=1)`.

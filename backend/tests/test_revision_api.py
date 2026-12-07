@@ -244,7 +244,7 @@ class RevisionAPITests(unittest.TestCase):
             }
         )
 
-        async def _fake_generate(self_provider, request):
+        def _fake_generate(self_provider, request):
             return LLMResponse(
                 text=valid_json,
                 model="qwen2.5-coder:7b",
