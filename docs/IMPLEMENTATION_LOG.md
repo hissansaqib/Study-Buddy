@@ -548,3 +548,15 @@ Chronological, append-only record of implementation tasks.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Design-only task; no backend or frontend implementation changes made.
+
+### P09-T03 — Implement Recommendation Database Models and Migration
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/models/recommendation.py` (`Recommendation` SQLAlchemy model with UUID PK, `student_id` FK `ON DELETE RESTRICT`, `category`/`target_type`/`recommended_difficulty`/`status` `CheckConstraint`s, `ix_recommendations_student_status`, `ix_recommendations_student_created`, `ix_recommendations_dedup_lookup`, `deferred_until`, `evidence_refs_json`, `rule_id`, `rule_version`).
+  - Registered `Recommendation` in `backend/app/models/__init__.py`.
+  - Created Alembic migration `backend/alembic/versions/0007_recommendations.py` (`0006_learning_profile` → `0007_recommendations`).
+  - Added `backend/tests/test_recommendation_models.py` (`3/3` passing) and updated `backend/tests/test_db_lifecycle.py` expected head to `0007_recommendations`.
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_recommendation_models -v`: `3/3` passing.
+  - `python -m unittest discover -s tests`: `Ran 101 tests in 61.714s — OK (skipped=1)`.

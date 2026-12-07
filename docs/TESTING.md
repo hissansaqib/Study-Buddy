@@ -122,3 +122,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - Frontend suite (`npm test`): **16/16 passing**.
 - Frontend build (`npm run build`): `tsc -b && vite build` passed (`dist/` built in 2.96s).
 - **Limitation:** Interactive browser smoke testing against a live running backend/Ollama instance was not performed in this session.
+
+### P09-T03 — Recommendation Models & Migration
+- `python -m unittest tests.test_recommendation_models -v`: `3/3` passing (migration upgrade/downgrade/re-upgrade, `Recommendation` creation & `ON DELETE RESTRICT` FK, enum `CheckConstraint`s).
+- Full backend suite: `Ran 101 tests in 61.714s — OK (skipped=1)`.

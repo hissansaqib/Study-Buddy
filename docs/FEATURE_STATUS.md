@@ -77,6 +77,7 @@
 | `P08-T08` | Final learning profile integration verification & Phase 8 exit gate | **PASS** | Full backend (`98` tests, `1` skipped), frontend (`16/16`), `vite build` passed; Phase 8 closed |
 | `P09-T01` | Inspect existing learning profile and design personalization engine | **Verified** | `docs/PERSONALIZATION_ENGINE_DESIGN.md` created (deterministic rules, cold-start, language separation, `/api/recommendations/*`, `recommendations` table) |
 | `P09-T02` | Finalize personalization engine design decisions | **Verified** | Finalized lazy refresh timing, 24h deferral window, no settings schema change, lifecycle transitions, and `/api/recommendations/*` contracts |
+| `P09-T03` | Implement recommendation database models and migration | **Verified** | `Recommendation` model + `0007_recommendations` migration + `test_recommendation_models.py`; `101` backend tests (`1` skipped) |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

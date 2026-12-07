@@ -1,5 +1,6 @@
 from app.models.student import Student, StudentSettings
 from app.models.learning_event import LearningEvent
+from app.models.recommendation import Recommendation
 from app.models.learning_profile import (
     ConceptMasteryRecord,
     DerivedEvidence,
