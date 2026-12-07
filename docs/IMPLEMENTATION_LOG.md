@@ -982,3 +982,11 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test`: `26/26` passing.
   - `npm run build`: `tsc -b && vite build` succeeded (`3.80s`).
+
+### P16-T05 — Verify Learning Analytics and Close Phase 16
+- **Status**: Complete (**P16-T05 — PASS; Phase 16 — CLOSED**)
+- **Verification**:
+  - Backend: `python -m unittest discover -s tests` — `Ran 168 tests in 60.571s — OK (skipped=1)`.
+  - Frontend: `npm test` — `26/26` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `4.67s`.
+  - Privacy, Isolation & Migrations: Verified active-student scoping (`_require_student`), zero `details_json`/`metadata_json`/raw code/chat transcript exposure, distinct `LearningEvent.id` counting, neutral revision/hint exclusion from mastery, separated Conceptual/Python/C++ and theoretical/practical metrics, `insufficient_history`/`insufficient_evidence` thresholds, read-only GET behavior, zero Phase 16 DB migrations (`0008_code_library` remains head), and zero browser storage in `AnalyticsPage.tsx` and `analyticsHelpers.ts`.
+  - Unverified in this automated run: interactive live browser rendering of `/analytics`.

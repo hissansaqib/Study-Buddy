@@ -118,6 +118,7 @@
 | `P16-T02` | Implement learning analytics backend service | **Verified** | `schemas/analytics.py`, `services/analytics_service.py` (read-only, distinct event counting, neutral-activity exclusion, separated conceptual/Python/C++, trend thresholds), `test_analytics_service.py` (`4/4`); `165` backend tests (`1` skipped) |
 | `P16-T03` | Implement learning analytics API | **Verified** | `GET /api/analytics/overview` (`api/analytics.py`, registered in `main.py`), `_require_student`, strict `window`/`language_slug` validation, read-only, `test_analytics_api.py` (`3/3`); `168` backend tests (`1` skipped) |
 | `P16-T04` | Implement learning analytics frontend | **Verified** | `AnalyticsPage.tsx` (`/analytics`), `analyticsHelpers.ts`, typed `fetchLearningAnalyticsOverview` client, window/language filters, separated Conceptual/Python/C++ panels, accessible activity table, `StatusState` states; `26/26` frontend tests + `vite build` |
+| `P16-T05` | Learning Analytics final verification & Phase 16 exit gate | **PASS** | Full backend (`168` tests, `1` skipped), frontend (`26/26`), `vite build` (`4.67s`) passed; zero Phase 16 DB migrations (`0008_code_library`); **P16-T05 — PASS; Phase 16 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).
