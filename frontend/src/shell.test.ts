@@ -14,8 +14,8 @@ import {
   onlineBackendState,
 } from "./healthState.ts";
 
-test("all 10 required routes are defined and matchable", () => {
-  assert.equal(APP_ROUTES.length, 10);
+test("all 11 required routes are defined and matchable", () => {
+  assert.equal(APP_ROUTES.length, 11);
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
@@ -371,4 +371,114 @@ test("permanent topic chat ordering, turns, and summary history preservation", a
   assert.equal(turn.assistant_message.id, "m2");
   const summary = await summarizeConversation("c1", "http://127.0.0.1:8000", mockFetch);
   assert.equal(summary.summary_text, "First summary");
+});
+
+import {
+  tempChatApproveInsights,
+  tempChatExtractInsights,
+  tempChatReply,
+} from "./api/client.ts";
+import {
+  MAX_TEMP_CHAT_TURNS,
+  boundTempChatHistory,
+  toggleInsightSelection,
+} from "./tutorState.ts";
+
+test("boundTempChatHistory caps ephemeral turns at MAX_TEMP_CHAT_TURNS", () => {
+  const turns = Array.from({ length: 25 }, (_, i) => ({ role: "user" as const, content: `msg-${i}` }));
+  const bounded = boundTempChatHistory(turns);
+  assert.equal(bounded.length, MAX_TEMP_CHAT_TURNS);
+  assert.equal(bounded[0].content, "msg-5");
+  assert.equal(bounded[bounded.length - 1].content, "msg-24");
+});
+
+test("toggleInsightSelection adds and removes individual insights", () => {
+  let selected: string[] = [];
+  selected = toggleInsightSelection(selected, "Understands loops");
+  assert.deepEqual(selected, ["Understands loops"]);
+  selected = toggleInsightSelection(selected, "Needs off-by-one practice");
+  assert.deepEqual(selected, ["Understands loops", "Needs off-by-one practice"]);
+  selected = toggleInsightSelection(selected, "Understands loops");
+  assert.deepEqual(selected, ["Needs off-by-one practice"]);
+});
+
+test("tempChatReply, tempChatExtractInsights, and tempChatApproveInsights call stateless endpoints", async () => {
+  const mockFetch = (async (url: string, init?: RequestInit) => {
+    assert.equal(init?.method, "POST");
+    if (url.endsWith("/api/temp-chat/reply")) {
+      return new Response(
+        JSON.stringify({
+          task_family: "conversation_response",
+          validation_status: "valid",
+          provenance: {
+            task_family: "conversation_response",
+            template_id: "temp_chat_reply",
+            template_version: 1,
+            model: "qwen2.5-coder:7b",
+            provider: "ollama",
+            generated_at: "2026-12-07T10:00:00Z",
+            topic_slug: null,
+            concept_slug: null,
+          },
+          summary_text: "Ephemeral answer.",
+          structured_items: [],
+          error_message: null,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/temp-chat/extract-insights")) {
+      return new Response(
+        JSON.stringify({
+          task_family: "summary_revision",
+          validation_status: "valid",
+          provenance: {
+            task_family: "summary_revision",
+            template_id: "temp_chat_extract_insights",
+            template_version: 1,
+            model: "qwen2.5-coder:7b",
+            provider: "ollama",
+            generated_at: "2026-12-07T10:00:00Z",
+            topic_slug: null,
+            concept_slug: null,
+          },
+          summary_text: "Insights",
+          structured_items: ["Understands loops"],
+          error_message: null,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/temp-chat/approve-insights")) {
+      return new Response(
+        JSON.stringify({
+          id: "ev-1",
+          event_type: "tutor.temporary_chat.signal_approved",
+          source_module: "temp_chat",
+          evidence_origin: "approved_chat_signal",
+          recorded_at: "2026-12-07T10:01:00Z",
+          details: { approval_status: "approved", approved_insights: ["Understands loops"] },
+        }),
+        { status: 201 },
+      );
+    }
+    return new Response("Not found", { status: 404 });
+  }) as typeof fetch;
+
+  const reply = await tempChatReply({ message: "Hi", history: [] }, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(reply.summary_text, "Ephemeral answer.");
+
+  const extracted = await tempChatExtractInsights(
+    { history: [{ role: "user", content: "Hi" }] },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.deepEqual(extracted.structured_items, ["Understands loops"]);
+
+  const approved = await tempChatApproveInsights(
+    { idempotency_key: "k1", insights: ["Understands loops"] },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(approved.event_type, "tutor.temporary_chat.signal_approved");
 });

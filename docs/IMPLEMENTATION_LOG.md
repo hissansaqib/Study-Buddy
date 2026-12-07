@@ -438,3 +438,14 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_temp_chat_api.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Focused: `python -m unittest tests.test_temp_chat_api -v`: `Ran 3 tests — OK`.
+
+### P07-T03 — Implement Temporary AI Chat Frontend
+- **Status**: Complete
+- **Changes**:
+  - Extended `frontend/src/api/client.ts` with typed `/api/temp-chat/*` functions (`tempChatReply`, `tempChatExtractInsights`, `tempChatApproveInsights`).
+  - Added `MAX_TEMP_CHAT_TURNS`, `boundTempChatHistory`, and `toggleInsightSelection` in `frontend/src/tutorState.ts`.
+  - Added `/temp-chat` route in `frontend/src/routes.ts` and created `frontend/src/components/TempChatPage.tsx` (in-memory transcript only, clear/reset, optional insight extraction & explicit user approval), wired into `frontend/src/App.tsx`.
+  - Added focused unit tests in `frontend/src/shell.test.ts` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test` (from `frontend/`): `15/15` passing.
+  - `npm run build` (from `frontend/`): `tsc -b && vite build` passed.

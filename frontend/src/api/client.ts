@@ -445,3 +445,75 @@ export async function summarizeConversation(
     fetchFn,
   );
 }
+
+// --- Phase 7: Temporary AI Chat (Stateless / Ephemeral) ---
+
+export interface TempChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface TempChatReplyRequest {
+  topic_slug?: string | null;
+  message: string;
+  history: TempChatTurn[];
+}
+
+export interface TempChatExtractRequest {
+  topic_slug?: string | null;
+  history: TempChatTurn[];
+}
+
+export interface TempChatApproveInsightsRequest {
+  topic_slug?: string | null;
+  idempotency_key: string;
+  insights: string[];
+}
+
+export interface TempChatApprovedEventResponse {
+  id: string;
+  event_type: string;
+  source_module: string;
+  evidence_origin: string;
+  recorded_at: string;
+  details: Record<string, unknown>;
+}
+
+export async function tempChatReply(
+  payload: TempChatReplyRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AITaskResponse> {
+  return apiRequest<AITaskResponse>(
+    "/api/temp-chat/reply",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function tempChatExtractInsights(
+  payload: TempChatExtractRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AITaskResponse> {
+  return apiRequest<AITaskResponse>(
+    "/api/temp-chat/extract-insights",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function tempChatApproveInsights(
+  payload: TempChatApproveInsightsRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<TempChatApprovedEventResponse> {
+  return apiRequest<TempChatApprovedEventResponse>(
+    "/api/temp-chat/approve-insights",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}

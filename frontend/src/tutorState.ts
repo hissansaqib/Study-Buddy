@@ -122,3 +122,16 @@ export function prependSummaryPreservingHistory(
   const filtered = existing.filter((item) => item.id !== next.id);
   return [next, ...filtered];
 }
+
+export const MAX_TEMP_CHAT_TURNS = 20;
+
+export function boundTempChatHistory<T>(turns: T[], maxTurns: number = MAX_TEMP_CHAT_TURNS): T[] {
+  if (turns.length <= maxTurns) return [...turns];
+  return turns.slice(turns.length - maxTurns);
+}
+
+export function toggleInsightSelection(selected: string[], insight: string): string[] {
+  return selected.includes(insight)
+    ? selected.filter((item) => item !== insight)
+    : [...selected, insight];
+}

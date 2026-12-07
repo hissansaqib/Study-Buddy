@@ -8,6 +8,7 @@ export const APP_ROUTES: AppRoute[] = [
   { path: "/", label: "Dashboard", description: "Overall learning progress, mastery overview, and personalized recommendations (planned for Phase 19)." },
   { path: "/topics", label: "Learning Topics", description: "Systematic curriculum, concept map, and prerequisite-aware topic browser (planned for Phase 3 & 6)." },
   { path: "/tutor", label: "AI Tutor", description: "Personalized lectures, independent summaries, and permanent/temporary AI chats (planned for Phase 6 & 7)." },
+  { path: "/temp-chat", label: "Temporary Chat", description: "Ephemeral, unpersisted AI chat with optional user-approved insight extraction." },
   { path: "/assessments", label: "Assessments", description: "Theoretical MCQs, conceptual questions, output prediction, and dry-run tracing (planned for Phase 9)." },
   { path: "/coding-lab", label: "Coding Lab", description: "Integrated C++, Python, and future Java coding workspace with isolated execution (planned for Phase 11 & 12)." },
   { path: "/code-library", label: "Code Library", description: "Locally saved student code, version history, and topic associations (planned for Phase 14)." },
