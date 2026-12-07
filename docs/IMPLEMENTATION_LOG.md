@@ -595,3 +595,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_recommendation_explain -v`: `3/3` passing.
   - `python -m unittest discover -s tests`: `Ran 112 tests in 63.439s — OK (skipped=1)`.
+
+### P09-T07 — Implement Personalization Engine Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added `/recommendations` route to `frontend/src/routes.ts` and wired `RecommendationsPage` in `frontend/src/App.tsx`.
+  - Added typed `/api/recommendations/*` client functions (`fetchRecommendations`, `refreshRecommendations`, `actOnRecommendation`, `explainRecommendation`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/components/RecommendationsPage.tsx` displaying deterministic backend order, priority labels, category/activity/difficulty/language, `reason_summary`, `evidence_refs`, lifecycle actions (`accept`, `dismiss`, `defer` with `24/48/72`h, `complete`), manual refresh, and optional AI explanation (`Local AI` vs `Deterministic Fallback`).
+  - Added frontend test in `frontend/src/shell.test.ts` (`17/17` passing) and verified `tsc -b && vite build`.
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `17/17` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`2.60s`).

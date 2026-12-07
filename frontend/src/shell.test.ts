@@ -15,7 +15,7 @@ import {
 } from "./healthState.ts";
 
 test("all 12 required routes are defined and matchable", () => {
-  assert.equal(APP_ROUTES.length, 12);
+  assert.equal(APP_ROUTES.length, 13);
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
@@ -570,4 +570,77 @@ test("learning profile API client functions handle responses, filters, and error
   assert.equal(recomp.derivation_status, "completed");
 
   await assert.rejects(() => getProfileConceptDetail("missing", "http://127.0.0.1:8000", mockFetch));
+});
+
+test("recommendations route and typed API client functions", async () => {
+  const recRoute = matchRoute("/recommendations");
+  assert.ok(recRoute);
+  assert.equal(recRoute.path, "/recommendations");
+  assert.equal(recRoute.label, "Recommendations");
+
+  const {
+    fetchRecommendations,
+    refreshRecommendations,
+    actOnRecommendation,
+    explainRecommendation,
+  } = await import("./api/client.ts");
+
+  const originalFetch = globalThis.fetch;
+  try {
+    const mockItem = {
+      id: "rec-1",
+      student_id: "stu-1",
+      category: "cold_start",
+      target_type: "topic",
+      target_id: "top-1",
+      target_slug: "py-basics",
+      language_slug: "python",
+      activity_type: "lecture",
+      recommended_difficulty: "beginner",
+      priority_score: 0.65,
+      rule_id: "cold_start_v1",
+      rule_version: "v1",
+      reason_summary: "Starting point.",
+      evidence_refs: [],
+      status: "active",
+      deferred_until: null,
+      created_at: "2026-12-07T00:00:00Z",
+      updated_at: "2026-12-07T00:00:00Z",
+    };
+
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      if (u.endsWith("/api/recommendations") && (!init || init.method === undefined)) {
+        return new Response(JSON.stringify({ student_id: "stu-1", rule_version: "v1", refreshed_at: null, items: [mockItem] }), { status: 200 });
+      }
+      if (u.endsWith("/api/recommendations/refresh")) {
+        return new Response(JSON.stringify({ student_id: "stu-1", rule_version: "v1", refreshed_at: null, items: [mockItem] }), { status: 200 });
+      }
+      if (u.endsWith("/api/recommendations/rec-1/action")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        assert.equal(body.action, "defer");
+        assert.equal(body.defer_hours, 48);
+        return new Response(JSON.stringify({ ...mockItem, status: "deferred" }), { status: 200 });
+      }
+      if (u.endsWith("/api/recommendations/rec-1/explain")) {
+        return new Response(JSON.stringify({ id: "rec-1", explanation: "Fallback text", source: "deterministic_fallback" }), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    const listRes = await fetchRecommendations("http://127.0.0.1:8000");
+    assert.equal(listRes.items.length, 1);
+    assert.equal(listRes.items[0].target_slug, "py-basics");
+
+    const refRes = await refreshRecommendations("http://127.0.0.1:8000");
+    assert.equal(refRes.items.length, 1);
+
+    const actRes = await actOnRecommendation("http://127.0.0.1:8000", "rec-1", "defer", 48);
+    assert.equal(actRes.status, "deferred");
+
+    const expRes = await explainRecommendation("http://127.0.0.1:8000", "rec-1");
+    assert.equal(expRes.source, "deterministic_fallback");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

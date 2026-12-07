@@ -138,3 +138,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P09-T06 — Optional AI Recommendation Explanations
 - `python -m unittest tests.test_recommendation_explain -v`: `3/3` passing (local AI explanation with privacy-safe prompt & unchanged record, deterministic fallback on timeout/busy/empty/oversized output, 404 on missing recommendation).
 - Full backend suite: `Ran 112 tests in 63.439s — OK (skipped=1)`.
+
+### P09-T07 — Personalization Engine Frontend
+- `npm test` (`frontend/`): `17/17` passing (including `/recommendations` route & typed API client functions).
+- `npm run build` (`frontend/`): `tsc -b && vite build` succeeded in `2.60s`.

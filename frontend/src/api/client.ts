@@ -672,3 +672,90 @@ export async function recomputeLearningProfile(
 ): Promise<LearningProfileData> {
   return apiRequest<LearningProfileData>("/api/profile/recompute", { method: "POST" }, apiBase, fetchFn);
 }
+
+
+export interface EvidenceRef {
+  type: string;
+  id: string | null;
+  label: string;
+}
+
+export interface RecommendationItem {
+  id: string;
+  student_id: string;
+  category: string;
+  target_type: string;
+  target_id: string | null;
+  target_slug: string;
+  language_slug: string | null;
+  activity_type: string;
+  recommended_difficulty: string;
+  priority_score: number;
+  rule_id: string;
+  rule_version: string;
+  reason_summary: string;
+  evidence_refs: EvidenceRef[];
+  status: string;
+  deferred_until: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecommendationListResponse {
+  student_id: string;
+  rule_version: string;
+  refreshed_at: string | null;
+  items: RecommendationItem[];
+}
+
+export interface RecommendationExplainResponse {
+  id: string;
+  explanation: string;
+  source: "ai" | "deterministic_fallback";
+}
+
+async function recRequestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Request failed with status ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+export async function fetchRecommendations(apiBase: string): Promise<RecommendationListResponse> {
+  return recRequestJson<RecommendationListResponse>(`${apiBase}/api/recommendations`);
+}
+
+export async function refreshRecommendations(apiBase: string): Promise<RecommendationListResponse> {
+  return recRequestJson<RecommendationListResponse>(`${apiBase}/api/recommendations/refresh`, {
+    method: "POST",
+  });
+}
+
+export async function actOnRecommendation(
+  apiBase: string,
+  recommendationId: string,
+  action: "accept" | "dismiss" | "defer" | "complete",
+  deferHours = 24
+): Promise<RecommendationItem> {
+  return recRequestJson<RecommendationItem>(`${apiBase}/api/recommendations/${encodeURIComponent(recommendationId)}/action`, {
+    method: "POST",
+    body: JSON.stringify({ action, defer_hours: deferHours }),
+  });
+}
+
+export async function explainRecommendation(
+  apiBase: string,
+  recommendationId: string
+): Promise<RecommendationExplainResponse> {
+  return recRequestJson<RecommendationExplainResponse>(`${apiBase}/api/recommendations/${encodeURIComponent(recommendationId)}/explain`, {
+    method: "POST",
+  });
+}
