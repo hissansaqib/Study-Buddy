@@ -465,3 +465,10 @@ Chronological, append-only record of implementation tasks.
   - Inspected `backend/app/models/learning_event.py`, `backend/app/models/student.py`, `backend/app/models/curriculum.py`, `backend/app/schemas/learning_event.py`, `backend/app/services/learning_event_service.py`, `backend/app/services/ai_context.py`, and `docs/LEARNING_EVENT_CONTRACT.md` (§§10–11).
   - Created `docs/LEARNING_PROFILE_DESIGN.md` defining the 8-dimension persistent learning profile, differential evidence reliability & weighting rules, language-boundary isolation, repeated/contradictory/outdated/low-confidence handling, explainable `DerivedEvidence` traceability, privacy/student-ownership boundaries, `0006_learning_profile` schema, `/api/profile/*` API contracts, unresolved decisions, and the bounded Phase 8 sequence (`P08-T02`–`P08-T05`).
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+
+### P08-T02 — Finalize Learning Profile Evidence and Derivation Design
+- **Status**: Complete
+- **Changes**:
+  - Inspected `backend/app/services/learning_event_service.py` and `backend/app/api/learning_events.py` transaction boundaries.
+  - Finalized `docs/LEARNING_PROFILE_DESIGN.md`: post-commit derivation timing with failure isolation and replay deduplication, milestone-triggered snapshot policy, initial heuristic evidence-weighting rules, deterministic aggregation (decay, contradiction, min-evidence), mastery vs. confidence and theoretical vs. practical separation, recomputation idempotency, and `/api/profile/*` API contracts + error handling.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.

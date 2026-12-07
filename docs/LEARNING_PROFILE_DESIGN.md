@@ -1,8 +1,8 @@
 # Study Buddy — Persistent Learning Profile Design
 
 **Document ID:** `docs/LEARNING_PROFILE_DESIGN.md`  
-**Task:** `P08-T01` — Inspect and Design the Persistent Learning Profile  
-**Status:** **Design Approved for Phase 8 Planning (Not Yet Implemented)**  
+**Task:** `P08-T01` / `P08-T02` — Inspect, Design, and Finalize the Persistent Learning Profile  
+**Status:** **Design Finalized (`P08-T02`) — Ready for Implementation (`P08-T03`)**  
 **Date:** `2026-12-07`  
 
 ---
@@ -18,7 +18,7 @@ This document defines the **Persistent Learning Profile** system for Study Buddy
 **Core Invariants:**
 1. **Source-Event Immutability:** `learning_events` rows are append-only and never mutated or deleted by profile derivation.
 2. **Explainability:** Every profile conclusion (mastery state, strength, weakness, recurring mistake, confidence) must trace back to supporting `DerivedEvidence` records and `source_event_id`s.
-3. **No Unsupported Claims:** Insufficient or low-confidence evidence must surface as `insufficient_evidence` rather than fabricated mastery.
+3. **No Unsupported Claims:** Insufficient or low-confidence evidence must surface as `insufficient_evidence` rather than fabricated mastery. No AI-generated mastery scores without traceable evidence.
 4. **Local-Only Privacy:** All derivation runs locally in the backend; no cloud AI, and no raw temporary-chat transcripts.
 
 ---
@@ -36,103 +36,96 @@ The profile consumes **only** persisted `LearningEvent` records (10 canonical ty
 
 ---
 
-## 3. Profile Dimensions & Curriculum Relationships
+## 3. Derivation Timing & Transaction Boundaries (Finalized)
 
-The persistent profile tracks **8 core dimensions** per student:
-
-1. **Overall Learning Progress:**
-   - Curriculum completion (`completed_topics / total_topics` per language) combined with active concept coverage (`concepts_with_evidence / total_concepts`).
-2. **Concept Mastery (`concept_mastery_records`):**
-   - Tracks mastery state per `(student_id, concept_id)` (and optionally `language_slug` for language-specific views):
-     `insufficient_evidence` | `novice` | `developing` | `proficient` | `mastered`.
-   - Linked to `Concept` (`concepts.id`), `TopicConcept`, and `LearningObjective`s.
-3. **Skill Dimensions (`skill_dimension_profiles`):**
-   - Tracks the 8 canonical dimensions from `LEARNING_EVENT_CONTRACT.md` §10.1:
-     - **Theoretical Understanding:** `conceptual_understanding` (language-neutral), `syntax_knowledge` (language-specific), `code_tracing` (language-specific).
-     - **Practical Coding Ability:** `code_construction`, `code_execution`, `debugging_correction` (all strictly language-specific).
-     - **Cross-Cutting:** `problem_solving` (context-dependent), `independent_performance` (hint reliance).
-   - **Language Boundary:** Only `conceptual_understanding` and language-neutral `problem_solving` aggregate across C++ and Python for a shared `concept_id`.
-4. **Strengths & Weaknesses:**
-   - Derived from `concept_mastery_records` and `skill_dimension_profiles` where evidence count and confidence meet minimum thresholds (`min_events >= 3`, `confidence >= 0.5`).
-5. **Recurring Mistakes (`recurring_mistake_records`):**
-   - Aggregates repeated failure patterns (e.g., `misconception_tag`, `error_category`, `syntax_gap`) across `coding.execution.attempted`, `coding.debugging.attempted`, and `assessment.*` events, tracking `occurrence_count`, `last_seen_at`, and `resolved_at` (cleared when subsequent deterministic successes occur).
-6. **Confidence & Evidence Reliability:**
-   - Each profile node carries `confidence_score` (`0.0`–`1.0`), `confidence_level` (`low` | `medium` | `high`), and `evidence_count`.
-7. **Progress Over Time (`profile_snapshots`):**
-   - Periodic or milestone snapshots (e.g., daily/weekly or on-demand) storing overall progress, mastered concept count, and skill dimension averages to support trend visualization without mutating historical facts.
+1. **Independent Source-Event Commit:** `record_learning_event()` (`backend/app/services/learning_event_service.py`) validates and commits the `LearningEvent` inside its own `transaction_scope(db)` first.
+2. **Post-Commit Derivation Trigger:** Immediately after the source-event transaction commits, if `outcome == "created"`, the service triggers `derive_for_event(db, event_id)` in a **separate** `transaction_scope(db)`.
+3. **Failure Isolation:** If `derive_for_event()` raises an exception, it is caught, logged (without sensitive payloads), and recorded as `derivation_status = "failed"` (with `derivation_error` summary) on the profile/derivation state—**never** rolling back or invalidating the committed `LearningEvent`.
+4. **Duplicate / Replayed Events:** When `record_learning_event()` returns `outcome == "replayed"` (matching `idempotency_key` + `payload_hash`), derivation is **not** re-triggered. Additionally, `derived_evidence` enforces uniqueness on `(source_event_id, rule_version, skill_dimension, classification)` so duplicate submissions never double-count evidence.
+5. **Safe Retry & Recomputation:** Any `pending` or `failed` derivations can be retried safely via `POST /api/profile/recompute` or a background/startup catch-up pass.
 
 ---
 
-## 4. Evidence Reliability, Weighting & Conflict Rules
+## 4. Profile Dimensions, Mastery vs. Confidence & Ability Separation
 
-Not all events are equally reliable. Derivation applies explicit **origin & evaluation weights**:
+### 4.1 Mastery vs. Confidence
+- **Mastery (`mastery_state` & `mastery_score`):** Estimates *how well* the student has demonstrated a concept or skill (`insufficient_evidence` | `novice` | `developing` | `proficient` | `mastered`), driven by weighted success/failure outcomes.
+- **Confidence (`confidence_score` `0.0`–`1.0` & `confidence_level` `low` | `medium` | `high`):** Estimates *how reliable* that mastery estimate is, driven by evidence count, origin diversity (e.g., deterministic + practical), recency, and agreement/contradiction. A student can have high mastery score on 1 easy MCQ, but `low` confidence keeps `mastery_state` at `insufficient_evidence` or `novice`.
 
-| Evidence Origin / Evaluation Method | Base Weight | Rationale |
+### 4.2 Theoretical Understanding vs. Practical Coding Ability
+Theoretical and practical abilities are **separately measured and never blended into a single opaque score**:
+- **Theoretical Understanding (`theoretical_score`):** Aggregates `conceptual_understanding` (language-neutral), `syntax_knowledge` (language-specific), and `code_tracing` (language-specific).
+- **Practical Coding Ability (`practical_score`):** Aggregates `code_construction`, `code_execution`, and `debugging_correction` (all strictly language-specific).
+- **Cross-Cutting:** `problem_solving` (context-dependent) and `independent_performance` (hint reliance).
+- **Language Boundary:** Only `conceptual_understanding` and language-neutral `problem_solving` may aggregate across C++ and Python for a shared `concept_id`.
+
+### 4.3 Other Tracked Dimensions
+- **Overall Learning Progress:** Curriculum completion (`completed_topics / total_topics` per language) + active concept coverage (`concepts_with_evidence / total_concepts`).
+- **Strengths & Weaknesses:** Derived from `concept_mastery_records` and `skill_dimension_profiles` meeting minimum thresholds (`evidence_count >= 3`, `confidence_score >= 0.50`).
+- **Recurring Mistakes (`recurring_mistake_records`):** Aggregates repeated failure patterns (`mistake_key`) across coding/assessment events, tracking `occurrence_count`, `first_seen_at`, `last_seen_at`, and `resolved_at` (cleared after consecutive deterministic successes).
+
+---
+
+## 5. Evidence Weighting (Initial Heuristics) & Deterministic Aggregation
+
+> **Note:** The weights and thresholds below are **initial deterministic heuristics**, not validated psychometric probabilities. They are versioned under `rule_version = "v1"` and can be tuned and reprocessed without altering `learning_events`.
+
+| Evidence Origin / Evaluation Method | Initial Heuristic Weight | Rationale |
 |---|---|---|
-| `execution_result` / `deterministic` (e.g., compiler/test pass, MCQ/output match) | `1.0` | Objective, reproducible verification |
-| `direct_attempt` with `ai` evaluation (e.g., open-ended conceptual answer) | `0.7` | Useful signal, but subject to LLM interpretation |
+| `execution_result` / `deterministic` (compiler/test pass, MCQ/output match) | `1.0` | Objective, reproducible verification |
+| `direct_attempt` with `ai` evaluation (open-ended conceptual answer) | `0.7` | Useful signal, subject to LLM interpretation |
 | `approved_chat_signal` (`tutor.permanent_chat.signal_approved`, `tutor.temporary_chat.signal_approved`) | `0.5` | User-approved qualitative signal; cannot alone prove mastery |
-| `tutor.hint.requested` (`solution_revealed=True`) | Negative / Cap | Caps `independent_performance` and prevents `mastered` promotion for that attempt |
+| `tutor.hint.requested` (`solution_revealed=True`) | Negative / Cap | Caps `independent_performance` and blocks `mastered` promotion for that attempt |
 | `pending` / `unknown` / `unavailable` outcomes | `0.0` | Contributes **no** positive mastery signal |
 
-### Handling Repeated, Contradictory, Outdated & Low-Confidence Evidence
-- **Repeated Evidence:** Diminishing marginal gain for identical repeated tasks; mastery requires **diverse** evidence (e.g., both theoretical and practical/tracing where applicable) rather than repeating one easy MCQ.
-- **Contradictory Evidence:** Recent deterministic evidence outweighs older conflicting signals; high contradiction lowers `confidence_score` and holds mastery at `developing` until stabilized.
-- **Outdated Evidence (Recency Decay):** Events older than 30/90 days gradually decay in weight so stale mastery does not mask recent regressions, while remaining preserved in `learning_events`.
-- **Low-Confidence / Insufficient Evidence:** Fewer than 3 weighted events (or `confidence_score < 0.35`) yields `insufficient_evidence` rather than `novice` or `mastered`.
+### Deterministic Aggregation Rules
+1. **Minimum-Evidence Requirement:** Fewer than `3` weighted events (or `confidence_score < 0.35`) yields `insufficient_evidence`.
+2. **Evidence Decay / Staleness:** Events older than `30` days decay to `0.75x` weight; events older than `90` days decay to `0.50x` weight, so stale mastery does not mask recent regressions.
+3. **Contradictory Evidence:** Recent deterministic failures reduce `confidence_score` and hold `mastery_state` at `developing` until consecutive deterministic successes stabilize the signal.
+4. **Repeated Identical Tasks:** Diminishing marginal weight (`1 / sqrt(repeat_count)`) for identical `content_item_id` attempts; `mastered` requires diverse evidence across theoretical and/or practical dimensions where applicable.
 
 ---
 
-## 5. Explainable Derivation Rules
+## 6. Snapshot Policy (Finalized)
 
-Every derived conclusion is produced by a deterministic, versioned **Derivation Engine** (`rule_version = "v1"`):
-1. **Step 1 — Event-to-Evidence (`DerivedEvidence`):** Each new `LearningEvent` is normalized into `0..N` `DerivedEvidence` rows with `source_event_id`, `skill_dimension`, `classification` (`demonstrated_strength`, `recurring_misconception`, `syntax_gap`, `hint_dependent`, `neutral_practice`), `weight`, `confidence_status`, `rule_version`, and `explanation_text`.
-2. **Step 2 — Evidence-to-Profile:** Active (non-superseded) `DerivedEvidence` rows are aggregated into `LearningProfile`, `ConceptMasteryRecord`, `SkillDimensionProfile`, and `RecurringMistakeRecord`.
-3. **Traceability:** Every API response for mastery, strengths, weaknesses, or mistakes includes `supporting_evidence_ids` and `source_event_ids` so the UI and student can inspect *why* the system reached that conclusion.
-4. **Reprocessing:** Upgrading `rule_version` marks prior `DerivedEvidence` as `superseded_by_evidence_id` and recomputes projections without touching `learning_events`.
+- **Milestone-Triggered Snapshots:** `profile_snapshots` are created **only** when meaningful profile changes occur (e.g., a concept's `mastery_state` changes, a `TopicCompletion` is recorded, or `overall_progress_pct` shifts by `>= 5%` since the last snapshot).
+- **No Duplicate Snapshots:** If the computed snapshot metrics match the most recent `profile_snapshots` row for the student, no new row is inserted.
+- **Historical Preservation:** Existing `profile_snapshots` rows are preserved across normal derivations; recomputation only appends if a new milestone state is reached.
 
 ---
 
-## 6. Privacy & Student-Ownership Boundaries
+## 7. Recomputation Idempotency & Consistency
 
-- **Local-First & Inspectable:** All profile tables live in local SQLite (`study_buddy.db`) and are included in `backup_service.py` snapshots.
-- **Zero Transcript Leakage:** Temporary chat transcripts are never stored; only user-approved `tutor.temporary_chat.signal_approved` events may contribute.
-- **Student Control:** The student can view all supporting evidence, trigger a full profile recomputation (`POST /api/profile/recompute`), or reset derived profile projections without deleting raw `learning_events`.
-
----
-
-## 7. Persistence Strategy, Migration & API Contracts
-
-### 7.1 Proposed SQLite Tables (Migration `0006_learning_profile`)
-- `derived_evidence`: `id`, `source_event_id` (FK `learning_events.id` RESTRICT), `student_id` (FK `students.id`), `concept_id` (nullable FK), `topic_id` (nullable FK), `language_slug`, `skill_dimension`, `classification`, `weight`, `confidence_status`, `rule_version`, `superseded_by_evidence_id` (nullable), `explanation_text`, `created_at`.
-- `learning_profiles`: `id`, `student_id` (unique FK `students.id`), `overall_progress_pct`, `theoretical_score`, `practical_score`, `confidence_level`, `last_derived_at`, `rule_version`.
-- `concept_mastery_records`: `id`, `student_id`, `concept_id` (FK `concepts.id`), `language_slug` (nullable for language-neutral), `mastery_state`, `confidence_score`, `evidence_count`, `supporting_event_ids_json`, `updated_at`.
-- `skill_dimension_profiles`: `id`, `student_id`, `skill_dimension`, `language_slug` (nullable), `score`, `confidence_score`, `evidence_count`, `updated_at`.
-- `recurring_mistake_records`: `id`, `student_id`, `concept_id` (nullable), `language_slug` (nullable), `mistake_key`, `description`, `occurrence_count`, `first_seen_at`, `last_seen_at`, `resolved_at` (nullable), `supporting_event_ids_json`.
-- `profile_snapshots`: `id`, `student_id`, `snapshot_date`, `overall_progress_pct`, `mastered_concepts_count`, `theoretical_score`, `practical_score`, `created_at`.
-
-### 7.2 Proposed API Contracts (`/api/profile/*`)
-- `GET /api/profile`: Returns overall `LearningProfile`, top strengths/weaknesses, theoretical vs. practical summary, and skill dimensions.
-- `GET /api/profile/concepts`: Paginated/filtered list of `ConceptMasteryRecord`s (filterable by `language_slug`, `mastery_state`).
-- `GET /api/profile/concepts/{concept_id}`: Detailed mastery breakdown + `supporting_evidence` and `source_event_ids`.
-- `GET /api/profile/mistakes`: Active and resolved `RecurringMistakeRecord`s with supporting events.
-- `GET /api/profile/history`: Time-series `ProfileSnapshot`s for progress over time.
-- `POST /api/profile/recompute`: Re-runs deterministic derivation from `learning_events` and returns updated summary.
-
-### 7.3 Validation & Test Requirements
-- **Unit Tests:** Weighting rules, language-boundary isolation (C++ vs. Python), contradiction/decay handling, `insufficient_evidence` thresholds, and explainability traceability.
-- **Integration Tests:** Migration `0006_learning_profile` upgrade/downgrade, `learning_events` → `derived_evidence` → `learning_profiles` pipeline, idempotent recomputation, and `/api/profile/*` endpoints.
+- `POST /api/profile/recompute` runs inside a single `transaction_scope(db)` (or batched per-student transaction):
+  1. Marks active `DerivedEvidence` for old `rule_version`s as `superseded_by_evidence_id` (or updates projections deterministically for the same `rule_version`).
+  2. Re-evaluates all `learning_events` for the student ordered by `(occurred_at ASC, recorded_at ASC, id ASC)`.
+  3. Rebuilds `learning_profiles`, `concept_mastery_records`, `skill_dimension_profiles`, and `recurring_mistake_records` deterministically.
+- Running `recompute` multiple times on unchanged `learning_events` produces **identical** profile scores, states, and evidence counts.
 
 ---
 
-## 8. Unresolved Decisions & Bounded Phase 8 Sequence
+## 8. Privacy, Ownership & API Contracts (Finalized)
 
-### Unresolved Decisions
-1. **Derivation Trigger Mode:** Synchronous post-commit hook on `POST /api/learning-events` vs. lazy/on-demand derivation on `GET /api/profile` (recommend synchronous lightweight derivation for single-user local SQLite, with `POST /api/profile/recompute` fallback).
-2. **Snapshot Cadence:** Daily automatic snapshot on first activity of the day vs. explicit snapshot on assessment/coding milestones.
+### 8.1 Privacy & Ownership
+- All profile tables reside in local SQLite (`study_buddy.db`) and are included in `backup_service.py` snapshots.
+- Every endpoint scopes queries to the active local `Student` (`get_local_student(db)`); if no student exists, returns `404 Not Found` (`STUDENT_NOT_FOUND`).
+- Zero raw temporary-chat transcripts are ever stored or surfaced.
 
-### Bounded Phase 8 Implementation Sequence
-- **`P08-T02`:** Implement SQLite models, `0006_learning_profile` migration, and deterministic derivation engine + unit tests.
-- **`P08-T03`:** Implement `/api/profile/*` backend endpoints + integration tests.
-- **`P08-T04`:** Implement Learning Profile frontend page (`ProfilePage.tsx`) and Dashboard summary integration.
-- **`P08-T05`:** Phase 8 integration verification and exit gate.
+### 8.2 API Contracts (`/api/profile/*`)
+- `GET /api/profile`: Returns `LearningProfileResponse` (`overall_progress_pct`, `theoretical_score`, `practical_score`, `confidence_level`, `derivation_status`, `rule_version`, `last_derived_at`, `strengths`, `weaknesses`, `skill_dimensions`).
+- `GET /api/profile/concepts`: Query params `language_slug`, `mastery_state`, `limit`, `offset`. Returns list of `ConceptMasteryResponse` with `supporting_event_ids`.
+- `GET /api/profile/concepts/{concept_id}`: Returns `ConceptMasteryDetailResponse` including `supporting_evidence` (`DerivedEvidenceResponse[]`) and `source_event_ids`. Returns `404` if `concept_id` does not exist.
+- `GET /api/profile/mistakes`: Returns active and resolved `RecurringMistakeResponse[]` with `supporting_event_ids`.
+- `GET /api/profile/history`: Returns `ProfileSnapshotResponse[]` ordered chronologically.
+- `POST /api/profile/recompute`: Triggers idempotent recomputation and returns updated `LearningProfileResponse`.
+
+### 8.3 Error Handling
+- Structured JSON errors (`code`, `message`, `details`, `recoverable`) matching `DEVELOPMENT_CONVENTIONS.md` §5: `404` for missing student/concept, `422` for invalid filter params, `500` sanitized internal error without raw stack traces.
+
+---
+
+## 9. Bounded Phase 8 Implementation Sequence
+
+- **`P08-T03`:** Implement SQLite models, `0006_learning_profile` migration, deterministic derivation engine, post-commit hook in `learning_event_service.py`, and unit tests.
+- **`P08-T04`:** Implement `/api/profile/*` backend endpoints + integration tests.
+- **`P08-T05`:** Implement Learning Profile frontend page (`ProfilePage.tsx`), Dashboard summary integration, and Phase 8 exit gate verification.
