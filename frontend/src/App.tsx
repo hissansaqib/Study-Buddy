@@ -252,6 +252,9 @@ export default function App() {
               <p className="muted">
                 {backend.health.app} ({backend.health.version}) — Status:{" "}
                 <strong>{backend.health.status}</strong>
+                {backend.health.schema_ready === false && (
+                  <> — Database schema not ready ({backend.health.status_detail ?? "migration required"})</>
+                )}
               </p>
             </div>
           )}

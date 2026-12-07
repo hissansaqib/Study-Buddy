@@ -1060,3 +1060,17 @@ Chronological, append-only record of implementation tasks.
   - Focused suite: `29/29` passing (`7.387s`).
   - Live local Ollama (`qwen2.5-coder:7b`): all 4 workflows succeeded with `source="ai"`.
   - Complete backend suite: `Ran 179 tests in 82.514s — OK (skipped=1)`.
+
+### P3 — Harden Runtime Health Checks and Frontend API Errors
+- **Status**: Complete
+- **Changes**:
+  - Hardened `GET /api/health` in `backend/app/api/health.py` with strict `HealthResponse` (`ConfigDict(extra="forbid")`), read-only SQLite connectivity check (`mode=ro`), `alembic_version` presence check, and current-vs-expected Alembic migration head comparison (`status="ok"` only when connected and at head; `"degraded"` otherwise). Removed raw filesystem `database_path` exposure and never creates or auto-migrates databases.
+  - Added `backend/tests/test_health_api.py` (`4/4` passing).
+  - Unified frontend API error extraction via `parseApiErrorResponse()` in `frontend/src/api/client.ts` (shared by `apiRequest` and `recRequestJson`), handling `detail`, `detail.message`, `detail.code`, `detail.error_code`, validation arrays, and non-JSON/HTML errors without dumping raw JSON strings.
+  - Updated `HealthResponse` in `frontend/src/healthState.ts` and surfaced schema-not-ready warning in `frontend/src/App.tsx`.
+  - Added frontend error-parsing tests in `frontend/src/shell.test.ts` (`29/29` passing).
+  - Updated `docs/TESTING.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Backend: `test_health_api` (`4/4`); full suite `Ran 183 tests in 61.242s — OK (skipped=1)`.
+  - Frontend: `npm test` (`29/29`); `npm run build` (`tsc -b && vite build`, `3.98s`).
+  - Database / Migrations: Untouched (`0008_code_library` head).

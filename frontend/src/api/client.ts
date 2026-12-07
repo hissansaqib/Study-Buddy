@@ -45,6 +45,54 @@ export class ApiError extends Error {
 
 const DEFAULT_API_BASE = "http://127.0.0.1:8000";
 
+export async function parseApiErrorResponse(res: Response): Promise<ApiError> {
+  let detail = `HTTP ${res.status}`;
+  let errorCode: string | undefined;
+  let rawText = "";
+  try {
+    rawText = await res.text();
+  } catch {
+    return new ApiError(res.status, detail);
+  }
+
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return new ApiError(res.status, detail);
+  }
+
+  try {
+    const body = JSON.parse(trimmed) as {
+      detail?:
+        | string
+        | { code?: string; error_code?: string; message?: string }
+        | Array<{ msg?: string }>;
+      message?: string;
+    };
+    if (typeof body?.detail === "string" && body.detail.trim()) {
+      detail = body.detail.trim();
+    } else if (Array.isArray(body?.detail) && body.detail.length > 0) {
+      detail = body.detail.map((item) => item.msg ?? "Validation error").join("; ");
+    } else if (body?.detail && typeof body.detail === "object" && !Array.isArray(body.detail)) {
+      const code = body.detail.code ? String(body.detail.code) : undefined;
+      const errCode = body.detail.error_code ? String(body.detail.error_code) : undefined;
+      errorCode = code ?? errCode;
+      if (body.detail.message && String(body.detail.message).trim()) {
+        const msg = String(body.detail.message).trim();
+        detail = code && !msg.includes(code) ? `${msg} (${code})` : msg;
+      } else if (errorCode) {
+        detail = errorCode;
+      }
+    } else if (typeof body?.message === "string" && body.message.trim()) {
+      detail = body.message.trim();
+    }
+  } catch {
+    if (!trimmed.startsWith("{") && !trimmed.startsWith("[") && !trimmed.startsWith("<")) {
+      detail = trimmed.slice(0, 200);
+    }
+  }
+  return new ApiError(res.status, detail, errorCode);
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -59,24 +107,7 @@ export async function apiRequest<T>(
     },
   });
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    let errorCode: string | undefined;
-    try {
-      const body = (await res.json()) as {
-        detail?: string | { error_code?: string; message?: string } | Array<{ msg?: string }>;
-      };
-      if (typeof body?.detail === "string") {
-        detail = body.detail;
-      } else if (Array.isArray(body?.detail) && body.detail.length > 0) {
-        detail = body.detail.map((item) => item.msg ?? "Validation error").join("; ");
-      } else if (body?.detail && typeof body.detail === "object" && !Array.isArray(body.detail)) {
-        if (body.detail.message) detail = String(body.detail.message);
-        if (body.detail.error_code) errorCode = String(body.detail.error_code);
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new ApiError(res.status, detail, errorCode);
+    throw await parseApiErrorResponse(res);
   }
   return (await res.json()) as T;
 }
@@ -723,8 +754,7 @@ async function recRequestJson<T>(url: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `Request failed with status ${res.status}`);
+    throw await parseApiErrorResponse(res);
   }
   return (await res.json()) as T;
 }

@@ -4,8 +4,13 @@ export interface HealthResponse {
   status: string;
   app: string;
   version: string;
-  database_path: string;
+  database_path?: string;
   database_configured: boolean;
+  database_connected?: boolean;
+  schema_ready?: boolean;
+  current_migration_revision?: string | null;
+  expected_migration_revision?: string;
+  status_detail?: string;
 }
 
 export interface BackendState {

@@ -11,6 +11,7 @@ import {
   fetchRevisionCatalog,
   fetchRevisionSheet,
   fetchRuntimeSettings,
+  parseApiErrorResponse,
   patchSettings,
   patchStudent,
   recordRevisionActivity,
@@ -1690,4 +1691,53 @@ test("settings runtime, student patch, reset, AI test, and backup API clients wo
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("parseApiErrorResponse unifies plain detail, nested code/error_code, validation arrays, and non-JSON errors", async () => {
+  // 1. Plain string detail (no raw JSON braces)
+  const e1 = await parseApiErrorResponse(
+    new Response(JSON.stringify({ detail: "Internal database error." }), { status: 500 })
+  );
+  assert.ok(e1 instanceof ApiError);
+  assert.equal(e1.status, 500);
+  assert.equal(e1.message, "Internal database error.");
+  assert.ok(!e1.message.includes("{"));
+
+  // 2. Nested detail.code + detail.message
+  const e2 = await parseApiErrorResponse(
+    new Response(
+      JSON.stringify({ detail: { code: "STUDENT_NOT_FOUND", message: "No active student." } }),
+      { status: 404 }
+    )
+  );
+  assert.equal(e2.status, 404);
+  assert.equal(e2.errorCode, "STUDENT_NOT_FOUND");
+  assert.equal(e2.message, "No active student. (STUDENT_NOT_FOUND)");
+
+  // 3. Nested detail.error_code + detail.message
+  const e3 = await parseApiErrorResponse(
+    new Response(
+      JSON.stringify({ detail: { error_code: "invalid_schema", message: "Model output failed schema validation." } }),
+      { status: 502 }
+    )
+  );
+  assert.equal(e3.status, 502);
+  assert.equal(e3.errorCode, "invalid_schema");
+  assert.equal(e3.message, "Model output failed schema validation.");
+
+  // 4. FastAPI validation array
+  const e4 = await parseApiErrorResponse(
+    new Response(JSON.stringify({ detail: [{ msg: "Field required" }] }), { status: 422 })
+  );
+  assert.equal(e4.status, 422);
+  assert.equal(e4.message, "Field required");
+
+  // 5. Invalid/non-JSON & HTML error body never dumps raw markup or broken JSON
+  const e5 = await parseApiErrorResponse(new Response("<html><body>Bad Gateway</body></html>", { status: 502 }));
+  assert.equal(e5.status, 502);
+  assert.equal(e5.message, "HTTP 502");
+
+  const e6 = await parseApiErrorResponse(new Response("{broken json", { status: 500 }));
+  assert.equal(e6.status, 500);
+  assert.equal(e6.message, "HTTP 500");
 });

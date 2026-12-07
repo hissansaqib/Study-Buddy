@@ -293,3 +293,9 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - `python -m unittest tests.test_ollama_caller_integration tests.test_revision_service tests.test_revision_api tests.test_personalized_revision_service tests.test_personalized_revision_api tests.test_hint_api tests.test_recommendation_explain -v` (`29/29` passing, `7.387s`): exercises the real synchronous `OllamaProvider.generate(LLMRequest) -> LLMResponse` interface across all 4 callers (Quick Revision, Personalized Revision, Hints, Recommendation Explain), verifying JSON mode, timeout preservation (`20.0s` hints / `15.0s` recommendations), `.text` extraction, tightened exception handling, and deterministic fallbacks.
 - Live local Ollama (`qwen2.5-coder:7b`) verification against an isolated temp DB: all 4 workflows returned `source="ai"` (`Quick Revision`, `Personalized Revision`, `Hints`, `Recommendation Explain`).
 - Complete backend suite: `python -m unittest discover -s tests` — `179` tests passing (`1` skipped, `82.514s`).
+
+### P3 — Runtime Health Checks & Unified Frontend API Error Handling
+- Backend focused: `python -m unittest tests.test_health_api -v` (`4/4` passing, `0.586s`) — verifies read-only SQLite connectivity, `alembic_version` presence, current vs. expected Alembic head (`0008_code_library`), `degraded` reporting on missing/corrupt/unmigrated/outdated DBs without auto-creating or migrating, and zero path/credential leakage.
+- Backend full suite: `python -m unittest discover -s tests` — `183` tests passing (`1` skipped, `61.242s`).
+- Frontend full suite: `npm test` — `29/29` passing (`467.6ms`), including unified `parseApiErrorResponse` coverage (plain `detail`, nested `detail.code` + `detail.error_code`, FastAPI 422 arrays, and non-JSON/HTML error bodies).
+- Frontend production build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.98s`).
