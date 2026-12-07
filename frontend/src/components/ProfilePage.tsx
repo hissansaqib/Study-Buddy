@@ -18,16 +18,20 @@ const PAGE_SIZE = 10;
 
 interface ProfilePageProps {
   apiBase?: string;
+  contextLanguage?: "python" | "cpp" | "language-neutral";
+  compact?: boolean;
 }
 
-export function ProfilePage({ apiBase }: ProfilePageProps) {
+export function ProfilePage({ apiBase, contextLanguage, compact = false }: ProfilePageProps) {
   const [profile, setProfile] = useState<LearningProfileData | null>(null);
   const [concepts, setConcepts] = useState<ConceptMasteryItem[]>([]);
   const [mistakes, setMistakes] = useState<RecurringMistakeItem[]>([]);
   const [history, setHistory] = useState<ProfileSnapshotItem[]>([]);
   const [selectedDetail, setSelectedDetail] = useState<ConceptMasteryDetailData | null>(null);
 
-  const [languageFilter, setLanguageFilter] = useState<string>("");
+  const [languageFilter, setLanguageFilter] = useState<string>(
+    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+  );
   const [stateFilter, setStateFilter] = useState<string>("");
   const [offset, setOffset] = useState<number>(0);
 
@@ -65,6 +69,12 @@ export function ProfilePage({ apiBase }: ProfilePageProps) {
       setLoading(false);
     }
   }, [apiBase, languageFilter, stateFilter, offset]);
+
+  useEffect(() => {
+    if (contextLanguage === undefined) return;
+    setOffset(0);
+    setLanguageFilter(contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "");
+  }, [contextLanguage]);
 
   useEffect(() => {
     void loadAll();
@@ -123,7 +133,7 @@ export function ProfilePage({ apiBase }: ProfilePageProps) {
   }
 
   return (
-    <div className="panel" style={{ display: "grid", gap: "1.25rem" }}>
+    <div className={`panel${compact ? " workspace-compact" : ""}`} style={{ display: "grid", gap: "1.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
           <h2 style={{ margin: 0 }}>Learning Profile</h2>

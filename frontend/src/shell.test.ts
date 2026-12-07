@@ -1815,7 +1815,7 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
   saveWorkspaceLayout(
-    { leftCollapsed: true, leftWidth: 999, rightCollapsed: true, rightWidth: 100 },
+    { leftCollapsed: true, leftWidth: 999, rightCollapsed: true, rightWidth: 100, activeRightTab: "hints" },
     mockStorage,
   );
   assert.ok(store.has(WORKSPACE_LAYOUT_STORAGE_KEY));
@@ -1823,6 +1823,7 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
   assert.equal(loaded.leftCollapsed, true);
   assert.equal(loaded.leftWidth, LEFT_PANEL_MAX);
   assert.equal(loaded.rightWidth, RIGHT_PANEL_MIN);
+  assert.equal(loaded.activeRightTab, "hints");
 });
 
 test("workspaceState initializes from direct URL and handles navigation, language, and responsive transitions", async () => {
@@ -1858,4 +1859,132 @@ test("workspaceState initializes from direct URL and handles navigation, languag
   state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/profile" });
   assert.equal(state.activeMode, "profile");
   assert.equal(state.mobileNavOpen, false);
+});
+
+test("right contextual panel open/close, tab switching, keyboard resize, and central state preservation", async () => {
+  const { createInitialWorkspaceState, getNextRightTab, workspaceReducer } = await import("./workspaceState.ts");
+  const {
+    resizeRightByKeyboard,
+    RIGHT_PANEL_MAX,
+    RIGHT_PANEL_MIN,
+  } = await import("./workspaceLayout.ts");
+
+  let state = createInitialWorkspaceState("/topics/python-control-flow", {
+    preferredLanguage: "python",
+    viewportWidth: 1440,
+    layout: { leftCollapsed: false, rightCollapsed: true, activeRightTab: "temp-chat" },
+  });
+  assert.equal(state.rightCollapsed, true);
+  assert.equal(state.activeRightTab, "temp-chat");
+  assert.equal(state.selectedTopicSlug, "python-control-flow");
+
+  // Open right panel and cycle tabs without losing central route or topic context
+  state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
+  assert.equal(state.rightCollapsed, false);
+  assert.equal(state.leftCollapsed, false); // Desktop allows 3 panes simultaneously
+  assert.equal(state.pathname, "/topics/python-control-flow");
+  assert.equal(state.selectedTopicSlug, "python-control-flow");
+
+  assert.equal(getNextRightTab("temp-chat", "ArrowRight"), "profile");
+  assert.equal(getNextRightTab("profile", "ArrowRight"), "hints");
+  assert.equal(getNextRightTab("hints", "ArrowRight"), "revision");
+  assert.equal(getNextRightTab("revision", "ArrowRight"), "temp-chat");
+  assert.equal(getNextRightTab("temp-chat", "ArrowLeft"), "revision");
+  assert.equal(getNextRightTab("hints", "Home"), "temp-chat");
+  assert.equal(getNextRightTab("hints", "End"), "revision");
+  assert.equal(getNextRightTab("hints", "Enter"), null);
+
+  state = workspaceReducer(state, { type: "SET_RIGHT_TAB", tab: "hints" });
+  assert.equal(state.activeRightTab, "hints");
+  assert.equal(state.pathname, "/topics/python-control-flow");
+  assert.equal(state.selectedTopicSlug, "python-control-flow");
+
+  state = workspaceReducer(state, { type: "OPEN_RIGHT_PANEL_TAB", tab: "revision" });
+  assert.equal(state.activeRightTab, "revision");
+  assert.equal(state.rightCollapsed, false);
+
+  // Keyboard resize for right panel: ArrowLeft widens, ArrowRight narrows
+  assert.equal(resizeRightByKeyboard(320, "ArrowLeft", false, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), 336);
+  assert.equal(resizeRightByKeyboard(320, "ArrowRight", false, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), 304);
+  assert.equal(resizeRightByKeyboard(320, "ArrowLeft", true, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), 368);
+  assert.equal(resizeRightByKeyboard(320, "Home", false, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), RIGHT_PANEL_MIN);
+  assert.equal(resizeRightByKeyboard(320, "End", false, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), RIGHT_PANEL_MAX);
+
+  state = workspaceReducer(state, { type: "SET_RIGHT_WIDTH", width: 380, viewportWidth: 1440 });
+  assert.equal(state.rightWidth, 380);
+});
+
+test("responsive right panel enforces tablet 2-pane ceiling, mobile drawer mutual exclusion, and privacy-safe chrome persistence", async () => {
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const {
+    loadWorkspaceLayout,
+    saveWorkspaceLayout,
+    WORKSPACE_LAYOUT_STORAGE_KEY,
+  } = await import("./workspaceLayout.ts");
+
+  // Tablet (1024px): opening right panel collapses left; opening left collapses right
+  let state = createInitialWorkspaceState("/tutor", {
+    viewportWidth: 1024,
+    layout: { leftCollapsed: false, rightCollapsed: false },
+  });
+  assert.equal(state.viewport, "tablet");
+  assert.equal(state.leftCollapsed, false);
+  assert.equal(state.rightCollapsed, true);
+
+  state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
+  assert.equal(state.rightCollapsed, false);
+  assert.equal(state.leftCollapsed, true);
+
+  state = workspaceReducer(state, { type: "TOGGLE_LEFT_PANEL" });
+  assert.equal(state.leftCollapsed, false);
+  assert.equal(state.rightCollapsed, true);
+
+  // Mobile (390px): mobile drawers are mutually exclusive and close on navigation or viewport resize
+  state = workspaceReducer(state, { type: "SET_VIEWPORT", width: 390 });
+  assert.equal(state.viewport, "mobile");
+
+  state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
+  assert.equal(state.mobileRightOpen, true);
+  assert.equal(state.mobileNavOpen, false);
+
+  state = workspaceReducer(state, { type: "TOGGLE_LEFT_PANEL" });
+  assert.equal(state.mobileNavOpen, true);
+  assert.equal(state.mobileRightOpen, false);
+
+  state = workspaceReducer(state, { type: "OPEN_RIGHT_PANEL_TAB", tab: "profile" });
+  assert.equal(state.mobileRightOpen, true);
+  assert.equal(state.mobileNavOpen, false);
+  assert.equal(state.activeRightTab, "profile");
+
+  state = workspaceReducer(state, { type: "SET_VIEWPORT", width: 1280 });
+  assert.equal(state.mobileRightOpen, false);
+  assert.equal(state.mobileNavOpen, false);
+
+  // Privacy invariant: layout persistence strips any non-chrome keys (e.g., temporary transcripts)
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+  saveWorkspaceLayout(
+    {
+      leftCollapsed: false,
+      leftWidth: 264,
+      rightCollapsed: false,
+      rightWidth: 320,
+      activeRightTab: "temp-chat",
+      ...({ tempChatTranscript: "SECRET_EPHEMERAL_MSG" } as Record<string, unknown>),
+    },
+    mockStorage,
+  );
+  const rawStored = store.get(WORKSPACE_LAYOUT_STORAGE_KEY) ?? "";
+  assert.equal(rawStored.includes("SECRET_EPHEMERAL_MSG"), false);
+  assert.deepEqual(Object.keys(JSON.parse(rawStored)).sort(), [
+    "activeRightTab",
+    "leftCollapsed",
+    "leftWidth",
+    "rightCollapsed",
+    "rightWidth",
+  ]);
+  assert.equal(loadWorkspaceLayout(mockStorage).activeRightTab, "temp-chat");
 });

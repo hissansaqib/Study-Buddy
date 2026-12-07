@@ -9,8 +9,8 @@ import {
 } from "react";
 import {
   loadWorkspaceLayout,
-  RIGHT_PANEL_DEFAULT,
   saveWorkspaceLayout,
+  type RightPanelTab,
 } from "./workspaceLayout.ts";
 import {
   createInitialWorkspaceState,
@@ -28,7 +28,13 @@ export interface WorkspaceContextValue extends WorkspaceState {
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
   setLeftWidth: (width: number) => void;
+  toggleRightPanel: () => void;
+  setRightCollapsed: (collapsed: boolean) => void;
+  setRightWidth: (width: number) => void;
+  setRightTab: (tab: RightPanelTab) => void;
+  openRightPanelTab: (tab: RightPanelTab) => void;
   setMobileNavOpen: (open: boolean) => void;
+  setMobileRightOpen: (open: boolean) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -78,10 +84,11 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
     saveWorkspaceLayout({
       leftCollapsed: state.leftCollapsed,
       leftWidth: state.leftWidth,
-      rightCollapsed: true,
-      rightWidth: RIGHT_PANEL_DEFAULT,
+      rightCollapsed: state.rightCollapsed,
+      rightWidth: state.rightWidth,
+      activeRightTab: state.activeRightTab,
     });
-  }, [state.leftCollapsed, state.leftWidth]);
+  }, [state.leftCollapsed, state.leftWidth, state.rightCollapsed, state.rightWidth, state.activeRightTab]);
 
   const navigate = useCallback((path: string) => {
     if (typeof window !== "undefined" && window.location.pathname !== path) {
@@ -118,8 +125,36 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
     });
   }, []);
 
+  const toggleRightPanel = useCallback(() => {
+    dispatch({ type: "TOGGLE_RIGHT_PANEL" });
+  }, []);
+
+  const setRightCollapsed = useCallback((collapsed: boolean) => {
+    dispatch({ type: "SET_RIGHT_COLLAPSED", collapsed });
+  }, []);
+
+  const setRightWidth = useCallback((width: number) => {
+    dispatch({
+      type: "SET_RIGHT_WIDTH",
+      width,
+      viewportWidth: typeof window !== "undefined" ? window.innerWidth : undefined,
+    });
+  }, []);
+
+  const setRightTab = useCallback((tab: RightPanelTab) => {
+    dispatch({ type: "SET_RIGHT_TAB", tab });
+  }, []);
+
+  const openRightPanelTab = useCallback((tab: RightPanelTab) => {
+    dispatch({ type: "OPEN_RIGHT_PANEL_TAB", tab });
+  }, []);
+
   const setMobileNavOpen = useCallback((open: boolean) => {
     dispatch({ type: "SET_MOBILE_NAV_OPEN", open });
+  }, []);
+
+  const setMobileRightOpen = useCallback((open: boolean) => {
+    dispatch({ type: "SET_MOBILE_RIGHT_OPEN", open });
   }, []);
 
   const value = useMemo<WorkspaceContextValue>(
@@ -132,7 +167,13 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,
+      toggleRightPanel,
+      setRightCollapsed,
+      setRightWidth,
+      setRightTab,
+      openRightPanelTab,
       setMobileNavOpen,
+      setMobileRightOpen,
     }),
     [
       state,
@@ -143,7 +184,13 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,
+      toggleRightPanel,
+      setRightCollapsed,
+      setRightWidth,
+      setRightTab,
+      openRightPanelTab,
       setMobileNavOpen,
+      setMobileRightOpen,
     ],
   );
 

@@ -19,19 +19,38 @@ import { StatusState } from "./StatusState.tsx";
 
 interface TempChatPageProps {
   apiBase: string;
+  contextTopicSlug?: string | null;
+  compact?: boolean;
+  ephemeralMessages?: EphemeralMessage[];
+  onEphemeralMessagesChange?: (messages: EphemeralMessage[]) => void;
 }
 
-interface EphemeralMessage extends TempChatTurn {
+export interface EphemeralMessage extends TempChatTurn {
   id: string;
   createdAt: string;
   model?: string;
 }
 
-export function TempChatPage({ apiBase }: TempChatPageProps) {
+export function TempChatPage({
+  apiBase,
+  contextTopicSlug = null,
+  compact = false,
+  ephemeralMessages,
+  onEphemeralMessagesChange,
+}: TempChatPageProps) {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
-  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>("");
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>(contextTopicSlug ?? "");
 
-  const [messages, setMessages] = useState<EphemeralMessage[]>([]);
+  const [internalMessages, setInternalMessages] = useState<EphemeralMessage[]>([]);
+  const messages = ephemeralMessages ?? internalMessages;
+  const setMessages = (updater: EphemeralMessage[] | ((prev: EphemeralMessage[]) => EphemeralMessage[])) => {
+    const next = typeof updater === "function" ? updater(messages) : updater;
+    if (onEphemeralMessagesChange) {
+      onEphemeralMessagesChange(next);
+    } else {
+      setInternalMessages(next);
+    }
+  };
   const [messageInput, setMessageInput] = useState<string>("");
   const [messageValidation, setMessageValidation] = useState<string | null>(null);
   const [sendPending, setSendPending] = useState<boolean>(false);
@@ -51,6 +70,12 @@ export function TempChatPage({ apiBase }: TempChatPageProps) {
       .then((list) => setTopics(list))
       .catch(() => setTopics([]));
   }, [apiBase]);
+
+  useEffect(() => {
+    if (contextTopicSlug !== null && contextTopicSlug !== undefined) {
+      setSelectedTopicSlug(contextTopicSlug);
+    }
+  }, [contextTopicSlug]);
 
   const handleResetChat = () => {
     setMessages([]);
@@ -158,7 +183,7 @@ export function TempChatPage({ apiBase }: TempChatPageProps) {
   };
 
   return (
-    <div className="tutor-workspace">
+    <div className={`tutor-workspace${compact ? " workspace-compact" : ""}`}>
       <section className="panel" aria-label="Temporary Chat Privacy Notice">
         <div className="tutor-chat-notice">
           <strong>Temporary AI Chat (Not Saved):</strong> Messages here exist only in memory for this session.

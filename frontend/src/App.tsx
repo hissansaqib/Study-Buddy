@@ -66,7 +66,7 @@ function AppWorkspaceContent({
   onStudentUpdated,
   onSettingsUpdated,
 }: AppWorkspaceContentProps) {
-  const { pathname, activeRoute, selectedTopicSlug, navigate } = useWorkspace();
+  const { pathname, activeRoute, selectedTopicSlug, setTopicSlug, navigate } = useWorkspace();
 
   const handleOpenInCodingLab = (handoff: CodingLabHandoff) => {
     onOpenInCodingLab(handoff);
@@ -75,10 +75,12 @@ function AppWorkspaceContent({
 
   return (
     <WorkspaceShell
+      apiBase={API_BASE}
       theme={theme}
       onToggleTheme={onToggleTheme}
       backend={backend}
       onRetryBackend={onRetryInit}
+      onOpenInCodingLab={handleOpenInCodingLab}
     >
       {activeRoute ? (
         activeRoute.path === "/" ? (
@@ -111,7 +113,7 @@ function AppWorkspaceContent({
             onOpenInCodingLab={handleOpenInCodingLab}
           />
         ) : activeRoute.path === "/tutor" ? (
-          <TutorPage apiBase={API_BASE} settings={settings} />
+          <TutorPage apiBase={API_BASE} settings={settings} onTopicChange={setTopicSlug} />
         ) : activeRoute.path === "/temp-chat" ? (
           <TempChatPage apiBase={API_BASE} />
         ) : activeRoute.path === "/profile" ? (

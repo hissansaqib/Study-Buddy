@@ -33,6 +33,7 @@ import { HintPanel } from "./HintPanel.tsx";
 interface TutorPageProps {
   apiBase: string;
   settings: StudentSettings | null;
+  onTopicChange?: (slug: string | null) => void;
 }
 
 type TutorTab = "explain" | "lecture" | "chat";
@@ -60,7 +61,7 @@ function renderErrorBanner(err: ClassifiedTutorError, onRetry?: () => void) {
   );
 }
 
-export function TutorPage({ apiBase, settings }: TutorPageProps) {
+export function TutorPage({ apiBase, settings, onTopicChange }: TutorPageProps) {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [languages, setLanguages] = useState<LanguageSummary[]>([]);
   const [languageFilter, setLanguageFilter] = useState<string>("");
@@ -128,6 +129,10 @@ export function TutorPage({ apiBase, settings }: TutorPageProps) {
   useEffect(() => {
     void loadCurriculum();
   }, [loadCurriculum]);
+
+  useEffect(() => {
+    onTopicChange?.(selectedSlug || null);
+  }, [selectedSlug, onTopicChange]);
 
   const selectedTopic = topics.find((t) => t.slug === selectedSlug) ?? null;
 

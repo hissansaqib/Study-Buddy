@@ -35,15 +35,26 @@ import { StatusState } from "./StatusState.tsx";
 interface RevisionPageProps {
   apiBase: string;
   onOpenInCodingLab?: (handoff: CodingLabHandoff) => void;
+  contextTopicSlug?: string | null;
+  contextLanguage?: "python" | "cpp" | "language-neutral";
+  compact?: boolean;
 }
 
-export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) {
+export function RevisionPage({
+  apiBase,
+  onOpenInCodingLab,
+  contextTopicSlug = null,
+  contextLanguage,
+  compact = false,
+}: RevisionPageProps) {
   const [activeTab, setActiveTab] = useState<"personalized" | "catalog">("personalized");
 
   const [queueData, setQueueData] = useState<PersonalizedRevisionQueueResponse | null>(null);
   const [queueLoading, setQueueLoading] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
-  const [queueLangFilter, setQueueLangFilter] = useState<PersonalizedLanguageScope | "">("");
+  const [queueLangFilter, setQueueLangFilter] = useState<PersonalizedLanguageScope | "">(
+    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+  );
   const [includeSuppressed, setIncludeSuppressed] = useState(false);
 
   const [explanations, setExplanations] = useState<Record<string, PersonalizedRevisionExplainResponse>>({});
@@ -56,7 +67,9 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [filterMode, setFilterMode] = useState<RevisionCatalogFilter>("all");
-  const [languageFilter, setLanguageFilter] = useState<RevisionLanguageFilter | "">("");
+  const [languageFilter, setLanguageFilter] = useState<RevisionLanguageFilter | "">(
+    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+  );
   const [targetTypeFilter, setTargetTypeFilter] = useState<RevisionTargetType | "">("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -174,6 +187,19 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
     [apiBase]
   );
 
+  useEffect(() => {
+    if (contextLanguage === undefined) return;
+    const mapped = contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "";
+    setQueueLangFilter(mapped);
+    setLanguageFilter(mapped);
+  }, [contextLanguage]);
+
+  useEffect(() => {
+    if (contextTopicSlug) {
+      void loadSheet("topic", contextTopicSlug);
+    }
+  }, [contextTopicSlug, loadSheet]);
+
   const handleGenerateAISummary = async () => {
     if (!sheet) return;
     setAiLoading(true);
@@ -245,7 +271,7 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
   };
 
   return (
-    <section aria-label="Quick Revision">
+    <section aria-label="Quick Revision" className={compact ? "workspace-compact" : undefined}>
       <div className="panel">
         <h2>Quick &amp; Personalized Revision</h2>
         <p className="muted">

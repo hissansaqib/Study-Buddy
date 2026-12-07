@@ -10,6 +10,7 @@ interface WorkspaceTopBarProps {
   backend: BackendState;
   onRetryBackend: () => void;
   navToggleRef: RefObject<HTMLButtonElement | null>;
+  rightToggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function WorkspaceTopBar({
@@ -18,6 +19,7 @@ export function WorkspaceTopBar({
   backend,
   onRetryBackend,
   navToggleRef,
+  rightToggleRef,
 }: WorkspaceTopBarProps) {
   const {
     activeRoute,
@@ -25,13 +27,17 @@ export function WorkspaceTopBar({
     selectedLanguage,
     setLanguage,
     leftCollapsed,
+    rightCollapsed,
     mobileNavOpen,
+    mobileRightOpen,
     viewport,
     toggleLeftPanel,
+    toggleRightPanel,
     navigate,
   } = useWorkspace();
 
-  const isExpanded = viewport === "mobile" ? mobileNavOpen : !leftCollapsed;
+  const isLeftExpanded = viewport === "mobile" ? mobileNavOpen : !leftCollapsed;
+  const isRightExpanded = viewport === "mobile" ? mobileRightOpen : !rightCollapsed;
 
   const handleBrandClick = (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -45,13 +51,13 @@ export function WorkspaceTopBar({
           ref={navToggleRef}
           type="button"
           className="workspace-icon-btn"
-          aria-expanded={isExpanded}
+          aria-expanded={isLeftExpanded}
           aria-controls="workspace-left-panel"
-          aria-label={isExpanded ? "Collapse navigation panel" : "Expand navigation panel"}
+          aria-label={isLeftExpanded ? "Collapse navigation panel" : "Expand navigation panel"}
           title={viewport === "mobile" ? "Toggle navigation drawer" : "Toggle navigation panel (Ctrl+B)"}
           onClick={toggleLeftPanel}
         >
-          {isExpanded ? "<<" : ">>"}
+          {isLeftExpanded ? "<<" : ">>"}
         </button>
 
         <a href="/" className="workspace-brand" onClick={handleBrandClick}>
@@ -120,6 +126,19 @@ export function WorkspaceTopBar({
           onClick={onToggleTheme}
         >
           {theme === "dark" ? "Dark" : "Light"}
+        </button>
+
+        <button
+          ref={rightToggleRef}
+          type="button"
+          className={`workspace-icon-btn${isRightExpanded ? " workspace-icon-btn-active" : ""}`}
+          aria-expanded={isRightExpanded}
+          aria-controls="workspace-right-panel"
+          aria-label={isRightExpanded ? "Collapse contextual panel" : "Expand contextual panel"}
+          title={viewport === "mobile" ? "Toggle contextual tools drawer" : "Toggle contextual tools panel (Ctrl+.)"}
+          onClick={toggleRightPanel}
+        >
+          Tools {isRightExpanded ? ">>" : "<<"}
         </button>
       </div>
     </header>

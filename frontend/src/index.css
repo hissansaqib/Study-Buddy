@@ -144,6 +144,12 @@ body {
   font-weight: 500;
 }
 
+.workspace-icon-btn-active {
+  border-color: var(--accent-color);
+  background-color: var(--accent-soft);
+  color: var(--accent-color);
+}
+
 .workspace-primary-btn {
   padding: 0.45rem 0.85rem;
   border-radius: var(--radius-sm);
@@ -309,13 +315,94 @@ body {
   width: 100%;
 }
 
-.workspace-right-slot {
-  width: 320px;
+.workspace-right-slot,
+.workspace-right-panel {
   flex-shrink: 0;
   background-color: var(--bg-surface);
   border-left: 1px solid var(--border-color);
-  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace-right-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.workspace-right-title {
+  font-size: 0.9rem;
+}
+
+.workspace-right-context-meta {
+  font-size: 0.76rem;
+  word-break: break-word;
+}
+
+.workspace-right-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface-muted);
+}
+
+.workspace-right-tab {
+  padding: 0.35rem 0.3rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-right-tab:hover {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.workspace-right-tab[aria-selected="true"] {
+  background-color: var(--accent-color);
+  color: var(--accent-contrast);
+  border-color: var(--accent-color);
+}
+
+.workspace-right-content {
+  flex: 1;
   overflow-y: auto;
+  padding: 0.65rem;
+  min-width: 0;
+}
+
+.workspace-mobile-drawer-right {
+  left: auto;
+  right: 0;
+  width: min(360px, 92vw);
+  border-right: none;
+  border-left: 1px solid var(--border-color);
+  padding: 0;
+  gap: 0;
+}
+
+.workspace-compact .panel {
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.workspace-compact .tutor-lecture-layout,
+.workspace-compact .tutor-chat-layout {
+  grid-template-columns: 1fr;
 }
 
 .workspace-home-hero {

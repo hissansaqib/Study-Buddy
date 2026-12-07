@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   requestHint,
   type HintCategory,
@@ -8,6 +8,7 @@ import {
 interface HintPanelProps {
   apiBase: string;
   topicSlug?: string | null;
+  conceptSlug?: string | null;
   defaultLanguage?: "python" | "cpp";
 }
 
@@ -18,9 +19,18 @@ const LEVEL_LABELS: Record<1 | 2 | 3 | 4, string> = {
   4: "Level 4: Explicit Guided Solution",
 };
 
-export function HintPanel({ apiBase, topicSlug = null, defaultLanguage = "python" }: HintPanelProps) {
+export function HintPanel({
+  apiBase,
+  topicSlug = null,
+  conceptSlug = null,
+  defaultLanguage = "python",
+}: HintPanelProps) {
   const [category, setCategory] = useState<HintCategory>("conceptual");
   const [languageSlug, setLanguageSlug] = useState<"python" | "cpp">(defaultLanguage);
+
+  useEffect(() => {
+    setLanguageSlug(defaultLanguage);
+  }, [defaultLanguage]);
   const [requestedLevel, setRequestedLevel] = useState<1 | 2 | 3 | 4>(1);
   const [confirmSolutionReveal, setConfirmSolutionReveal] = useState<boolean>(false);
   const [personalized, setPersonalized] = useState<boolean>(true);
@@ -70,6 +80,12 @@ export function HintPanel({ apiBase, topicSlug = null, defaultLanguage = "python
       }}
     >
       <h3 style={{ marginTop: 0 }}>Progressive Hints</h3>
+      {(topicSlug || conceptSlug) && (
+        <div className="tutor-badges" style={{ marginBottom: "0.65rem" }}>
+          {topicSlug && <span className="badge">Topic: {topicSlug}</span>}
+          {conceptSlug && <span className="badge">Concept: {conceptSlug}</span>}
+        </div>
+      )}
       <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
         <label>
           Category:{" "}

@@ -3,47 +3,59 @@ import type { BackendState } from "../../healthState.ts";
 import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import { isTextInputTarget } from "../../workspaceLayout.ts";
+import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
 import { WorkspaceLeftNav } from "./WorkspaceLeftNav.tsx";
+import { WorkspaceRightPanel } from "./WorkspaceRightPanel.tsx";
 import { WorkspaceTopBar } from "./WorkspaceTopBar.tsx";
 
 interface WorkspaceShellProps {
+  apiBase: string;
   theme: Theme;
   onToggleTheme: () => void;
   backend: BackendState;
   onRetryBackend: () => void;
-  rightPanel?: ReactNode;
+  onOpenInCodingLab: (handoff: CodingLabHandoff) => void;
   children: ReactNode;
 }
 
 export function WorkspaceShell({
+  apiBase,
   theme,
   onToggleTheme,
   backend,
   onRetryBackend,
-  rightPanel,
+  onOpenInCodingLab,
   children,
 }: WorkspaceShellProps) {
   const {
     activeRoute,
     selectedLanguage,
     selectedTopicSlug,
+    selectedConceptSlug,
     viewport,
     toggleLeftPanel,
+    toggleRightPanel,
   } = useWorkspace();
 
   const navToggleRef = useRef<HTMLButtonElement | null>(null);
+  const rightToggleRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      if (e.key.toLowerCase() !== "b") return;
       if (isTextInputTarget(e.target as HTMLElement | null)) return;
-      e.preventDefault();
-      toggleLeftPanel();
+      const lower = e.key.toLowerCase();
+      if (lower === "b") {
+        e.preventDefault();
+        toggleLeftPanel();
+      } else if (e.key === ".") {
+        e.preventDefault();
+        toggleRightPanel();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleLeftPanel]);
+  }, [toggleLeftPanel, toggleRightPanel]);
 
   return (
     <div className={`workspace-root workspace-viewport-${viewport}`}>
@@ -57,6 +69,7 @@ export function WorkspaceShell({
         backend={backend}
         onRetryBackend={onRetryBackend}
         navToggleRef={navToggleRef}
+        rightToggleRef={rightToggleRef}
       />
 
       <div className="workspace-body">
@@ -83,6 +96,9 @@ export function WorkspaceShell({
                 {selectedTopicSlug && (
                   <span className="badge">Topic: {selectedTopicSlug}</span>
                 )}
+                {selectedConceptSlug && (
+                  <span className="badge">Concept: {selectedConceptSlug}</span>
+                )}
               </div>
             </div>
           )}
@@ -90,11 +106,11 @@ export function WorkspaceShell({
           <div className="workspace-center-body">{children}</div>
         </main>
 
-        {rightPanel ? (
-          <aside className="workspace-right-slot" aria-label="Contextual Workspace Panel">
-            {rightPanel}
-          </aside>
-        ) : null}
+        <WorkspaceRightPanel
+          apiBase={apiBase}
+          onOpenInCodingLab={onOpenInCodingLab}
+          rightToggleRef={rightToggleRef}
+        />
       </div>
     </div>
   );

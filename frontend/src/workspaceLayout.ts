@@ -14,12 +14,25 @@ export const BREAKPOINT_DESKTOP = 1280;
 export const BREAKPOINT_TABLET = 900;
 
 export type ViewportClass = "desktop" | "tablet" | "mobile";
+export type RightPanelTab = "temp-chat" | "profile" | "hints" | "revision";
+
+export const RIGHT_PANEL_TABS: ReadonlyArray<{ id: RightPanelTab; label: string; shortLabel: string }> = [
+  { id: "temp-chat", label: "Temporary Chat", shortLabel: "Temp Chat" },
+  { id: "profile", label: "Learning Profile", shortLabel: "Profile" },
+  { id: "hints", label: "Hints", shortLabel: "Hints" },
+  { id: "revision", label: "Quick Revision", shortLabel: "Revision" },
+];
+
+export function isRightPanelTab(value: unknown): value is RightPanelTab {
+  return value === "temp-chat" || value === "profile" || value === "hints" || value === "revision";
+}
 
 export interface PersistedWorkspaceLayout {
   leftCollapsed: boolean;
   leftWidth: number;
   rightCollapsed: boolean;
   rightWidth: number;
+  activeRightTab: RightPanelTab;
 }
 
 export const DEFAULT_WORKSPACE_LAYOUT: PersistedWorkspaceLayout = {
@@ -27,6 +40,7 @@ export const DEFAULT_WORKSPACE_LAYOUT: PersistedWorkspaceLayout = {
   leftWidth: LEFT_PANEL_DEFAULT,
   rightCollapsed: true,
   rightWidth: RIGHT_PANEL_DEFAULT,
+  activeRightTab: "temp-chat",
 };
 
 export function classifyViewport(width: number): ViewportClass {
@@ -90,6 +104,29 @@ export function resizeByKeyboard(
   return null;
 }
 
+export function resizeRightByKeyboard(
+  currentWidth: number,
+  key: string,
+  shiftKey: boolean,
+  min: number,
+  max: number,
+): number | null {
+  const step = shiftKey ? 48 : 16;
+  if (key === "ArrowLeft") {
+    return Math.min(max, Math.max(min, currentWidth + step));
+  }
+  if (key === "ArrowRight") {
+    return Math.min(max, Math.max(min, currentWidth - step));
+  }
+  if (key === "Home") {
+    return min;
+  }
+  if (key === "End") {
+    return max;
+  }
+  return null;
+}
+
 export interface InputTargetLike {
   tagName?: string;
   isContentEditable?: boolean;
@@ -126,6 +163,7 @@ export function loadWorkspaceLayout(
       leftWidth: clampLeftWidth(typeof parsed.leftWidth === "number" ? parsed.leftWidth : LEFT_PANEL_DEFAULT),
       rightCollapsed: typeof parsed.rightCollapsed === "boolean" ? parsed.rightCollapsed : DEFAULT_WORKSPACE_LAYOUT.rightCollapsed,
       rightWidth: clampRightWidth(typeof parsed.rightWidth === "number" ? parsed.rightWidth : RIGHT_PANEL_DEFAULT),
+      activeRightTab: isRightPanelTab(parsed.activeRightTab) ? parsed.activeRightTab : DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
     };
   } catch {
     return { ...DEFAULT_WORKSPACE_LAYOUT };
@@ -138,11 +176,13 @@ export function saveWorkspaceLayout(
 ): void {
   if (!storage) return;
   try {
+    // Persist non-sensitive UI chrome only — never transcripts, code, or student evidence.
     const sanitized: PersistedWorkspaceLayout = {
       leftCollapsed: Boolean(layout.leftCollapsed),
       leftWidth: clampLeftWidth(layout.leftWidth),
       rightCollapsed: Boolean(layout.rightCollapsed),
       rightWidth: clampRightWidth(layout.rightWidth),
+      activeRightTab: isRightPanelTab(layout.activeRightTab) ? layout.activeRightTab : DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
     };
     storage.setItem(WORKSPACE_LAYOUT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
