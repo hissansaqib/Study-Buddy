@@ -1287,3 +1287,107 @@ export async function requestRevisionAISummary(
     body: JSON.stringify(payload),
   });
 }
+
+// --- Phase 15: Personalized Revision ---
+
+export type PersonalizedLanguageScope = "conceptual" | "python" | "cpp";
+export type PersonalizedFocusMode =
+  | "mistake_remediation"
+  | "conceptual_review"
+  | "practical_coding"
+  | "balanced_refresh";
+export type PersonalizedPriorityTier =
+  | "recurring_mistake"
+  | "weak_mastery"
+  | "low_confidence_or_gap"
+  | "overdue_refresh"
+  | "cold_start";
+export type PersonalizedSuppressionReason = "recently_revised" | "dismissed" | "deferred";
+
+export interface PersonalizedEvidenceSummary {
+  mastery_state: string;
+  mastery_score: number | null;
+  confidence_score: number | null;
+  evidence_count: number;
+  unresolved_mistake_count: number;
+}
+
+export interface PersonalizedRevisionItem {
+  target_type: RevisionTargetType;
+  target_id: string;
+  slug: string;
+  title: string;
+  subject_slug: string | null;
+  language_scope: PersonalizedLanguageScope;
+  focus_mode: PersonalizedFocusMode;
+  priority_tier: PersonalizedPriorityTier;
+  priority_score: number;
+  reason_summary: string;
+  reason_codes: string[];
+  evidence_summary: PersonalizedEvidenceSummary;
+  prerequisite_hint: string | null;
+  last_revised_at: string | null;
+  next_recommended_after: string | null;
+  suppressed_reason: PersonalizedSuppressionReason | null;
+}
+
+export interface PersonalizedRevisionQueueResponse {
+  generated_at: string;
+  rule_version: string;
+  is_cold_start: boolean;
+  cooldown_hours: number;
+  items: PersonalizedRevisionItem[];
+  suppressed_count: number;
+}
+
+export interface PersonalizedRevisionExplainRequest {
+  target_type: RevisionTargetType;
+  slug: string;
+  language_scope: PersonalizedLanguageScope;
+  use_ai?: boolean;
+}
+
+export interface PersonalizedRevisionExplainResponse {
+  target_type: RevisionTargetType;
+  slug: string;
+  language_scope: PersonalizedLanguageScope;
+  source: RevisionAISource;
+  is_canonical: false;
+  explanation_text: string;
+  suggested_steps: string[];
+  provenance: AIProvenance | null;
+  fallback_reason: RevisionFallbackReason | null;
+}
+
+export async function fetchPersonalizedRevisionQueue(
+  apiBase = DEFAULT_API_BASE,
+  params?: {
+    language_slug?: PersonalizedLanguageScope;
+    limit?: number;
+    include_suppressed?: boolean;
+  }
+): Promise<PersonalizedRevisionQueueResponse> {
+  const qs = new URLSearchParams();
+  if (params?.language_slug) qs.set("language_slug", params.language_slug);
+  if (typeof params?.limit === "number") qs.set("limit", String(params.limit));
+  if (typeof params?.include_suppressed === "boolean") {
+    qs.set("include_suppressed", String(params.include_suppressed));
+  }
+  const query = qs.toString();
+  return recRequestJson<PersonalizedRevisionQueueResponse>(
+    `${apiBase}/api/revision/personalized/queue${query ? `?${query}` : ""}`
+  );
+}
+
+export async function requestPersonalizedRevisionExplain(
+  payload: PersonalizedRevisionExplainRequest,
+  apiBase = DEFAULT_API_BASE
+): Promise<PersonalizedRevisionExplainResponse> {
+  return recRequestJson<PersonalizedRevisionExplainResponse>(
+    `${apiBase}/api/revision/personalized/explain`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}

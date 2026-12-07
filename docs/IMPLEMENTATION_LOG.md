@@ -918,3 +918,15 @@ Chronological, append-only record of implementation tasks.
   - `python -m unittest tests.test_personalized_revision_api -v`: `4/4` passing.
   - `python -m unittest discover -s tests`: `Ran 161 tests in 46.870s — OK (skipped=1)`.
   - Zero database migrations added (`0008_code_library` remains head).
+
+### P15-T04 — Implement Personalized Revision Frontend
+- **Status**: Complete
+- **Changes**:
+  - Added typed `fetchPersonalizedRevisionQueue` and `requestPersonalizedRevisionExplain` client functions and interfaces to `frontend/src/api/client.ts`.
+  - Added pure formatting helpers (`formatPersonalizedTierLabel`, `formatPersonalizedFocusMode`, `formatPersonalizedLanguageScope`, `formatPersonalizedReasonCode`, `formatPersonalizedSuppressionReason`) to `frontend/src/revisionHelpers.ts`.
+  - Integrated a clearly separated **For You (Personalized Queue)** tab into `frontend/src/components/RevisionPage.tsx` alongside the preserved **Browse Full Catalog** view: displays ranked items, priority tier/score, conceptual/Python/C++ scope, focus mode, reason summary & readable reason codes, prerequisite hints, cold-start/empty/suppressed states, read-only "Open Revision Sheet" reuse, explicit "Explain Why (Local AI)" with non-canonical AI/deterministic-fallback labeling, and automatic queue refresh after explicit "Mark Revised". Zero browser storage used.
+  - Added frontend tests in `frontend/src/shell.test.ts` (`24/24` passing) and verified `tsc -b && vite build` (`3.75s`).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `npm test`: `24/24` passing.
+  - `npm run build`: `tsc -b && vite build` succeeded (`3.75s`).

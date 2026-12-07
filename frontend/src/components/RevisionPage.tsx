@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  fetchPersonalizedRevisionQueue,
   fetchRevisionCatalog,
   fetchRevisionSheet,
   recordRevisionActivity,
+  requestPersonalizedRevisionExplain,
   requestRevisionAISummary,
+  type PersonalizedLanguageScope,
+  type PersonalizedRevisionExplainResponse,
+  type PersonalizedRevisionItem,
+  type PersonalizedRevisionQueueResponse,
   type RevisionAISummaryResponse,
   type RevisionCatalogFilter,
   type RevisionCatalogItem,
@@ -15,6 +21,11 @@ import {
 import {
   buildRevisionCodingLabHandoff,
   buildRevisionIdempotencyKey,
+  formatPersonalizedFocusMode,
+  formatPersonalizedLanguageScope,
+  formatPersonalizedReasonCode,
+  formatPersonalizedSuppressionReason,
+  formatPersonalizedTierLabel,
   formatRevisionFallbackReason,
   formatRevisionMasteryBadge,
 } from "../revisionHelpers.ts";
@@ -27,6 +38,18 @@ interface RevisionPageProps {
 }
 
 export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) {
+  const [activeTab, setActiveTab] = useState<"personalized" | "catalog">("personalized");
+
+  const [queueData, setQueueData] = useState<PersonalizedRevisionQueueResponse | null>(null);
+  const [queueLoading, setQueueLoading] = useState(true);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [queueLangFilter, setQueueLangFilter] = useState<PersonalizedLanguageScope | "">("");
+  const [includeSuppressed, setIncludeSuppressed] = useState(false);
+
+  const [explanations, setExplanations] = useState<Record<string, PersonalizedRevisionExplainResponse>>({});
+  const [explainLoadingKey, setExplainLoadingKey] = useState<string | null>(null);
+  const [explainErrors, setExplainErrors] = useState<Record<string, string>>({});
+
   const [catalog, setCatalog] = useState<RevisionCatalogItem[]>([]);
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -52,6 +75,58 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
   const [activitySaving, setActivitySaving] = useState(false);
   const [activityNotice, setActivityNotice] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
+
+  const loadPersonalizedQueue = useCallback(async () => {
+    setQueueLoading(true);
+    setQueueError(null);
+    try {
+      const res = await fetchPersonalizedRevisionQueue(apiBase, {
+        language_slug: queueLangFilter || undefined,
+        limit: 10,
+        include_suppressed: includeSuppressed,
+      });
+      setQueueData(res);
+    } catch (err) {
+      setQueueError(
+        err instanceof Error ? err.message : "Failed to load personalized revision queue."
+      );
+    } finally {
+      setQueueLoading(false);
+    }
+  }, [apiBase, queueLangFilter, includeSuppressed]);
+
+  useEffect(() => {
+    void loadPersonalizedQueue();
+  }, [loadPersonalizedQueue]);
+
+  const handleExplainItem = async (item: PersonalizedRevisionItem) => {
+    const key = `${item.target_type}:${item.slug}:${item.language_scope}`;
+    setExplainLoadingKey(key);
+    setExplainErrors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      const res = await requestPersonalizedRevisionExplain(
+        {
+          target_type: item.target_type,
+          slug: item.slug,
+          language_scope: item.language_scope,
+          use_ai: true,
+        },
+        apiBase
+      );
+      setExplanations((prev) => ({ ...prev, [key]: res }));
+    } catch (err) {
+      setExplainErrors((prev) => ({
+        ...prev,
+        [key]: err instanceof Error ? err.message : "Failed to explain priority.",
+      }));
+    } finally {
+      setExplainLoadingKey(null);
+    }
+  };
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -161,6 +236,7 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
       );
       setSheet(refreshed);
       void loadCatalog();
+      void loadPersonalizedQueue();
     } catch (err) {
       setActivityError(err instanceof Error ? err.message : "Failed to record revision activity.");
     } finally {
@@ -171,13 +247,269 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
   return (
     <section aria-label="Quick Revision">
       <div className="panel">
-        <h2>Quick Revision</h2>
+        <h2>Quick &amp; Personalized Revision</h2>
         <p className="muted">
-          Review published canonical definitions, syntax reminders, Python 3.12 / C++20 examples,
-          and common mistakes. Viewing a sheet never alters mastery or assessment records.
+          Review personalized revision priorities grounded in your learning profile, or browse
+          published canonical definitions, syntax reminders, Python 3.12 / C++20 examples, and
+          common mistakes. Viewing a sheet never alters mastery or assessment records.
         </p>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.75rem" }}>
+        <div
+          role="tablist"
+          aria-label="Revision workspace mode"
+          style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem", flexWrap: "wrap" }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "personalized"}
+            onClick={() => setActiveTab("personalized")}
+            style={{
+              fontWeight: activeTab === "personalized" ? 700 : 400,
+              borderWidth: activeTab === "personalized" ? "2px" : "1px",
+            }}
+          >
+            For You (Personalized Queue)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "catalog"}
+            onClick={() => setActiveTab("catalog")}
+            style={{
+              fontWeight: activeTab === "catalog" ? 700 : 400,
+              borderWidth: activeTab === "catalog" ? "2px" : "1px",
+            }}
+          >
+            Browse Full Catalog
+          </button>
+        </div>
+
+        {activeTab === "personalized" ? (
+          <div style={{ marginTop: "0.75rem" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
+              <label>
+                Language Scope{" "}
+                <select
+                  aria-label="Personalized language filter"
+                  value={queueLangFilter}
+                  onChange={(e) =>
+                    setQueueLangFilter(e.target.value as PersonalizedLanguageScope | "")
+                  }
+                >
+                  <option value="">All Scopes</option>
+                  <option value="conceptual">Conceptual</option>
+                  <option value="python">Python 3.12</option>
+                  <option value="cpp">C++20</option>
+                </select>
+              </label>
+
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                <input
+                  type="checkbox"
+                  checked={includeSuppressed}
+                  onChange={(e) => setIncludeSuppressed(e.target.checked)}
+                />
+                Show recently revised / suppressed
+              </label>
+
+              <button type="button" onClick={() => void loadPersonalizedQueue()}>
+                Refresh Queue
+              </button>
+            </div>
+
+            {queueLoading ? (
+              <StatusState
+                variant="loading"
+                title="Loading Personalized Queue"
+                message="Fetching personalized revision priorities..."
+              />
+            ) : queueError ? (
+              <StatusState
+                variant="error"
+                title="Could not load personalized queue"
+                message={queueError}
+                actionLabel="Retry"
+                onAction={() => void loadPersonalizedQueue()}
+              />
+            ) : queueData ? (
+              <div style={{ marginTop: "0.75rem" }}>
+                {queueData.is_cold_start && (
+                  <p
+                    className="muted"
+                    style={{
+                      padding: "0.5rem 0.75rem",
+                      border: "1px dashed var(--border, #666)",
+                      borderRadius: "6px",
+                      marginBottom: "0.75rem",
+                    }}
+                  >
+                    <strong>Getting Started:</strong> No assessment evidence recorded yet — showing
+                    foundational curriculum topics without fabricating mastery.
+                  </p>
+                )}
+
+                {queueData.items.length === 0 ? (
+                  <StatusState
+                    variant="empty"
+                    title="No active personalized revision items"
+                    message={
+                      queueData.suppressed_count > 0
+                        ? `${queueData.suppressed_count} item(s) are currently in cooldown or suppressed. Toggle "Show recently revised / suppressed" or browse the full catalog.`
+                        : "You are all caught up! Switch to Browse Full Catalog to review any topic or concept."
+                    }
+                  />
+                ) : (
+                  <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+                    {queueData.items.map((item) => {
+                      const key = `${item.target_type}:${item.slug}:${item.language_scope}`;
+                      const explanation = explanations[key];
+                      const explainErr = explainErrors[key];
+                      const isExplaining = explainLoadingKey === key;
+                      const supLabel = formatPersonalizedSuppressionReason(item.suppressed_reason);
+                      return (
+                        <li
+                          key={key}
+                          style={{
+                            border: "1px solid var(--border, #444)",
+                            borderRadius: "8px",
+                            padding: "0.75rem",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: "0.5rem",
+                            }}
+                          >
+                            <strong>
+                              {item.title}{" "}
+                              <span className="muted" style={{ fontWeight: 400 }}>
+                                ({item.target_type})
+                              </span>
+                            </strong>
+                            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                              <span>[{formatPersonalizedTierLabel(item.priority_tier)}]</span>
+                              <span>[{formatPersonalizedLanguageScope(item.language_scope)}]</span>
+                              <span>[{formatPersonalizedFocusMode(item.focus_mode)}]</span>
+                              <span className="muted">Score: {Math.round(item.priority_score)}</span>
+                            </div>
+                          </div>
+
+                          <p style={{ margin: "0.4rem 0" }}>{item.reason_summary}</p>
+
+                          <div
+                            className="muted"
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: "0.5rem",
+                              fontSize: "0.85rem",
+                            }}
+                          >
+                            {item.reason_codes.map((code) => (
+                              <span key={code}>• {formatPersonalizedReasonCode(code)}</span>
+                            ))}
+                            <span>
+                              • Mastery: {item.evidence_summary.mastery_state} (
+                              {item.evidence_summary.evidence_count} evidence,{" "}
+                              {item.evidence_summary.unresolved_mistake_count} unresolved mistakes)
+                            </span>
+                          </div>
+
+                          {item.prerequisite_hint && (
+                            <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.85rem" }}>
+                              <strong>Prerequisite Hint:</strong> {item.prerequisite_hint}
+                            </p>
+                          )}
+
+                          {supLabel && (
+                            <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.85rem" }}>
+                              <strong>Suppressed:</strong> {supLabel}
+                            </p>
+                          )}
+
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "0.5rem",
+                              marginTop: "0.6rem",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void loadSheet(item.target_type, item.slug)}
+                            >
+                              Open Revision Sheet
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isExplaining}
+                              onClick={() => void handleExplainItem(item)}
+                            >
+                              {isExplaining ? "Explaining..." : "Explain Why (Local AI)"}
+                            </button>
+                          </div>
+
+                          {explainErr && (
+                            <p className="muted" role="alert" style={{ marginTop: "0.4rem" }}>
+                              {explainErr}
+                            </p>
+                          )}
+
+                          {explanation && (
+                            <div
+                              style={{
+                                marginTop: "0.6rem",
+                                padding: "0.6rem",
+                                border: "1px dashed var(--border, #666)",
+                                borderRadius: "6px",
+                              }}
+                            >
+                              <div className="muted" style={{ fontSize: "0.85rem" }}>
+                                {explanation.source === "ai" ? (
+                                  <>
+                                    <strong>AI-Generated (Non-Canonical)</strong>
+                                    {explanation.provenance && (
+                                      <>
+                                        {" "}
+                                        — {explanation.provenance.model} (
+                                        {explanation.provenance.template_id} v
+                                        {explanation.provenance.template_version})
+                                      </>
+                                    )}
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong>Deterministic Fallback (Non-Canonical)</strong> —{" "}
+                                    {formatRevisionFallbackReason(explanation.fallback_reason)}
+                                  </>
+                                )}
+                              </div>
+                              <p style={{ margin: "0.35rem 0" }}>{explanation.explanation_text}</p>
+                              {explanation.suggested_steps.length > 0 && (
+                                <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.2rem" }}>
+                                  {explanation.suggested_steps.map((step, idx) => (
+                                    <li key={idx}>{step}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "0.75rem" }}>
           <input
             type="search"
             aria-label="Search revision targets"
@@ -214,6 +546,7 @@ export function RevisionPage({ apiBase, onOpenInCodingLab }: RevisionPageProps) 
             <option value="concept">Concepts Only</option>
           </select>
         </div>
+        )}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 1fr) 2fr", gap: "1rem", marginTop: "1rem" }}>

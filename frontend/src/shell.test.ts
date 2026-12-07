@@ -5,16 +5,23 @@ import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./t
 import {
   ApiError,
   ensureLocalStudentAndSettings,
+  fetchPersonalizedRevisionQueue,
   fetchRevisionCatalog,
   fetchRevisionSheet,
   patchSettings,
   recordRevisionActivity,
+  requestPersonalizedRevisionExplain,
   requestRevisionAISummary,
   resetInitLock,
 } from "./api/client.ts";
 import {
   buildRevisionCodingLabHandoff,
   buildRevisionIdempotencyKey,
+  formatPersonalizedFocusMode,
+  formatPersonalizedLanguageScope,
+  formatPersonalizedReasonCode,
+  formatPersonalizedSuppressionReason,
+  formatPersonalizedTierLabel,
   formatRevisionFallbackReason,
   formatRevisionMasteryBadge,
 } from "./revisionHelpers.ts";
@@ -1258,6 +1265,173 @@ test("quick revision helpers, route, read-only sheet, explicit activity, and AI 
     assert.equal(ai.source, "deterministic_fallback");
     assert.equal(ai.is_canonical, false);
     assert.equal(ai.fallback_reason, "ai_unavailable");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("personalized revision formatting helpers render readable labels", () => {
+  assert.equal(formatPersonalizedTierLabel("recurring_mistake"), "Recurring Mistake");
+  assert.equal(formatPersonalizedTierLabel("weak_mastery"), "Weak Mastery");
+  assert.equal(formatPersonalizedTierLabel("low_confidence_or_gap"), "Low Confidence / Gap");
+  assert.equal(formatPersonalizedTierLabel("overdue_refresh"), "Due for Refresh");
+  assert.equal(formatPersonalizedTierLabel("cold_start"), "Getting Started");
+
+  assert.equal(formatPersonalizedFocusMode("mistake_remediation"), "Mistake Remediation");
+  assert.equal(formatPersonalizedFocusMode("conceptual_review"), "Conceptual Review");
+  assert.equal(formatPersonalizedFocusMode("practical_coding"), "Practical Coding");
+  assert.equal(formatPersonalizedFocusMode("balanced_refresh"), "Balanced Refresh");
+
+  assert.equal(formatPersonalizedLanguageScope("conceptual"), "Conceptual");
+  assert.equal(formatPersonalizedLanguageScope("python"), "Python 3.12");
+  assert.equal(formatPersonalizedLanguageScope("cpp"), "C++20");
+
+  assert.equal(formatPersonalizedReasonCode("prerequisite_first"), "Prerequisite prioritized first");
+  assert.equal(formatPersonalizedReasonCode("negative_event_override"), "New mistake since last revision");
+  assert.equal(formatPersonalizedSuppressionReason("recently_revised"), "In 24h post-revision cooldown");
+  assert.equal(formatPersonalizedSuppressionReason(null), null);
+});
+
+test("personalized revision API client supports queue filters, explain fallback, and read-only queue fetch", async () => {
+  const originalFetch = globalThis.fetch;
+  let activityPostCount = 0;
+  let queueFetchCount = 0;
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/revision/personalized/queue")) {
+        queueFetchCount += 1;
+        if (url.includes("language_slug=cpp")) {
+          return new Response(
+            JSON.stringify({
+              generated_at: "2026-12-07T12:00:00Z",
+              rule_version: "v1",
+              is_cold_start: false,
+              cooldown_hours: 24,
+              items: [
+                {
+                  target_type: "topic",
+                  target_id: "t-cpp-1",
+                  slug: "cpp-variables-and-types",
+                  title: "Variables and Types (C++)",
+                  subject_slug: "cpp-fundamentals",
+                  language_scope: "cpp",
+                  focus_mode: "mistake_remediation",
+                  priority_tier: "recurring_mistake",
+                  priority_score: 94.5,
+                  reason_summary: "Unresolved recurring mistake(s) in cpp.",
+                  reason_codes: ["recurring_mistake", "prerequisite_first"],
+                  evidence_summary: {
+                    mastery_state: "novice",
+                    mastery_score: 0.35,
+                    confidence_score: 0.6,
+                    evidence_count: 4,
+                    unresolved_mistake_count: 2,
+                  },
+                  prerequisite_hint: null,
+                  last_revised_at: null,
+                  next_recommended_after: null,
+                  suppressed_reason: null,
+                },
+              ],
+              suppressed_count: 0,
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            generated_at: "2026-12-07T12:00:00Z",
+            rule_version: "v1",
+            is_cold_start: true,
+            cooldown_hours: 24,
+            items: [],
+            suppressed_count: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/revision/personalized/explain") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        if (body.slug === "missing") {
+          return new Response(
+            JSON.stringify({ detail: { code: "REVISION_TARGET_NOT_FOUND", message: "Not found" } }),
+            { status: 404 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            target_type: body.target_type,
+            slug: body.slug,
+            language_scope: body.language_scope,
+            source: "deterministic_fallback",
+            is_canonical: false,
+            explanation_text: "Deterministic explanation: Unresolved recurring mistake(s) in cpp.",
+            suggested_steps: ["Review Common Mistakes section first."],
+            provenance: null,
+            fallback_reason: "ai_unavailable",
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/revision/activity") && init?.method === "POST") {
+        activityPostCount += 1;
+        return new Response(
+          JSON.stringify({
+            status: "created",
+            event_id: "ev-pers-1",
+            recorded_at: "2026-12-07T12:05:00Z",
+            outcome_status: "recorded",
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const cppQueue = await fetchPersonalizedRevisionQueue("http://127.0.0.1:8000", {
+      language_slug: "cpp",
+      limit: 5,
+      include_suppressed: false,
+    });
+    assert.equal(cppQueue.is_cold_start, false);
+    assert.equal(cppQueue.items.length, 1);
+    assert.equal(cppQueue.items[0].language_scope, "cpp");
+    assert.equal(cppQueue.items[0].priority_tier, "recurring_mistake");
+    assert.equal(activityPostCount, 0);
+
+    const coldQueue = await fetchPersonalizedRevisionQueue("http://127.0.0.1:8000");
+    assert.equal(coldQueue.is_cold_start, true);
+    assert.equal(coldQueue.suppressed_count, 1);
+    assert.equal(queueFetchCount, 2);
+
+    const explain = await requestPersonalizedRevisionExplain(
+      {
+        target_type: "topic",
+        slug: "cpp-variables-and-types",
+        language_scope: "cpp",
+        use_ai: true,
+      },
+      "http://127.0.0.1:8000"
+    );
+    assert.equal(explain.source, "deterministic_fallback");
+    assert.equal(explain.is_canonical, false);
+    assert.equal(explain.fallback_reason, "ai_unavailable");
+
+    await assert.rejects(
+      () =>
+        requestPersonalizedRevisionExplain(
+          {
+            target_type: "topic",
+            slug: "missing",
+            language_scope: "cpp",
+            use_ai: false,
+          },
+          "http://127.0.0.1:8000"
+        ),
+      /REVISION_TARGET_NOT_FOUND/
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

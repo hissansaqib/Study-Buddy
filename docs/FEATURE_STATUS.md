@@ -112,6 +112,7 @@
 | `P15-T01` | Design personalized revision architecture | **Verified** | `docs/PERSONALIZED_REVISION_DESIGN.md` created (deterministic 5-tier queue, conceptual/Python/C++ separation, 24h cooldown + progressive refresh, no new DB migrations, `/api/revision/personalized/*`, `/revision` UI integration) |
 | `P15-T02` | Implement personalized revision backend service | **Verified** | `schemas/personalized_revision.py`, `services/personalized_revision_service.py`, `personalized_revision_explain` v1 prompt, `test_personalized_revision_service.py` (`8/8`); `157` backend tests (`1` skipped) |
 | `P15-T03` | Implement personalized revision API | **Verified** | `GET /api/revision/personalized/queue` & `POST /api/revision/personalized/explain` in `api/revision.py`, `_require_student`, read-only GET, sanitized errors, `test_personalized_revision_api.py` (`4/4`); `161` backend tests (`1` skipped) |
+| `P15-T04` | Implement personalized revision frontend | **Verified** | Typed `/api/revision/personalized/{queue,explain}` client, `revisionHelpers.ts` formatters, `RevisionPage.tsx` **For You** tab + preserved full catalog & Coding Lab handoff, explicit AI explain + fallback labels; `24/24` frontend tests + `vite build` |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

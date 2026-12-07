@@ -244,3 +244,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### Personalized Revision API (P15-T03)
 - `python -m unittest tests.test_personalized_revision_api -v` (`4/4` passing): verifies route registration and OpenAPI query-parameter bounds (`language_slug` enum, `limit` `1..20`, `include_suppressed` default `false`), `_require_student(db)` `404 STUDENT_NOT_FOUND` enforcement, read-only GET guarantee (zero learning events or DB mutations), suppressed/empty queue behavior, AI explanation trusted provenance (`is_canonical=false`) + all 5 deterministic fallbacks, sanitized `404 REVISION_TARGET_NOT_FOUND`, strict `extra="forbid"` request validation, and zero canonical content writes.
 - Full backend suite: `python -m unittest discover -s tests` — `161` tests passing (`1` skipped).
+
+### Personalized Revision Frontend (P15-T04)
+- `npm test` (`24/24` passing): verifies personalized revision formatting helpers (priority tiers, focus modes, language scopes, reason codes, suppression labels) and typed `/api/revision/personalized/{queue,explain}` API client (filters, cold-start/suppressed states, read-only queue fetch, deterministic fallback with `is_canonical: false`, and `404 REVISION_TARGET_NOT_FOUND` error handling).
+- `npm run build` (`tsc -b && vite build`): succeeded cleanly in `3.75s`.
