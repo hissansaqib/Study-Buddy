@@ -394,3 +394,11 @@ Chronological, append-only record of implementation tasks.
   - Added `backend/tests/test_tutor_persistence.py`, updated `backend/tests/test_db_lifecycle.py` for `0005_ai_tutor_chats` head, and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Focused: `python -m unittest tests.test_tutor_persistence -v`: `Ran 2 tests — OK`.
+
+### P06-T04 — Implement AI Tutor, Lecture and Permanent Topic Chat APIs
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/tutor_orchestrator.py` (`run_tutor_generation`), `backend/app/schemas/tutor.py`, and `backend/app/api/tutor.py` (`/api/tutor/explain`, `/api/tutor/lectures`, `/api/tutor/conversations`, `/api/tutor/conversations/{id}/messages`, `/api/tutor/conversations/{id}/summary`), registered in `backend/app/main.py`.
+  - Added `backend/tests/test_tutor_api.py` and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_tutor_api -v`: `Ran 3 tests — OK`.
