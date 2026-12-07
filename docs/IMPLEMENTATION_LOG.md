@@ -938,3 +938,11 @@ Chronological, append-only record of implementation tasks.
   - Frontend: `npm test` — `24/24` passing; `npm run build` (`tsc -b && vite build`) — succeeded in `3.74s`.
   - Privacy, Neutrality & Migrations: Verified deterministic 5-tier ranking, strict conceptual/Python/C++ separation, prerequisite boost & cycle safety, 24h cooldown + negative-event override, progressive refresh intervals (`14d -> 21d -> 30d`), Recommendation dismiss/defer suppression, read-only GET queue, active-student isolation, explicit-only neutral `revision.activity.completed` (`outcome_status="recorded"`), non-canonical local AI explanations + all 5 deterministic fallbacks, zero cloud AI fallback, zero Phase 15 DB migrations (`0008_code_library` remains head), and zero browser storage of revision/profile data.
   - Unverified in this automated run: interactive live browser rendering and live Ollama runtime inference.
+
+### P16-T01 — Design Learning Analytics Architecture
+- **Status**: Complete (Design Only — awaiting review before implementation)
+- **Changes**:
+  - Created `docs/LEARNING_ANALYTICS_DESIGN.md` defining analytics scope, authoritative data sources, deterministic metric definitions & double-counting/neutral-activity safeguards, trend analysis rules (`insufficient_history` when `< 2` snapshots), strict active-student isolation & data minimization (zero chat transcripts, raw code, or `details_json` exposure), read-only `analytics_service.py` + `GET /api/analytics/overview` contract, zero DB migrations (`0008_code_library` remains head), `/analytics` UI design, and Phase 16 task breakdown (`P16-T01`–`P16-T05`).
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Design-only task; read-only inspections performed on existing routes, profile API, models, and event service.
