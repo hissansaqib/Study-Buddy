@@ -62,6 +62,7 @@
 | `P06-T03` | Implement permanent tutor chat & generated lecture persistence (`874b73c`) | **Verified** | `0005_ai_tutor_chats` (`TopicConversation`, `TopicMessage`, `TopicConversationSummary`, `GeneratedLecture`); `81` backend tests |
 | `P06-T04` | Implement AI tutor, lecture & permanent topic chat APIs | **Verified** | `/api/tutor/*` (`explain`, `lectures`, `conversations`, `messages`, `summary`) + `tutor_orchestrator.py`; `3/3` focused tests |
 | `P06-T05` | Implement AI tutor and chat history frontend | **Verified** | `TutorPage.tsx`, `ChatHistoryPage.tsx`, `tutorState.ts`, `client.ts`; `12/12` frontend tests + `vite build` |
+| `P06-T06` | Phase 6 integration verification and exit gate | **PASS** | Full backend (`84` tests, `1` skipped), frontend (`12/12`), `vite build` passed; Phase 6 closed |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

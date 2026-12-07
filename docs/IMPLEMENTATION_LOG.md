@@ -414,3 +414,12 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `npm test` (from `frontend/`): `12/12` passing.
   - `npm run build` (from `frontend/`): `tsc -b && vite build` passed.
+
+### P06-T06 — Phase 6 Integration Verification and Exit Gate
+- **Status**: **PASS** — Phase 6 closed.
+- **Verification**:
+  - Full backend suite (`python -m unittest discover -s tests -v`): **84 tests in 24.124s — OK (skipped=1)**.
+  - Frontend suite (`npm test`): **12/12 passing**.
+  - Frontend build (`npm run build`): `tsc -b && vite build` passed.
+  - Confirmed permanent chat persistence, student ownership, multiple lecture/summary retention, error handling (`429` busy, `503` unavailable, `422` validation, offline), and absence of Phase 7 temporary chat.
+  - **Limitation:** Interactive browser smoke testing against a live local Ollama runtime was not performed in this session.
