@@ -14,6 +14,7 @@ from app.api.learning_profile import router as learning_profile_router
 from app.api.recommendations import router as recommendations_router
 from app.api.hints import router as hints_router
 from app.api.coding_lab import router as coding_lab_router
+from app.api.code_library import router as code_library_router
 from app.api.ai import router as ai_router
 from app.api.tutor import router as tutor_router
 from app.api.temp_chat import router as temp_chat_router
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(recommendations_router)
     app.include_router(hints_router)
     app.include_router(coding_lab_router)
+    app.include_router(code_library_router)
     app.include_router(ai_router)
     app.include_router(tutor_router)
     app.include_router(temp_chat_router)

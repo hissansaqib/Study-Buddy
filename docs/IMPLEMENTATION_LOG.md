@@ -745,3 +745,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - `python -m unittest tests.test_code_library_models tests.test_db_lifecycle -v`: `7/7` passing.
   - `python -m unittest discover -s tests`: `Ran 125 tests in 80.428s — OK (skipped=1)`.
+
+### P12-T03 — Implement Personal Code Library Backend API
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/schemas/code_library.py` (`CodeLibraryEntryCreate`, `CodeLibraryEntryUpdate`, `CodeLibraryEntryResponse`, `CodeLibraryListResponse` with `extra="forbid"`, UTF-8 `32,768`-byte code limit, bounded tags/description).
+  - Created `backend/app/services/code_library_service.py` (student-scoped CRUD, search/filter, curriculum ref validation, `transaction_scope(db)`).
+  - Created `backend/app/api/code_library.py` (`GET/POST /api/code-library`, `GET/PATCH/DELETE /api/code-library/{entry_id}`) and registered `code_library_router` in `backend/app/main.py`.
+  - Added `backend/tests/test_code_library_api.py` (`3/3` passing).
+  - Updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - `python -m unittest tests.test_code_library_api -v`: `3/3` passing.
+  - `python -m unittest discover -s tests`: `Ran 128 tests in 80.781s — OK (skipped=1)`.

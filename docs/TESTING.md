@@ -187,3 +187,7 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 ### P12-T02 — Personal Code Library Model & Migration
 - `python -m unittest tests.test_code_library_models tests.test_db_lifecycle -v`: `7/7` passing (upgrade/downgrade/re-upgrade `0008_code_library`, `CodeLibraryEntry` creation & `ON DELETE RESTRICT` student FK, language & `32,768`-byte `CheckConstraint`s, DB lifecycle).
 - Full backend suite: `Ran 125 tests in 80.428s — OK (skipped=1)` (including backup/restore regression tests).
+
+### P12-T03 — Personal Code Library Backend API
+- `python -m unittest tests.test_code_library_api -v`: `3/3` passing (multibyte UTF-8 `32,768`-byte validation, `extra="forbid"`, CRUD, search/filter by `q`/`language_slug`/`topic_id`/`concept_id`/`tag`, 404 `CODE_ENTRY_NOT_FOUND`, 422 invalid curriculum ref, zero fabricated `LearningEvent`s).
+- Full backend suite: `Ran 128 tests in 80.781s — OK (skipped=1)`.
