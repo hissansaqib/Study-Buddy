@@ -1,5 +1,11 @@
 from app.models.student import Student, StudentSettings
 from app.models.learning_event import LearningEvent
+from app.models.ai_tutor import (
+    GeneratedLecture,
+    TopicConversation,
+    TopicConversationSummary,
+    TopicMessage,
+)
 from app.models.curriculum import (
     Concept,
     ContentItem,

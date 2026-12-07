@@ -58,7 +58,8 @@
 | `P05-T09` | Implement controlled AI request concurrency & progress states (`20fcfea`) | **Verified** | `AIAdmissionController` (`max_active=1`, `busy` rejection); `73` backend tests (`1` skipped) |
 | `P05-T10` | Add model and prompt provenance to AI outputs (`855729e`) | **Verified** | `build_trusted_provenance()` & `attach_trusted_provenance()`; `75` backend tests (`1` skipped) |
 | `P05-T11` | Implement privacy-aware AI diagnostics (`eb9c29d`) | **PASS** | `log_ai_event()` (`ai_diagnostics.py`); Phase 5 Exit Gate: **PASS** (`78` backend tests, `1` skipped) |
-| `P06-T02` | Register versioned learning prompts & extend context assembly | **Verified** | `tutor_explain`, `lecture_generate`, `chat_reply`, `chat_summarize` v1 + `StudentPreferenceContext`/`ConversationTurn`; `7/7` focused tests |
+| `P06-T02` | Register versioned learning prompts & extend context assembly (`838643d`) | **Verified** | `tutor_explain`, `lecture_generate`, `chat_reply`, `chat_summarize` v1; `78` backend tests (`1` skipped) |
+| `P06-T03` | Implement permanent tutor chat & generated lecture persistence | **Verified** | `0005_ai_tutor_chats` (`TopicConversation`, `TopicMessage`, `TopicConversationSummary`, `GeneratedLecture`); `2/2` focused tests |
 
 ## Learning Modules (17 Consolidated Modules)
 All 17 consolidated learning modules (`Dashboard` through `Settings and Preferences`) are **Not Started** (only placeholder shell routes exist in `frontend/src/routes.ts`).

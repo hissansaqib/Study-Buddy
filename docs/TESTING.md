@@ -83,3 +83,6 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 
 ### Phase 6 Learning Prompts & Context Assembly (P06-T02)
 - `backend/tests/test_prompt_templates.py` & `backend/tests/test_ai_context.py`: verify `tutor_explain`, `lecture_generate`, `chat_reply`, and `chat_summarize` v1 registration/deterministic rendering, `StudentPreferenceContext` (`StudentSettings`), and bounded `ConversationTurn` history (`MAX_HISTORY_TURNS=20`).
+
+### Permanent Tutor Chat & Generated Lecture Persistence (P06-T03)
+- `backend/tests/test_tutor_persistence.py` (`TutorPersistenceTests`): verifies `0005_ai_tutor_chats` upgrade/downgrade/re-upgrade, multiple conversations per student/topic, cross-student ownership enforcement, message role/content validation, deterministic `(created_at, id)` ordering, multiple immutable summaries, and multiple immutable `GeneratedLecture` records for the same `(student_id, topic_id, difficulty_level)`.

@@ -384,3 +384,13 @@ Chronological, append-only record of implementation tasks.
   - Extended `backend/tests/test_prompt_templates.py` and `backend/tests/test_ai_context.py`; updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Verification**:
   - Focused: `python -m unittest tests.test_prompt_templates tests.test_ai_context -v`: `Ran 7 tests — OK`.
+
+### P06-T03 — Implement Permanent Tutor Chat and Generated Lecture Persistence
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/models/ai_tutor.py` (`TopicConversation`, `TopicMessage`, `TopicConversationSummary`, `GeneratedLecture` preserving multiple immutable generations per student/topic/difficulty) and registered in `backend/app/models/__init__.py`.
+  - Generated Alembic migration `backend/alembic/versions/0005_ai_tutor_chats_add_tutor_chat_and_lecture_tables.py`.
+  - Created `backend/app/services/tutor_persistence.py` with `transaction_scope(db)` and student-ownership enforcement.
+  - Added `backend/tests/test_tutor_persistence.py`, updated `backend/tests/test_db_lifecycle.py` for `0005_ai_tutor_chats` head, and updated `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Focused: `python -m unittest tests.test_tutor_persistence -v`: `Ran 2 tests — OK`.
