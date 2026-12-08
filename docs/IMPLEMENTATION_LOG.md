@@ -1111,3 +1111,14 @@ Chronological, append-only record of implementation tasks.
   - Frontend tests: `npm test` — `47/47` passing (`654.0ms`).
   - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`9.23s`).
   - Backend / DB / Migrations: Untouched.
+
+### WS-02-T01 — Open-Topic Database Foundation and Persistence
+- **Status**: Complete
+- **Changes**:
+  - Updated `TopicConversation` and `GeneratedLecture` in `backend/app/models/ai_tutor.py` with nullable `topic_id` (`FK topics.id`), `custom_topic_title`, `language_slug` (`python`/`cpp` check), `detected_concept_slugs_json`, `custom_concept_labels_json` (server default `'[]'`), topic-or-custom-title check constraints, `GeneratedLecture.conversation_id` (`FK topic_conversations.id`, `ondelete="SET NULL"`), and new indexes (`ix_topic_conversations_student_lang_updated`, `ix_generated_lectures_conversation_created`).
+  - Created Alembic migration `backend/alembic/versions/0009_open_topic_workspace.py` using SQLite `batch_alter_table(..., recreate="always")`, safe `'[]'` server defaults, and a **fail-closed `downgrade()`** guard raising `RuntimeError` with exact row counts if any `topic_id IS NULL` records exist in `topic_conversations` or `generated_lectures`.
+  - Updated `backend/app/services/tutor_persistence.py` for canonical + open-topic conversations and lectures, lecture-to-conversation linkage, `rename_conversation()`, `confirm_conversation_concepts()` (strictly validating active canonical `Concept.slug`s without creating canonical rows), and `q` + `language_slug` filtering in `list_conversations()`.
+  - Updated `backend/tests/test_db_lifecycle.py` expected revision head to `0009_open_topic_workspace` and created `backend/tests/test_open_topic_migration_and_persistence.py` (4 comprehensive tests).
+- **Verification**:
+  - Focused suite (`test_open_topic_migration_and_persistence`, `test_tutor_persistence`, `test_db_lifecycle`): `10/10` passing (`3.802s`).
+  - Full backend suite (`unittest discover -s tests`): `Ran 187 tests in 60.865s — OK (skipped=1)`.

@@ -1,5 +1,5 @@
 import json
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db.session import transaction_scope
@@ -9,32 +9,148 @@ from app.models.ai_tutor import (
     TopicConversationSummary,
     TopicMessage,
 )
-from app.models.curriculum import Topic
+from app.models.curriculum import Concept, Topic
 from app.models.student import Student, utc_now
 from app.schemas.ai import AIProvenance
 
+VALID_LANGUAGE_SLUGS = ("python", "cpp")
+MAX_TITLE_LENGTH = 200
+MAX_CUSTOM_CONCEPT_LABELS = 20
+MAX_CUSTOM_CONCEPT_LABEL_LENGTH = 80
+
 
 class TutorNotFoundError(LookupError):
-    """Raised when a student, topic, or conversation is not found or not owned by the student."""
+    """Raised when a student, topic, concept, or conversation is not found or not owned by the student."""
 
 
 class TutorValidationError(ValueError):
-    """Raised when message role, content, or difficulty_level is invalid."""
+    """Raised when conversation, message, concept, or lecture inputs are invalid."""
 
 
-def _require_student_and_topic(db: Session, student_id: str, topic_id: str) -> None:
+def _require_student(db: Session, student_id: str) -> None:
     if db.execute(select(Student.id).where(Student.id == student_id)).scalar_one_or_none() is None:
         raise TutorNotFoundError("Student not found.")
-    if db.execute(select(Topic.id).where(Topic.id == topic_id, Topic.is_active.is_(True))).scalar_one_or_none() is None:
+
+
+def _require_active_topic_id(db: Session, topic_id: str) -> None:
+    if (
+        db.execute(select(Topic.id).where(Topic.id == topic_id, Topic.is_active.is_(True))).scalar_one_or_none()
+        is None
+    ):
         raise TutorNotFoundError("Active topic not found.")
 
 
-def create_conversation(db: Session, *, student_id: str, topic_id: str, title: str) -> TopicConversation:
-    cleaned_title = title.strip()
-    if not cleaned_title:
-        raise TutorValidationError("Conversation title cannot be empty.")
-    _require_student_and_topic(db, student_id, topic_id)
-    conv = TopicConversation(student_id=student_id, topic_id=topic_id, title=cleaned_title)
+def _normalize_title(title: str, *, field_name: str = "Conversation title") -> str:
+    cleaned = title.strip()
+    if not cleaned:
+        raise TutorValidationError(f"{field_name} cannot be empty.")
+    if len(cleaned) > MAX_TITLE_LENGTH:
+        raise TutorValidationError(f"{field_name} must be {MAX_TITLE_LENGTH} characters or fewer.")
+    return cleaned
+
+
+def _normalize_custom_topic_title(custom_topic_title: str | None) -> str | None:
+    if custom_topic_title is None:
+        return None
+    cleaned = custom_topic_title.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_TITLE_LENGTH:
+        raise TutorValidationError(f"Custom topic title must be {MAX_TITLE_LENGTH} characters or fewer.")
+    return cleaned
+
+
+def _normalize_language_slug(language_slug: str | None) -> str | None:
+    if language_slug is None:
+        return None
+    if language_slug not in VALID_LANGUAGE_SLUGS:
+        raise TutorValidationError("language_slug must be 'python' or 'cpp'.")
+    return language_slug
+
+
+def _validate_and_serialize_confirmed_concepts(db: Session, concept_slugs: list[str] | None) -> str:
+    if not concept_slugs:
+        return "[]"
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for raw in concept_slugs:
+        slug = raw.strip()
+        if not slug:
+            raise TutorValidationError("Confirmed concept slug cannot be blank.")
+        if slug not in seen:
+            seen.add(slug)
+            deduped.append(slug)
+
+    active_slugs = set(
+        db.execute(
+            select(Concept.slug).where(Concept.slug.in_(deduped), Concept.is_active.is_(True))
+        ).scalars()
+    )
+    missing = [slug for slug in deduped if slug not in active_slugs]
+    if missing:
+        raise TutorNotFoundError(f"Active canonical concept(s) not found: {', '.join(missing)}")
+    return json.dumps(deduped)
+
+
+def _serialize_custom_concept_labels(labels: list[str] | None) -> str:
+    if not labels:
+        return "[]"
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for raw in labels:
+        cleaned = raw.strip()
+        if not cleaned:
+            continue
+        if len(cleaned) > MAX_CUSTOM_CONCEPT_LABEL_LENGTH:
+            raise TutorValidationError(
+                f"Custom concept label must be {MAX_CUSTOM_CONCEPT_LABEL_LENGTH} characters or fewer."
+            )
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            deduped.append(cleaned)
+    if len(deduped) > MAX_CUSTOM_CONCEPT_LABELS:
+        raise TutorValidationError(f"At most {MAX_CUSTOM_CONCEPT_LABELS} custom concept labels are allowed.")
+    return json.dumps(deduped)
+
+
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def create_conversation(
+    db: Session,
+    *,
+    student_id: str,
+    title: str,
+    topic_id: str | None = None,
+    custom_topic_title: str | None = None,
+    language_slug: str | None = None,
+    confirmed_concept_slugs: list[str] | None = None,
+    custom_concept_labels: list[str] | None = None,
+) -> TopicConversation:
+    cleaned_title = _normalize_title(title)
+    cleaned_custom_topic = _normalize_custom_topic_title(custom_topic_title)
+    if topic_id is None and cleaned_custom_topic is None:
+        raise TutorValidationError("Either topic_id or a non-empty custom_topic_title is required.")
+    normalized_lang = _normalize_language_slug(language_slug)
+
+    _require_student(db, student_id)
+    if topic_id is not None:
+        _require_active_topic_id(db, topic_id)
+
+    concepts_json = _validate_and_serialize_confirmed_concepts(db, confirmed_concept_slugs)
+    custom_labels_json = _serialize_custom_concept_labels(custom_concept_labels)
+
+    conv = TopicConversation(
+        student_id=student_id,
+        topic_id=topic_id,
+        title=cleaned_title,
+        custom_topic_title=cleaned_custom_topic,
+        language_slug=normalized_lang,
+        detected_concept_slugs_json=concepts_json,
+        custom_concept_labels_json=custom_labels_json,
+    )
     with transaction_scope(db):
         db.add(conv)
         db.flush()
@@ -53,17 +169,62 @@ def get_conversation(db: Session, *, student_id: str, conversation_id: str) -> T
     return conv
 
 
+def rename_conversation(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+    title: str,
+) -> TopicConversation:
+    cleaned_title = _normalize_title(title)
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    with transaction_scope(db):
+        conv.title = cleaned_title
+        conv.updated_at = utc_now()
+        db.flush()
+    return conv
+
+
+def confirm_conversation_concepts(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+    concept_slugs: list[str],
+) -> TopicConversation:
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    concepts_json = _validate_and_serialize_confirmed_concepts(db, concept_slugs)
+    with transaction_scope(db):
+        conv.detected_concept_slugs_json = concepts_json
+        conv.updated_at = utc_now()
+        db.flush()
+    return conv
+
+
 def list_conversations(
     db: Session,
     *,
     student_id: str,
     topic_id: str | None = None,
+    language_slug: str | None = None,
+    q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[TopicConversation]:
     stmt = select(TopicConversation).where(TopicConversation.student_id == student_id)
     if topic_id is not None:
         stmt = stmt.where(TopicConversation.topic_id == topic_id)
+    if language_slug is not None:
+        normalized_lang = _normalize_language_slug(language_slug)
+        stmt = stmt.where(TopicConversation.language_slug == normalized_lang)
+    if q is not None and q.strip():
+        pattern = f"%{_escape_like(q.strip())}%"
+        stmt = stmt.where(
+            or_(
+                TopicConversation.title.ilike(pattern, escape="\\"),
+                TopicConversation.custom_topic_title.ilike(pattern, escape="\\"),
+            )
+        )
     stmt = stmt.order_by(TopicConversation.updated_at.desc(), TopicConversation.id.desc()).limit(limit).offset(offset)
     return list(db.execute(stmt).scalars().all())
 
@@ -155,18 +316,41 @@ def save_generated_lecture(
     db: Session,
     *,
     student_id: str,
-    topic_id: str,
     difficulty_level: str,
     content: dict,
     provenance: AIProvenance,
+    topic_id: str | None = None,
+    conversation_id: str | None = None,
+    custom_topic_title: str | None = None,
+    language_slug: str | None = None,
+    confirmed_concept_slugs: list[str] | None = None,
+    custom_concept_labels: list[str] | None = None,
 ) -> GeneratedLecture:
     if difficulty_level not in ("beginner", "intermediate", "advanced"):
         raise TutorValidationError("Invalid difficulty_level.")
-    _require_student_and_topic(db, student_id, topic_id)
+    cleaned_custom_topic = _normalize_custom_topic_title(custom_topic_title)
+    if topic_id is None and cleaned_custom_topic is None:
+        raise TutorValidationError("Either topic_id or a non-empty custom_topic_title is required.")
+    normalized_lang = _normalize_language_slug(language_slug)
+
+    _require_student(db, student_id)
+    if topic_id is not None:
+        _require_active_topic_id(db, topic_id)
+    if conversation_id is not None:
+        get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+
+    concepts_json = _validate_and_serialize_confirmed_concepts(db, confirmed_concept_slugs)
+    custom_labels_json = _serialize_custom_concept_labels(custom_concept_labels)
+
     lecture = GeneratedLecture(
         student_id=student_id,
         topic_id=topic_id,
+        conversation_id=conversation_id,
         difficulty_level=difficulty_level,
+        custom_topic_title=cleaned_custom_topic,
+        language_slug=normalized_lang,
+        detected_concept_slugs_json=concepts_json,
+        custom_concept_labels_json=custom_labels_json,
         content_json=json.dumps(content, sort_keys=True),
         provenance_json=provenance.model_dump_json(),
     )
@@ -180,13 +364,15 @@ def list_generated_lectures(
     db: Session,
     *,
     student_id: str,
-    topic_id: str,
+    topic_id: str | None = None,
+    conversation_id: str | None = None,
     difficulty_level: str | None = None,
 ) -> list[GeneratedLecture]:
-    stmt = select(GeneratedLecture).where(
-        GeneratedLecture.student_id == student_id,
-        GeneratedLecture.topic_id == topic_id,
-    )
+    stmt = select(GeneratedLecture).where(GeneratedLecture.student_id == student_id)
+    if topic_id is not None:
+        stmt = stmt.where(GeneratedLecture.topic_id == topic_id)
+    if conversation_id is not None:
+        stmt = stmt.where(GeneratedLecture.conversation_id == conversation_id)
     if difficulty_level is not None:
         stmt = stmt.where(GeneratedLecture.difficulty_level == difficulty_level)
     stmt = stmt.order_by(GeneratedLecture.created_at.desc(), GeneratedLecture.id.desc())
