@@ -4,9 +4,11 @@ import {
   type WorkspaceMode,
 } from "./routes.ts";
 import {
+  clampCodingDrawerHeight,
   clampLeftWidth,
   clampRightWidth,
   classifyViewport,
+  CODING_DRAWER_DEFAULT_HEIGHT,
   DEFAULT_WORKSPACE_LAYOUT,
   LEFT_PANEL_DEFAULT,
   RIGHT_PANEL_DEFAULT,
@@ -17,6 +19,12 @@ import {
 } from "./workspaceLayout.ts";
 
 export type WorkspaceLanguage = "python" | "cpp" | "language-neutral";
+export type CodingLanguage = "python" | "cpp";
+
+export const CODING_STARTER_CODE: Record<CodingLanguage, string> = {
+  python: 'def main():\n    print("Hello, Study Buddy!")\n\nif __name__ == "__main__":\n    main()\n',
+  cpp: '#include <iostream>\n\nint main() {\n    std::cout << "Hello, Study Buddy!" << std::endl;\n    return 0;\n}\n',
+};
 
 export interface WorkspaceState {
   pathname: string;
@@ -31,6 +39,13 @@ export interface WorkspaceState {
   rightCollapsed: boolean;
   rightWidth: number;
   activeRightTab: RightPanelTab;
+  codingDrawerOpen: boolean;
+  codingDrawerHeight: number;
+  codingDrawerMaximized: boolean;
+  codingLanguage: CodingLanguage;
+  codingBuffers: Record<CodingLanguage, string>;
+  codingStdin: string;
+  codingSaveTitle: string;
   mobileNavOpen: boolean;
   mobileRightOpen: boolean;
   viewport: ViewportClass;
@@ -49,9 +64,18 @@ export type WorkspaceAction =
   | { type: "SET_RIGHT_WIDTH"; width: number; viewportWidth?: number }
   | { type: "SET_RIGHT_TAB"; tab: RightPanelTab }
   | { type: "OPEN_RIGHT_PANEL_TAB"; tab: RightPanelTab }
+  | { type: "TOGGLE_CODING_DRAWER" }
+  | { type: "SET_CODING_DRAWER_OPEN"; open: boolean }
+  | { type: "SET_CODING_DRAWER_HEIGHT"; height: number; viewportHeight?: number }
+  | { type: "TOGGLE_CODING_DRAWER_MAXIMIZED" }
+  | { type: "SET_CODING_DRAWER_MAXIMIZED"; maximized: boolean }
+  | { type: "SET_CODING_LANGUAGE"; language: CodingLanguage }
+  | { type: "SET_CODING_CODE"; language: CodingLanguage; code: string }
+  | { type: "SET_CODING_STDIN"; stdin: string }
+  | { type: "SET_CODING_SAVE_TITLE"; title: string }
   | { type: "SET_MOBILE_NAV_OPEN"; open: boolean }
   | { type: "SET_MOBILE_RIGHT_OPEN"; open: boolean }
-  | { type: "SET_VIEWPORT"; width: number };
+  | { type: "SET_VIEWPORT"; width: number; height?: number };
 
 export function normalizeWorkspaceLanguage(lang?: string | null): WorkspaceLanguage {
   if (lang === "python" || lang === "cpp") {
@@ -84,11 +108,13 @@ export function createInitialWorkspaceState(
   options?: {
     preferredLanguage?: string | null;
     viewportWidth?: number;
+    viewportHeight?: number;
     layout?: Partial<PersistedWorkspaceLayout>;
   },
 ): WorkspaceState {
   const resolved = resolveWorkspaceLocation(pathname);
   const viewportWidth = options?.viewportWidth ?? 1280;
+  const viewportHeight = options?.viewportHeight;
   const viewport = classifyViewport(viewportWidth);
   const leftCollapsed = options?.layout?.leftCollapsed ?? DEFAULT_WORKSPACE_LAYOUT.leftCollapsed;
   let rightCollapsed = options?.layout?.rightCollapsed ?? DEFAULT_WORKSPACE_LAYOUT.rightCollapsed;
@@ -105,12 +131,14 @@ export function createInitialWorkspaceState(
     viewport === "mobile" ? undefined : viewportWidth,
     leftCollapsed ? 0 : leftWidth,
   );
+  const selectedLanguage = normalizeWorkspaceLanguage(options?.preferredLanguage ?? "python");
+  const codingLanguage: CodingLanguage = selectedLanguage === "cpp" ? "cpp" : "python";
   return {
     pathname: resolved.normalizedPath,
     activeRoute: resolved.route,
     activeMode: resolved.mode,
     isCompatibilityRoute: resolved.isCompatibilityRoute,
-    selectedLanguage: normalizeWorkspaceLanguage(options?.preferredLanguage ?? "python"),
+    selectedLanguage,
     selectedTopicSlug: resolved.topicSlug,
     selectedConceptSlug: null,
     leftCollapsed,
@@ -118,6 +146,17 @@ export function createInitialWorkspaceState(
     rightCollapsed,
     rightWidth,
     activeRightTab: options?.layout?.activeRightTab ?? DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
+    codingDrawerOpen: options?.layout?.codingDrawerOpen ?? DEFAULT_WORKSPACE_LAYOUT.codingDrawerOpen,
+    codingDrawerHeight: clampCodingDrawerHeight(
+      options?.layout?.codingDrawerHeight ?? CODING_DRAWER_DEFAULT_HEIGHT,
+      viewportHeight,
+    ),
+    codingDrawerMaximized:
+      options?.layout?.codingDrawerMaximized ?? DEFAULT_WORKSPACE_LAYOUT.codingDrawerMaximized,
+    codingLanguage,
+    codingBuffers: { ...CODING_STARTER_CODE },
+    codingStdin: "",
+    codingSaveTitle: "",
     mobileNavOpen: false,
     mobileRightOpen: false,
     viewport,
@@ -140,7 +179,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       };
     }
     case "SET_LANGUAGE":
-      return { ...state, selectedLanguage: action.language };
+      return {
+        ...state,
+        selectedLanguage: action.language,
+        codingLanguage:
+          action.language === "python" || action.language === "cpp"
+            ? action.language
+            : state.codingLanguage,
+      };
     case "SET_TOPIC_SLUG":
       return { ...state, selectedTopicSlug: action.topicSlug };
     case "SET_CONCEPT_SLUG":
@@ -227,6 +273,57 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         rightCollapsed: false,
         leftCollapsed: state.viewport === "tablet" ? true : state.leftCollapsed,
       };
+    case "TOGGLE_CODING_DRAWER":
+      return {
+        ...state,
+        codingDrawerOpen: !state.codingDrawerOpen,
+        codingDrawerMaximized: state.codingDrawerOpen ? false : state.codingDrawerMaximized,
+      };
+    case "SET_CODING_DRAWER_OPEN":
+      return {
+        ...state,
+        codingDrawerOpen: action.open,
+        codingDrawerMaximized: action.open ? state.codingDrawerMaximized : false,
+      };
+    case "SET_CODING_DRAWER_HEIGHT":
+      return {
+        ...state,
+        codingDrawerHeight: clampCodingDrawerHeight(action.height, action.viewportHeight),
+      };
+    case "TOGGLE_CODING_DRAWER_MAXIMIZED":
+      return {
+        ...state,
+        codingDrawerOpen: true,
+        codingDrawerMaximized: !state.codingDrawerMaximized,
+      };
+    case "SET_CODING_DRAWER_MAXIMIZED":
+      return {
+        ...state,
+        codingDrawerMaximized: action.maximized,
+      };
+    case "SET_CODING_LANGUAGE":
+      return {
+        ...state,
+        codingLanguage: action.language,
+      };
+    case "SET_CODING_CODE":
+      return {
+        ...state,
+        codingBuffers: {
+          ...state.codingBuffers,
+          [action.language]: action.code,
+        },
+      };
+    case "SET_CODING_STDIN":
+      return {
+        ...state,
+        codingStdin: action.stdin,
+      };
+    case "SET_CODING_SAVE_TITLE":
+      return {
+        ...state,
+        codingSaveTitle: action.title,
+      };
     case "SET_MOBILE_NAV_OPEN":
       return {
         ...state,
@@ -257,6 +354,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           nextViewport === "mobile"
             ? state.rightWidth
             : clampRightWidth(state.rightWidth, action.width, state.leftCollapsed ? 0 : state.leftWidth),
+        codingDrawerHeight: clampCodingDrawerHeight(state.codingDrawerHeight, action.height),
       };
     }
     default:

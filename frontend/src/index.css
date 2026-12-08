@@ -273,9 +273,19 @@ body {
   opacity: 0.8;
 }
 
+.workspace-center-column {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
 .workspace-center {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 1rem 1.25rem;
@@ -403,6 +413,100 @@ body {
 .workspace-compact .tutor-lecture-layout,
 .workspace-compact .tutor-chat-layout {
   grid-template-columns: 1fr;
+}
+
+/* Integrated Coding Lab Bottom Drawer */
+.workspace-coding-drawer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-strong);
+  min-height: 200px;
+  max-height: 600px;
+  overflow: hidden;
+}
+
+.workspace-coding-drawer-maximized {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  height: 100%;
+  max-height: none;
+  border-top: none;
+}
+
+.workspace-h-splitter {
+  height: 6px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  background-color: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.workspace-h-splitter:hover,
+.workspace-h-splitter:focus-visible {
+  background-color: var(--accent-color);
+}
+
+.workspace-coding-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-surface-muted);
+  flex-wrap: wrap;
+}
+
+.workspace-coding-drawer-title-group,
+.workspace-coding-drawer-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.workspace-coding-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+}
+
+.coding-lab-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.coding-lab-actions,
+.coding-lab-save-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.coding-lab-inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.coding-lab-sandbox-banner {
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--status-warn);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-muted);
+  font-size: 0.88rem;
 }
 
 .workspace-home-hero {

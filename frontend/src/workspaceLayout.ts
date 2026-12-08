@@ -8,6 +8,11 @@ export const RIGHT_PANEL_MIN = 280;
 export const RIGHT_PANEL_MAX = 420;
 export const RIGHT_PANEL_DEFAULT = 320;
 
+export const CODING_DRAWER_MIN_HEIGHT = 200;
+export const CODING_DRAWER_MAX_HEIGHT = 600;
+export const CODING_DRAWER_DEFAULT_HEIGHT = 320;
+export const CENTER_CONTENT_MIN_HEIGHT = 180;
+
 export const CENTER_PANEL_MIN = 420;
 
 export const BREAKPOINT_DESKTOP = 1280;
@@ -33,6 +38,9 @@ export interface PersistedWorkspaceLayout {
   rightCollapsed: boolean;
   rightWidth: number;
   activeRightTab: RightPanelTab;
+  codingDrawerOpen: boolean;
+  codingDrawerHeight: number;
+  codingDrawerMaximized: boolean;
 }
 
 export const DEFAULT_WORKSPACE_LAYOUT: PersistedWorkspaceLayout = {
@@ -41,6 +49,9 @@ export const DEFAULT_WORKSPACE_LAYOUT: PersistedWorkspaceLayout = {
   rightCollapsed: true,
   rightWidth: RIGHT_PANEL_DEFAULT,
   activeRightTab: "temp-chat",
+  codingDrawerOpen: false,
+  codingDrawerHeight: CODING_DRAWER_DEFAULT_HEIGHT,
+  codingDrawerMaximized: false,
 };
 
 export function classifyViewport(width: number): ViewportClass {
@@ -79,6 +90,19 @@ export function clampRightWidth(
     maxAllowed = Math.max(RIGHT_PANEL_MIN, Math.min(RIGHT_PANEL_MAX, Math.floor(budget)));
   }
   return Math.max(RIGHT_PANEL_MIN, Math.min(maxAllowed, safeWidth));
+}
+
+export function clampCodingDrawerHeight(
+  height: number,
+  viewportHeight?: number,
+): number {
+  const safeHeight = Number.isFinite(height) ? Math.round(height) : CODING_DRAWER_DEFAULT_HEIGHT;
+  let maxAllowed = CODING_DRAWER_MAX_HEIGHT;
+  if (typeof viewportHeight === "number" && Number.isFinite(viewportHeight)) {
+    const budget = viewportHeight - CENTER_CONTENT_MIN_HEIGHT - 50;
+    maxAllowed = Math.max(CODING_DRAWER_MIN_HEIGHT, Math.min(CODING_DRAWER_MAX_HEIGHT, Math.floor(budget)));
+  }
+  return Math.max(CODING_DRAWER_MIN_HEIGHT, Math.min(maxAllowed, safeHeight));
 }
 
 export function resizeByKeyboard(
@@ -127,6 +151,29 @@ export function resizeRightByKeyboard(
   return null;
 }
 
+export function resizeVerticalByKeyboard(
+  currentHeight: number,
+  key: string,
+  shiftKey: boolean,
+  min: number,
+  max: number,
+): number | null {
+  const step = shiftKey ? 60 : 20;
+  if (key === "ArrowUp") {
+    return Math.min(max, Math.max(min, currentHeight + step));
+  }
+  if (key === "ArrowDown") {
+    return Math.min(max, Math.max(min, currentHeight - step));
+  }
+  if (key === "Home") {
+    return min;
+  }
+  if (key === "End") {
+    return max;
+  }
+  return null;
+}
+
 export interface InputTargetLike {
   tagName?: string;
   isContentEditable?: boolean;
@@ -164,6 +211,14 @@ export function loadWorkspaceLayout(
       rightCollapsed: typeof parsed.rightCollapsed === "boolean" ? parsed.rightCollapsed : DEFAULT_WORKSPACE_LAYOUT.rightCollapsed,
       rightWidth: clampRightWidth(typeof parsed.rightWidth === "number" ? parsed.rightWidth : RIGHT_PANEL_DEFAULT),
       activeRightTab: isRightPanelTab(parsed.activeRightTab) ? parsed.activeRightTab : DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
+      codingDrawerOpen: typeof parsed.codingDrawerOpen === "boolean" ? parsed.codingDrawerOpen : DEFAULT_WORKSPACE_LAYOUT.codingDrawerOpen,
+      codingDrawerHeight: clampCodingDrawerHeight(
+        typeof parsed.codingDrawerHeight === "number" ? parsed.codingDrawerHeight : CODING_DRAWER_DEFAULT_HEIGHT,
+      ),
+      codingDrawerMaximized:
+        typeof parsed.codingDrawerMaximized === "boolean"
+          ? parsed.codingDrawerMaximized
+          : DEFAULT_WORKSPACE_LAYOUT.codingDrawerMaximized,
     };
   } catch {
     return { ...DEFAULT_WORKSPACE_LAYOUT };
@@ -176,13 +231,16 @@ export function saveWorkspaceLayout(
 ): void {
   if (!storage) return;
   try {
-    // Persist non-sensitive UI chrome only — never transcripts, code, or student evidence.
+    // Persist non-sensitive UI chrome only — never transcripts, code buffers, or student evidence.
     const sanitized: PersistedWorkspaceLayout = {
       leftCollapsed: Boolean(layout.leftCollapsed),
       leftWidth: clampLeftWidth(layout.leftWidth),
       rightCollapsed: Boolean(layout.rightCollapsed),
       rightWidth: clampRightWidth(layout.rightWidth),
       activeRightTab: isRightPanelTab(layout.activeRightTab) ? layout.activeRightTab : DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
+      codingDrawerOpen: Boolean(layout.codingDrawerOpen),
+      codingDrawerHeight: clampCodingDrawerHeight(layout.codingDrawerHeight),
+      codingDrawerMaximized: Boolean(layout.codingDrawerMaximized),
     };
     storage.setItem(WORKSPACE_LAYOUT_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {

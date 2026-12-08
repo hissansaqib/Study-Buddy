@@ -16,6 +16,7 @@ import {
   createInitialWorkspaceState,
   normalizeWorkspaceLanguage,
   workspaceReducer,
+  type CodingLanguage,
   type WorkspaceLanguage,
   type WorkspaceState,
 } from "./workspaceState.ts";
@@ -33,6 +34,15 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setRightWidth: (width: number) => void;
   setRightTab: (tab: RightPanelTab) => void;
   openRightPanelTab: (tab: RightPanelTab) => void;
+  toggleCodingDrawer: () => void;
+  setCodingDrawerOpen: (open: boolean) => void;
+  setCodingDrawerHeight: (height: number) => void;
+  toggleCodingDrawerMaximized: () => void;
+  setCodingDrawerMaximized: (maximized: boolean) => void;
+  setCodingLanguage: (language: CodingLanguage) => void;
+  setCodingCode: (language: CodingLanguage, code: string) => void;
+  setCodingStdin: (stdin: string) => void;
+  setCodingSaveTitle: (title: string) => void;
   setMobileNavOpen: (open: boolean) => void;
   setMobileRightOpen: (open: boolean) => void;
 }
@@ -54,6 +64,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
         {
           preferredLanguage: preferredLanguage ?? "python",
           viewportWidth: typeof window !== "undefined" ? window.innerWidth : 1280,
+          viewportHeight: typeof window !== "undefined" ? window.innerHeight : 900,
           layout: loadWorkspaceLayout(),
         },
       ),
@@ -70,7 +81,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       dispatch({ type: "NAVIGATE", pathname: window.location.pathname });
     };
     const onResize = () => {
-      dispatch({ type: "SET_VIEWPORT", width: window.innerWidth });
+      dispatch({ type: "SET_VIEWPORT", width: window.innerWidth, height: window.innerHeight });
     };
     window.addEventListener("popstate", onPopState);
     window.addEventListener("resize", onResize);
@@ -87,8 +98,20 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       rightCollapsed: state.rightCollapsed,
       rightWidth: state.rightWidth,
       activeRightTab: state.activeRightTab,
+      codingDrawerOpen: state.codingDrawerOpen,
+      codingDrawerHeight: state.codingDrawerHeight,
+      codingDrawerMaximized: state.codingDrawerMaximized,
     });
-  }, [state.leftCollapsed, state.leftWidth, state.rightCollapsed, state.rightWidth, state.activeRightTab]);
+  }, [
+    state.leftCollapsed,
+    state.leftWidth,
+    state.rightCollapsed,
+    state.rightWidth,
+    state.activeRightTab,
+    state.codingDrawerOpen,
+    state.codingDrawerHeight,
+    state.codingDrawerMaximized,
+  ]);
 
   const navigate = useCallback((path: string) => {
     if (typeof window !== "undefined" && window.location.pathname !== path) {
@@ -149,6 +172,46 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
     dispatch({ type: "OPEN_RIGHT_PANEL_TAB", tab });
   }, []);
 
+  const toggleCodingDrawer = useCallback(() => {
+    dispatch({ type: "TOGGLE_CODING_DRAWER" });
+  }, []);
+
+  const setCodingDrawerOpen = useCallback((open: boolean) => {
+    dispatch({ type: "SET_CODING_DRAWER_OPEN", open });
+  }, []);
+
+  const setCodingDrawerHeight = useCallback((height: number) => {
+    dispatch({
+      type: "SET_CODING_DRAWER_HEIGHT",
+      height,
+      viewportHeight: typeof window !== "undefined" ? window.innerHeight : undefined,
+    });
+  }, []);
+
+  const toggleCodingDrawerMaximized = useCallback(() => {
+    dispatch({ type: "TOGGLE_CODING_DRAWER_MAXIMIZED" });
+  }, []);
+
+  const setCodingDrawerMaximized = useCallback((maximized: boolean) => {
+    dispatch({ type: "SET_CODING_DRAWER_MAXIMIZED", maximized });
+  }, []);
+
+  const setCodingLanguage = useCallback((language: CodingLanguage) => {
+    dispatch({ type: "SET_CODING_LANGUAGE", language });
+  }, []);
+
+  const setCodingCode = useCallback((language: CodingLanguage, code: string) => {
+    dispatch({ type: "SET_CODING_CODE", language, code });
+  }, []);
+
+  const setCodingStdin = useCallback((stdin: string) => {
+    dispatch({ type: "SET_CODING_STDIN", stdin });
+  }, []);
+
+  const setCodingSaveTitle = useCallback((title: string) => {
+    dispatch({ type: "SET_CODING_SAVE_TITLE", title });
+  }, []);
+
   const setMobileNavOpen = useCallback((open: boolean) => {
     dispatch({ type: "SET_MOBILE_NAV_OPEN", open });
   }, []);
@@ -172,6 +235,15 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setRightWidth,
       setRightTab,
       openRightPanelTab,
+      toggleCodingDrawer,
+      setCodingDrawerOpen,
+      setCodingDrawerHeight,
+      toggleCodingDrawerMaximized,
+      setCodingDrawerMaximized,
+      setCodingLanguage,
+      setCodingCode,
+      setCodingStdin,
+      setCodingSaveTitle,
       setMobileNavOpen,
       setMobileRightOpen,
     }),
@@ -189,6 +261,15 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setRightWidth,
       setRightTab,
       openRightPanelTab,
+      toggleCodingDrawer,
+      setCodingDrawerOpen,
+      setCodingDrawerHeight,
+      toggleCodingDrawerMaximized,
+      setCodingDrawerMaximized,
+      setCodingLanguage,
+      setCodingCode,
+      setCodingStdin,
+      setCodingSaveTitle,
       setMobileNavOpen,
       setMobileRightOpen,
     ],

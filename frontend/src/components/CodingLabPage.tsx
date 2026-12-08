@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   createCodeLibraryEntry,
   executeCodingLab,
@@ -6,6 +6,7 @@ import {
   type CodingLabExecuteResponse,
   type CodingLabStatusResponse,
 } from "../api/client.ts";
+import { CODING_STARTER_CODE, type CodingLanguage } from "../workspaceState.ts";
 import { type CodingLabHandoff } from "./CodeLibraryPage.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
 import { HintPanel } from "./HintPanel.tsx";
@@ -15,12 +16,17 @@ interface CodingLabPageProps {
   apiBase: string;
   handoffCode?: CodingLabHandoff | null;
   onConsumeHandoff?: () => void;
+  compact?: boolean;
+  showHints?: boolean;
+  language?: CodingLanguage;
+  onLanguageChange?: (language: CodingLanguage) => void;
+  code?: string;
+  onCodeChange?: (code: string) => void;
+  stdin?: string;
+  onStdinChange?: (stdin: string) => void;
+  saveTitle?: string;
+  onSaveTitleChange?: (title: string) => void;
 }
-
-const STARTER_CODE: Record<"python" | "cpp", string> = {
-  python: 'def main():\n    print("Hello, Study Buddy!")\n\nif __name__ == "__main__":\n    main()\n',
-  cpp: '#include <iostream>\n\nint main() {\n    std::cout << "Hello, Study Buddy!" << std::endl;\n    return 0;\n}\n',
-};
 
 function generateIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -29,31 +35,90 @@ function generateIdempotencyKey(): string {
   return `exec-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }: CodingLabPageProps) {
+export function CodingLabPage({
+  apiBase,
+  handoffCode = null,
+  onConsumeHandoff,
+  compact = false,
+  showHints = true,
+  language,
+  onLanguageChange,
+  code: controlledCode,
+  onCodeChange,
+  stdin: controlledStdin,
+  onStdinChange,
+  saveTitle: controlledSaveTitle,
+  onSaveTitleChange,
+}: CodingLabPageProps) {
+  const uid = useId();
   const [statusInfo, setStatusInfo] = useState<CodingLabStatusResponse | null>(null);
   const [statusLoading, setStatusLoading] = useState<boolean>(true);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  const [languageSlug, setLanguageSlug] = useState<"python" | "cpp">("python");
-  const [code, setCode] = useState<string>(STARTER_CODE.python);
-  const [stdin, setStdin] = useState<string>("");
+  const [internalLanguage, setInternalLanguage] = useState<CodingLanguage>("python");
+  const [internalCode, setInternalCode] = useState<string>(CODING_STARTER_CODE.python);
+  const [internalStdin, setInternalStdin] = useState<string>("");
+  const [internalSaveTitle, setInternalSaveTitle] = useState<string>("");
+
+  const languageSlug = language ?? internalLanguage;
+  const code = controlledCode ?? internalCode;
+  const stdin = controlledStdin ?? internalStdin;
+  const saveTitle = controlledSaveTitle ?? internalSaveTitle;
+
+  const updateLanguage = (nextLang: CodingLanguage) => {
+    if (onLanguageChange) {
+      onLanguageChange(nextLang);
+    } else {
+      setInternalLanguage(nextLang);
+      setInternalCode(CODING_STARTER_CODE[nextLang]);
+    }
+  };
+
+  const updateCode = (nextCode: string, targetLang: CodingLanguage = languageSlug) => {
+    if (onCodeChange) {
+      onCodeChange(nextCode);
+    } else {
+      setInternalCode(nextCode);
+    }
+    void targetLang;
+  };
+
+  const updateStdin = (nextStdin: string) => {
+    if (onStdinChange) {
+      onStdinChange(nextStdin);
+    } else {
+      setInternalStdin(nextStdin);
+    }
+  };
+
+  const updateSaveTitle = (nextTitle: string) => {
+    if (onSaveTitleChange) {
+      onSaveTitleChange(nextTitle);
+    } else {
+      setInternalSaveTitle(nextTitle);
+    }
+  };
+
   const [running, setRunning] = useState<boolean>(false);
   const [execError, setExecError] = useState<string | null>(null);
   const [result, setResult] = useState<CodingLabExecuteResponse | null>(null);
   const [pendingConfirmHandoff, setPendingConfirmHandoff] = useState<CodingLabHandoff | null>(null);
-  const [saveTitle, setSaveTitle] = useState<string>("");
   const [savingToLib, setSavingToLib] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!handoffCode) return;
-    const isDirty = code.trim().length > 0 && code !== STARTER_CODE[languageSlug];
+    const isDirty = code.trim().length > 0 && code !== CODING_STARTER_CODE[languageSlug];
     if (isDirty) {
       setPendingConfirmHandoff(handoffCode);
     } else {
-      setLanguageSlug(handoffCode.language_slug);
-      setCode(handoffCode.code);
-      setSaveTitle(handoffCode.title);
+      if (onLanguageChange) {
+        onLanguageChange(handoffCode.language_slug);
+      } else {
+        setInternalLanguage(handoffCode.language_slug);
+      }
+      updateCode(handoffCode.code, handoffCode.language_slug);
+      updateSaveTitle(handoffCode.title);
       setResult(null);
       setExecError(null);
       onConsumeHandoff?.();
@@ -62,9 +127,13 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
 
   const confirmReplaceWithHandoff = () => {
     if (!pendingConfirmHandoff) return;
-    setLanguageSlug(pendingConfirmHandoff.language_slug);
-    setCode(pendingConfirmHandoff.code);
-    setSaveTitle(pendingConfirmHandoff.title);
+    if (onLanguageChange) {
+      onLanguageChange(pendingConfirmHandoff.language_slug);
+    } else {
+      setInternalLanguage(pendingConfirmHandoff.language_slug);
+    }
+    updateCode(pendingConfirmHandoff.code, pendingConfirmHandoff.language_slug);
+    updateSaveTitle(pendingConfirmHandoff.title);
     setResult(null);
     setExecError(null);
     setPendingConfirmHandoff(null);
@@ -117,9 +186,8 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
     void loadStatus();
   }, [apiBase]);
 
-  const handleLanguageChange = (nextLang: "python" | "cpp") => {
-    setLanguageSlug(nextLang);
-    setCode(STARTER_CODE[nextLang]);
+  const handleLanguageChange = (nextLang: CodingLanguage) => {
+    updateLanguage(nextLang);
     setResult(null);
     setExecError(null);
   };
@@ -156,69 +224,89 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
     return <StatusState variant="error" title="Coding Lab unavailable" message={statusError} actionLabel="Retry" onAction={() => void loadStatus()} />;
   }
 
+  const langSelectId = `coding-lab-language-${uid}`;
+  const titleInputId = `coding-lab-title-${uid}`;
+  const stdinId = `coding-lab-stdin-${uid}`;
+
   return (
-    <section className="page-section" aria-label="Coding Lab">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap", marginBottom: "1rem" }}>
-        <div>
-          <h2 style={{ margin: 0 }}>Coding Lab</h2>
-          <p style={{ margin: "0.25rem 0 0", opacity: 0.8 }}>
-            Isolated C++20 and Python 3.12 practice workspace.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-          <label>
-            Language:{" "}
+    <section
+      className={`page-section${compact ? " workspace-compact coding-drawer-inner" : ""}`}
+      aria-label="Coding Lab"
+    >
+      <div className="coding-lab-toolbar">
+        {!compact && (
+          <div>
+            <h2 style={{ margin: 0 }}>Coding Lab</h2>
+            <p style={{ margin: "0.25rem 0 0", opacity: 0.8 }}>
+              Isolated C++20 and Python 3.12 practice workspace.
+            </p>
+          </div>
+        )}
+        <div className="coding-lab-actions">
+          <label htmlFor={langSelectId} className="coding-lab-inline-label">
+            <span>Language:</span>
             <select
-              aria-label="Select programming language"
+              id={langSelectId}
+              name="coding_language"
+              className="workspace-select"
               value={languageSlug}
-              onChange={(e) => handleLanguageChange(e.target.value as "python" | "cpp")}
+              onChange={(e) => handleLanguageChange(e.target.value as CodingLanguage)}
               disabled={running}
             >
               <option value="python">Python 3.12</option>
               <option value="cpp">C++20</option>
             </select>
           </label>
-          <button type="button" onClick={() => setCode("")} disabled={running}>
+          <button type="button" className="workspace-icon-btn" onClick={() => updateCode("")} disabled={running}>
             Clear
           </button>
-          <button type="button" onClick={() => void handleRun()} disabled={running || !statusInfo?.available}>
+          <button
+            type="button"
+            className="workspace-primary-btn"
+            onClick={() => void handleRun()}
+            disabled={running || !statusInfo?.available}
+          >
             {running ? "Running..." : "Run Code"}
           </button>
         </div>
       </div>
 
       {pendingConfirmHandoff && (
-        <div role="alert" style={{ padding: "0.75rem", marginBottom: "1rem", border: "1px solid currentColor", borderRadius: "6px" }}>
+        <div role="alert" style={{ padding: "0.75rem", marginBottom: "0.75rem", border: "1px solid currentColor", borderRadius: "6px" }}>
           <strong>Replace unsaved code?</strong> Loading &ldquo;{pendingConfirmHandoff.title}&rdquo; ({pendingConfirmHandoff.language_slug}) will replace your current editor buffer.
           <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
-            <button type="button" onClick={confirmReplaceWithHandoff}>Confirm Replace</button>
-            <button type="button" onClick={cancelHandoff}>Cancel</button>
+            <button type="button" className="workspace-primary-btn" onClick={confirmReplaceWithHandoff}>Confirm Replace</button>
+            <button type="button" className="workspace-icon-btn" onClick={cancelHandoff}>Cancel</button>
           </div>
         </div>
       )}
 
       {saveMessage && (
-        <div role="status" style={{ padding: "0.75rem", marginBottom: "1rem", border: "1px solid currentColor", borderRadius: "6px" }}>
+        <div role="status" style={{ padding: "0.65rem", marginBottom: "0.75rem", border: "1px solid currentColor", borderRadius: "6px" }}>
           {saveMessage}
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+      <div className="coding-lab-save-row">
+        <label htmlFor={titleInputId} className="workspace-sr-label">
+          Library entry title
+        </label>
         <input
+          id={titleInputId}
+          name="coding_library_title"
           type="text"
-          aria-label="Library entry title"
           placeholder="Title to save in library..."
           value={saveTitle}
-          onChange={(e) => setSaveTitle(e.target.value)}
+          onChange={(e) => updateSaveTitle(e.target.value)}
           disabled={savingToLib}
         />
-        <button type="button" onClick={() => void handleSaveToLibrary()} disabled={savingToLib}>
+        <button type="button" className="workspace-icon-btn" onClick={() => void handleSaveToLibrary()} disabled={savingToLib}>
           {savingToLib ? "Saving..." : "Save to Library"}
         </button>
       </div>
 
       {statusInfo && !statusInfo.available && (
-        <div role="status" style={{ padding: "0.75rem", marginBottom: "1rem", border: "1px solid currentColor", borderRadius: "6px" }}>
+        <div role="status" className="coding-lab-sandbox-banner">
           <strong>Execution Sandbox Unavailable:</strong> {statusInfo.reason}
         </div>
       )}
@@ -226,27 +314,28 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
       <CodeMirrorEditor
         value={code}
         language={languageSlug}
-        onChange={setCode}
+        onChange={(next) => updateCode(next)}
         disabled={running}
       />
 
-      <div style={{ marginTop: "0.75rem" }}>
-        <label style={{ display: "block", marginBottom: "0.25rem" }}>
+      <div style={{ marginTop: "0.65rem" }}>
+        <label htmlFor={stdinId} style={{ display: "block", marginBottom: "0.25rem", fontSize: "0.85rem" }}>
           Standard Input (stdin):
         </label>
         <textarea
-          aria-label="Standard input"
+          id={stdinId}
+          name="coding_stdin"
           rows={2}
           style={{ width: "100%" }}
           value={stdin}
-          onChange={(e) => setStdin(e.target.value)}
+          onChange={(e) => updateStdin(e.target.value)}
           disabled={running}
           placeholder="Optional stdin..."
         />
       </div>
 
       {execError && (
-        <div role="alert" style={{ marginTop: "0.75rem", padding: "0.75rem", border: "1px solid currentColor", borderRadius: "6px" }}>
+        <div role="alert" style={{ marginTop: "0.65rem", padding: "0.65rem", border: "1px solid currentColor", borderRadius: "6px" }}>
           {execError}
         </div>
       )}
@@ -255,19 +344,19 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
         <div
           aria-label="Execution Output"
           style={{
-            marginTop: "1rem",
-            padding: "0.75rem",
+            marginTop: "0.75rem",
+            padding: "0.65rem",
             border: "1px solid var(--border-color, #ccc)",
             borderRadius: "6px",
           }}
         >
-          <div style={{ marginBottom: "0.5rem" }}>
+          <div style={{ marginBottom: "0.4rem" }}>
             <strong>Status:</strong> {result.status}
             {result.exit_code !== null ? ` (exit code ${result.exit_code})` : ""}
             {` · ${result.duration_ms} ms`}
           </div>
           {result.error_message && (
-            <div style={{ marginBottom: "0.5rem" }}>
+            <div style={{ marginBottom: "0.4rem" }}>
               <strong>Error:</strong> {result.error_message}
             </div>
           )}
@@ -286,7 +375,7 @@ export function CodingLabPage({ apiBase, handoffCode = null, onConsumeHandoff }:
         </div>
       )}
 
-      <HintPanel apiBase={apiBase} defaultLanguage={languageSlug} />
+      {showHints && <HintPanel apiBase={apiBase} defaultLanguage={languageSlug} />}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import { isTextInputTarget } from "../../workspaceLayout.ts";
 import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
+import { WorkspaceCodingDrawer } from "./WorkspaceCodingDrawer.tsx";
 import { WorkspaceLeftNav } from "./WorkspaceLeftNav.tsx";
 import { WorkspaceRightPanel } from "./WorkspaceRightPanel.tsx";
 import { WorkspaceTopBar } from "./WorkspaceTopBar.tsx";
@@ -14,6 +15,8 @@ interface WorkspaceShellProps {
   onToggleTheme: () => void;
   backend: BackendState;
   onRetryBackend: () => void;
+  handoffCode: CodingLabHandoff | null;
+  onConsumeHandoff: () => void;
   onOpenInCodingLab: (handoff: CodingLabHandoff) => void;
   children: ReactNode;
 }
@@ -24,6 +27,8 @@ export function WorkspaceShell({
   onToggleTheme,
   backend,
   onRetryBackend,
+  handoffCode,
+  onConsumeHandoff,
   onOpenInCodingLab,
   children,
 }: WorkspaceShellProps) {
@@ -35,10 +40,12 @@ export function WorkspaceShell({
     viewport,
     toggleLeftPanel,
     toggleRightPanel,
+    toggleCodingDrawer,
   } = useWorkspace();
 
   const navToggleRef = useRef<HTMLButtonElement | null>(null);
   const rightToggleRef = useRef<HTMLButtonElement | null>(null);
+  const codingToggleRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -51,11 +58,14 @@ export function WorkspaceShell({
       } else if (e.key === ".") {
         e.preventDefault();
         toggleRightPanel();
+      } else if (lower === "j") {
+        e.preventDefault();
+        toggleCodingDrawer();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleLeftPanel, toggleRightPanel]);
+  }, [toggleLeftPanel, toggleRightPanel, toggleCodingDrawer]);
 
   return (
     <div className={`workspace-root workspace-viewport-${viewport}`}>
@@ -70,41 +80,51 @@ export function WorkspaceShell({
         onRetryBackend={onRetryBackend}
         navToggleRef={navToggleRef}
         rightToggleRef={rightToggleRef}
+        codingToggleRef={codingToggleRef}
       />
 
       <div className="workspace-body">
         <WorkspaceLeftNav navToggleRef={navToggleRef} />
 
-        <main id="workspace-main" className="workspace-center" tabIndex={-1}>
-          {activeRoute && (
-            <div className="workspace-center-header">
-              <div>
-                <h1 className="workspace-page-title">
-                  {activeRoute.navLabel ?? activeRoute.label}
-                </h1>
-                <p className="muted workspace-page-desc">{activeRoute.description}</p>
+        <div className="workspace-center-column">
+          <main id="workspace-main" className="workspace-center" tabIndex={-1}>
+            {activeRoute && (
+              <div className="workspace-center-header">
+                <div>
+                  <h1 className="workspace-page-title">
+                    {activeRoute.navLabel ?? activeRoute.label}
+                  </h1>
+                  <p className="muted workspace-page-desc">{activeRoute.description}</p>
+                </div>
+                <div className="workspace-context-badges">
+                  <span className="badge">
+                    Language:{" "}
+                    {selectedLanguage === "python"
+                      ? "Python 3.12"
+                      : selectedLanguage === "cpp"
+                        ? "C++20"
+                        : "Language-Neutral"}
+                  </span>
+                  {selectedTopicSlug && (
+                    <span className="badge">Topic: {selectedTopicSlug}</span>
+                  )}
+                  {selectedConceptSlug && (
+                    <span className="badge">Concept: {selectedConceptSlug}</span>
+                  )}
+                </div>
               </div>
-              <div className="workspace-context-badges">
-                <span className="badge">
-                  Language:{" "}
-                  {selectedLanguage === "python"
-                    ? "Python 3.12"
-                    : selectedLanguage === "cpp"
-                      ? "C++20"
-                      : "Language-Neutral"}
-                </span>
-                {selectedTopicSlug && (
-                  <span className="badge">Topic: {selectedTopicSlug}</span>
-                )}
-                {selectedConceptSlug && (
-                  <span className="badge">Concept: {selectedConceptSlug}</span>
-                )}
-              </div>
-            </div>
-          )}
+            )}
 
-          <div className="workspace-center-body">{children}</div>
-        </main>
+            <div className="workspace-center-body">{children}</div>
+          </main>
+
+          <WorkspaceCodingDrawer
+            apiBase={apiBase}
+            handoffCode={handoffCode}
+            onConsumeHandoff={onConsumeHandoff}
+            codingToggleRef={codingToggleRef}
+          />
+        </div>
 
         <WorkspaceRightPanel
           apiBase={apiBase}

@@ -11,6 +11,7 @@ interface WorkspaceTopBarProps {
   onRetryBackend: () => void;
   navToggleRef: RefObject<HTMLButtonElement | null>;
   rightToggleRef: RefObject<HTMLButtonElement | null>;
+  codingToggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function WorkspaceTopBar({
@@ -20,6 +21,7 @@ export function WorkspaceTopBar({
   onRetryBackend,
   navToggleRef,
   rightToggleRef,
+  codingToggleRef,
 }: WorkspaceTopBarProps) {
   const {
     activeRoute,
@@ -28,11 +30,13 @@ export function WorkspaceTopBar({
     setLanguage,
     leftCollapsed,
     rightCollapsed,
+    codingDrawerOpen,
     mobileNavOpen,
     mobileRightOpen,
     viewport,
     toggleLeftPanel,
     toggleRightPanel,
+    toggleCodingDrawer,
     navigate,
   } = useWorkspace();
 
@@ -126,6 +130,19 @@ export function WorkspaceTopBar({
           onClick={onToggleTheme}
         >
           {theme === "dark" ? "Dark" : "Light"}
+        </button>
+
+        <button
+          ref={codingToggleRef}
+          type="button"
+          className={`workspace-icon-btn${codingDrawerOpen ? " workspace-icon-btn-active" : ""}`}
+          aria-expanded={codingDrawerOpen}
+          aria-controls="workspace-coding-drawer"
+          aria-label={codingDrawerOpen ? "Close coding drawer" : "Open coding drawer"}
+          title="Toggle Coding Lab drawer (Ctrl+J)"
+          onClick={toggleCodingDrawer}
+        >
+          Code
         </button>
 
         <button

@@ -1815,7 +1815,16 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
   saveWorkspaceLayout(
-    { leftCollapsed: true, leftWidth: 999, rightCollapsed: true, rightWidth: 100, activeRightTab: "hints" },
+    {
+      leftCollapsed: true,
+      leftWidth: 999,
+      rightCollapsed: true,
+      rightWidth: 100,
+      activeRightTab: "hints",
+      codingDrawerOpen: true,
+      codingDrawerHeight: 999,
+      codingDrawerMaximized: false,
+    },
     mockStorage,
   );
   assert.ok(store.has(WORKSPACE_LAYOUT_STORAGE_KEY));
@@ -1824,6 +1833,8 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
   assert.equal(loaded.leftWidth, LEFT_PANEL_MAX);
   assert.equal(loaded.rightWidth, RIGHT_PANEL_MIN);
   assert.equal(loaded.activeRightTab, "hints");
+  assert.equal(loaded.codingDrawerOpen, true);
+  assert.equal(loaded.codingDrawerHeight, 600);
 });
 
 test("workspaceState initializes from direct URL and handles navigation, language, and responsive transitions", async () => {
@@ -1973,18 +1984,101 @@ test("responsive right panel enforces tablet 2-pane ceiling, mobile drawer mutua
       rightCollapsed: false,
       rightWidth: 320,
       activeRightTab: "temp-chat",
-      ...({ tempChatTranscript: "SECRET_EPHEMERAL_MSG" } as Record<string, unknown>),
+      codingDrawerOpen: false,
+      codingDrawerHeight: 320,
+      codingDrawerMaximized: false,
+      ...({ tempChatTranscript: "SECRET_EPHEMERAL_MSG", codingBuffer: "SECRET_CODE" } as Record<string, unknown>),
     },
     mockStorage,
   );
   const rawStored = store.get(WORKSPACE_LAYOUT_STORAGE_KEY) ?? "";
   assert.equal(rawStored.includes("SECRET_EPHEMERAL_MSG"), false);
+  assert.equal(rawStored.includes("SECRET_CODE"), false);
   assert.deepEqual(Object.keys(JSON.parse(rawStored)).sort(), [
     "activeRightTab",
+    "codingDrawerHeight",
+    "codingDrawerMaximized",
+    "codingDrawerOpen",
     "leftCollapsed",
     "leftWidth",
     "rightCollapsed",
     "rightWidth",
   ]);
   assert.equal(loadWorkspaceLayout(mockStorage).activeRightTab, "temp-chat");
+});
+
+test("coding drawer open/close, maximize, vertical keyboard resize, language sync, and buffer preservation", async () => {
+  const { CODING_STARTER_CODE, createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const {
+    clampCodingDrawerHeight,
+    CODING_DRAWER_MAX_HEIGHT,
+    CODING_DRAWER_MIN_HEIGHT,
+    resizeVerticalByKeyboard,
+  } = await import("./workspaceLayout.ts");
+
+  let state = createInitialWorkspaceState("/topics/python-control-flow", {
+    preferredLanguage: "python",
+    viewportWidth: 1440,
+    viewportHeight: 900,
+  });
+  assert.equal(state.codingDrawerOpen, false);
+  assert.equal(state.codingDrawerMaximized, false);
+  assert.equal(state.codingLanguage, "python");
+  assert.equal(state.codingBuffers.python, CODING_STARTER_CODE.python);
+
+  // Open drawer and edit Python code buffer
+  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER" });
+  assert.equal(state.codingDrawerOpen, true);
+  state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "python", code: "print(42)\n" });
+  state = workspaceReducer(state, { type: "SET_CODING_STDIN", stdin: "10 20" });
+  state = workspaceReducer(state, { type: "SET_CODING_SAVE_TITLE", title: "My Python Test" });
+
+  // Switch workspace language to C++ -> syncs codingLanguage while preserving Python buffer
+  state = workspaceReducer(state, { type: "SET_LANGUAGE", language: "cpp" });
+  assert.equal(state.codingLanguage, "cpp");
+  assert.equal(state.codingBuffers.python, "print(42)\n");
+  state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "cpp", code: "int main(){return 0;}\n" });
+
+  // Switch contextual panels and navigate routes -> coding buffers and drawer state survive
+  state = workspaceReducer(state, { type: "OPEN_RIGHT_PANEL_TAB", tab: "hints" });
+  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/tutor" });
+  assert.equal(state.codingDrawerOpen, true);
+  assert.equal(state.codingBuffers.python, "print(42)\n");
+  assert.equal(state.codingBuffers.cpp, "int main(){return 0;}\n");
+  assert.equal(state.codingStdin, "10 20");
+  assert.equal(state.codingSaveTitle, "My Python Test");
+
+  // Maximize & restore
+  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER_MAXIMIZED" });
+  assert.equal(state.codingDrawerMaximized, true);
+  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER" });
+  assert.equal(state.codingDrawerOpen, false);
+  assert.equal(state.codingDrawerMaximized, false);
+
+  // Vertical keyboard resize & clamping
+  assert.equal(
+    resizeVerticalByKeyboard(320, "ArrowUp", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
+    340,
+  );
+  assert.equal(
+    resizeVerticalByKeyboard(320, "ArrowDown", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
+    300,
+  );
+  assert.equal(
+    resizeVerticalByKeyboard(320, "ArrowUp", true, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
+    380,
+  );
+  assert.equal(
+    resizeVerticalByKeyboard(320, "Home", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
+    CODING_DRAWER_MIN_HEIGHT,
+  );
+  assert.equal(
+    resizeVerticalByKeyboard(320, "End", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
+    CODING_DRAWER_MAX_HEIGHT,
+  );
+  assert.equal(clampCodingDrawerHeight(500, 600), 370);
+  assert.equal(clampCodingDrawerHeight(100, 900), CODING_DRAWER_MIN_HEIGHT);
+
+  state = workspaceReducer(state, { type: "SET_CODING_DRAWER_HEIGHT", height: 420, viewportHeight: 900 });
+  assert.equal(state.codingDrawerHeight, 420);
 });

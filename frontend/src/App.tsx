@@ -66,11 +66,29 @@ function AppWorkspaceContent({
   onStudentUpdated,
   onSettingsUpdated,
 }: AppWorkspaceContentProps) {
-  const { pathname, activeRoute, selectedTopicSlug, setTopicSlug, navigate } = useWorkspace();
+  const {
+    pathname,
+    activeRoute,
+    activeMode,
+    selectedTopicSlug,
+    codingLanguage,
+    codingBuffers,
+    codingStdin,
+    codingSaveTitle,
+    setTopicSlug,
+    setCodingDrawerOpen,
+    setCodingLanguage,
+    setCodingCode,
+    setCodingStdin,
+    setCodingSaveTitle,
+    navigate,
+  } = useWorkspace();
 
   const handleOpenInCodingLab = (handoff: CodingLabHandoff) => {
     onOpenInCodingLab(handoff);
-    navigate("/coding-lab");
+    if (activeMode !== "coding-lab") {
+      setCodingDrawerOpen(true);
+    }
   };
 
   return (
@@ -80,6 +98,8 @@ function AppWorkspaceContent({
       onToggleTheme={onToggleTheme}
       backend={backend}
       onRetryBackend={onRetryInit}
+      handoffCode={pendingLabHandoff}
+      onConsumeHandoff={onConsumeHandoff}
       onOpenInCodingLab={handleOpenInCodingLab}
     >
       {activeRoute ? (
@@ -125,6 +145,14 @@ function AppWorkspaceContent({
             apiBase={API_BASE}
             handoffCode={pendingLabHandoff}
             onConsumeHandoff={onConsumeHandoff}
+            language={codingLanguage}
+            onLanguageChange={setCodingLanguage}
+            code={codingBuffers[codingLanguage]}
+            onCodeChange={(next) => setCodingCode(codingLanguage, next)}
+            stdin={codingStdin}
+            onStdinChange={setCodingStdin}
+            saveTitle={codingSaveTitle}
+            onSaveTitleChange={setCodingSaveTitle}
           />
         ) : activeRoute.path === "/code-library" ? (
           <CodeLibraryPage
