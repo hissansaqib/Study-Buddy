@@ -52,6 +52,7 @@ from app.services.llm_provider import (
 from app.services.prompt_templates import prompt_registry
 
 SESSION_DURATION_MINUTES = 60
+ASSESSMENT_CENTER_MODES = ("mcq", "output_prediction")
 
 
 class AssessmentNotFoundError(LookupError):
@@ -676,6 +677,7 @@ def _load_owned_session(db: Session, *, student_id: str, session_id: str) -> Ass
         .where(
             AssessmentSession.id == session_id,
             AssessmentSession.student_id == student_id,
+            AssessmentSession.assessment_mode.in_(ASSESSMENT_CENTER_MODES),
         )
     ).scalar_one_or_none()
     if session_row is None:
@@ -705,7 +707,10 @@ def list_assessment_sessions(
     rows = list(
         db.execute(
             select(AssessmentSession)
-            .where(AssessmentSession.student_id == student_id)
+            .where(
+                AssessmentSession.student_id == student_id,
+                AssessmentSession.assessment_mode.in_(ASSESSMENT_CENTER_MODES),
+            )
             .order_by(AssessmentSession.updated_at.desc(), AssessmentSession.id.desc())
             .limit(limit)
         ).scalars()

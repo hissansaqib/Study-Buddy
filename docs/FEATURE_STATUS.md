@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-04` Complete — Assessment Center: MCQ & Output Prediction)  
-**Last Updated:** `2026-12-08` (`WS-04-T02`)
+**Current Phase:** Workspace Integration (`WS-05` Complete — Practical Coding Challenges & Coding Lab Integration)  
+**Last Updated:** `2026-12-08` (`WS-05-F1`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -132,6 +132,9 @@
 | `WS-03-T02` | Final WS-03 integration & live browser verification | **PASS** | `199` backend tests (`1` skipped), disposable-DB checks, `51/51` frontend tests, `tsc -b && vite build`, & live Chrome verification passed; **WS-03 — CLOSED** |
 | `WS-04-T01` | Implement Assessment Center (`700df5b`) | **Verified** | `0010_assessments` (`assessment_sessions`, `assessment_items`, `assessment_attempts`), 15 curated canonical questions, canonical-first MCQs, curated-only output prediction, deterministic grading & `LearningEvent` emission, `AssessmentsPage` & workspace integration |
 | `WS-04-T02` | Final Assessment Center integration & live browser verification | **PASS** | `204` backend tests (`1` skipped), disposable `0009↔0010` migration cycle, `52/52` frontend tests, `tsc -b && vite build`, & live Chrome verification passed; **WS-04 — CLOSED** |
+| `WS-05-T01` | Implement practical coding challenges (`102bece`) | **Verified** | `0011_practical_challenges`, 6 curated Python/C++ challenges (visible + hidden tests), fail-closed `ContainerExecutionAdapter`, Coding Lab Drawer integration, & WS-04 topic/language fix |
+| `WS-05-T02` | Final practical coding challenge verification | **Verified (Defect Caught)** | `209` backend tests (`1` skipped), `0010↔0011` fail-closed migration, `53/53` frontend tests, `tsc -b && vite build`, Coding Lab/Draft Mode/privacy browser checks passed; caught `/api/assessments/sessions` practical-row regression |
+| `WS-05-F1` | Fix assessment listing for practical sessions | **PASS** | Filtered `list_assessment_sessions()` & `_load_owned_session()` in SQL to `('mcq', 'output_prediction')`; `210` backend tests (`1` skipped), `53/53` frontend tests, `tsc -b && vite build`, & live Chrome regression passed; **WS-05 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |
@@ -143,9 +146,9 @@
 | 5 | Temporary AI Chat (`/temp-chat`) | **Implemented (Live Ollama Unverified)** | Ephemeral in-memory chat + explicit insight extraction; automated tests passing |
 | 6 | Learning Profile (`/profile`) | **Implemented & Automated-Tested** | Deterministic derivation, 8 skill dimensions, concept mastery, recurring mistakes, snapshots |
 | 7 | Personalization Engine (`/recommendations`) | **Implemented & Automated-Tested** | 5-tier deterministic recommendations + optional local AI explanation |
-| 8 | Assessment Center (`/assessments`) | **Implemented & Live-Verified (WS-04)** | Canonical-first MCQs & curated-only Output Prediction, key hiding, idempotent grading, & `AssessmentsPage` (`WS-05` Practical Coding pending) |
+| 8 | Assessment Center (`/assessments`) | **Implemented & Live-Verified (WS-04 / WS-05)** | Canonical-first MCQs, curated-only Output Prediction, & Practical Coding Challenges in Coding Lab Drawer |
 | 9 | Hint System (`/tutor`, `/coding-lab`) | **Implemented (Live Ollama Unverified)** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
-| 10 | Coding Lab (`/coding-lab`) | **Implemented (Live Sandbox Unverified)** | CodeMirror 6 + `ContainerExecutionAdapter` (fail-closed `sandbox_unavailable` when WSL2/Podman absent) |
+| 10 | Coding Lab (`/coding-lab`) | **Implemented & Live-Verified (Draft Mode)** | CodeMirror 6 + `ContainerExecutionAdapter` + Practical Challenges (fail-closed `sandbox_unavailable` until WSL2/Podman in `WS-06`) |
 | 11 | AI Code Analyzer | **Deferred / Post-MVP** | Not yet implemented |
 | 12 | Personal Code Library (`/code-library`) | **Implemented & Automated-Tested** | SQLite `code_library_entries`, CRUD API, Coding Lab save/load handoff |
 | 13 | Cross-Language Learning (`/cross-language`) | **Implemented (Live Ollama Unverified)** | Python 3.12 vs C++20 comparison, separated mastery, Coding Lab handoff |

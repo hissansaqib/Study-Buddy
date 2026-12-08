@@ -1212,3 +1212,16 @@ Chronological, append-only record of implementation tasks.
   - Fixed WS-04 topic/language mismatch in `backend/app/services/assessment_service.py` and `frontend/src/components/AssessmentsPage.tsx`.
   - Updated `frontend/src/api/client.ts`, created `frontend/src/challengeHelpers.ts`, integrated Practical Coding Challenges into `CodingLabPage.tsx` (preserving dirty-buffer guard, Code Library workflow, `HintPanel`, and Non-Executing Draft Mode), `WorkspaceCodingDrawer.tsx`, `TopicsPage.tsx`, `App.tsx`, and `index.css`.
   - Added `backend/tests/test_ws05_practical_challenges.py` (5 tests) and `WS-05-T01` tests in `frontend/src/shell.test.ts` (`53/53` passing).
+
+### WS-05-T02 & WS-05-F1 — Practical Challenge Verification & Assessment Listing Regression Fix
+- **Status**: Complete (**WS-05-F1 — PASS; WS-05 — CLOSED**)
+- **Root Cause & Fix**:
+  - `WS-05-T02` live Chrome verification caught `GET /api/assessments/sessions?limit=15` failing with an unhandled 500 after practical challenge sessions (`assessment_mode='practical'`) were persisted, because `list_assessment_sessions()` queried all `AssessmentSession` rows while `AssessmentSessionSummaryResponse` accepts only `'mcq' | 'output_prediction'`.
+  - Updated `backend/app/services/assessment_service.py` (`ASSESSMENT_CENTER_MODES = ("mcq", "output_prediction")`) to filter in SQL before `ORDER BY`/`LIMIT` in `list_assessment_sessions()` and in `_load_owned_session()`.
+  - Added `test_06_assessment_listing_filters_out_practical_sessions_with_pagination_and_ownership` to `backend/tests/test_ws05_practical_challenges.py`.
+- **Verification**:
+  - Focused backend (`test_ws04_assessments`, `test_ws05_practical_challenges`): `11/11` passing (`16.682s`).
+  - Full backend suite (`unittest discover -s tests`): `Ran 210 tests in 201.986s — OK (skipped=1)`.
+  - Frontend suite & build: `npm test` (`53/53` passing, `831.8324ms`); `npm run build` (`tsc -b && vite build` in `8.86s`, `92` modules).
+  - Live Chrome regression: Verified practical challenge loading (`POST /api/challenges/sessions` `201`), `/assessments` (`GET /api/assessments/sessions?limit=15` `200`, MCQ & output-prediction history only), `"Start MCQ Check"` (`201`, WS-04 language fix), `"Start Output Prediction"` (`201`), `"Practice Coding Challenge"` drawer handoff, `/coding-lab` Non-Executing Draft Mode, and zero failed API requests across 34 requests.
+  - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.

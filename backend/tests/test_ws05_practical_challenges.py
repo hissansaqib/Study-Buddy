@@ -10,7 +10,11 @@ from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from app.api.assessments import post_assessment_session
+from app.api.assessments import (
+    get_assessment_session,
+    get_assessment_sessions,
+    post_assessment_session,
+)
 from app.api.challenges import (
     get_challenge_session,
     get_challenges,
@@ -24,6 +28,7 @@ from app.models.student import Student
 from app.repositories.student_repo import create_local_student
 from app.schemas.assessment import AssessmentSessionCreateRequest
 from app.schemas.challenge import ChallengeSessionCreateRequest, ChallengeSubmitRequest
+from app.services.assessment_service import list_assessment_sessions
 from app.services.curriculum_seed import seed_representative_curriculum
 from app.services.execution_adapter import ExecutionRequest, ExecutionResult, SandboxStatus
 from app.services.practical_challenge_service import (
@@ -303,6 +308,59 @@ class WS05PracticalChallengesTests(unittest.TestCase):
             self.assertEqual(created.session.language_slug, "python")
             self.assertEqual(len(created.items), 2)
             self.assertEqual(created.items[0].source_type, "canonical")
+
+    def test_06_assessment_listing_filters_out_practical_sessions_with_pagination_and_ownership(self) -> None:
+        with self.Session() as db:
+            mcq = post_assessment_session(
+                AssessmentSessionCreateRequest(
+                    mode="mcq",
+                    topic_slug="python-variables-and-types",
+                    question_count=1,
+                ),
+                db=db,
+            )
+            op = post_assessment_session(
+                AssessmentSessionCreateRequest(
+                    mode="output_prediction",
+                    topic_slug="cpp-variables-and-types",
+                    question_count=1,
+                ),
+                db=db,
+            )
+            # Create two newer practical challenge sessions
+            p1 = post_challenge_session(
+                ChallengeSessionCreateRequest(challenge_slug="challenge-py-vars-sum"),
+                db=db,
+            )
+            p2 = post_challenge_session(
+                ChallengeSessionCreateRequest(challenge_slug="challenge-cpp-vars-sum"),
+                db=db,
+            )
+
+            # Listing includes ONLY mcq & output_prediction, never practical
+            listing = get_assessment_sessions(limit=15, db=db)
+            listed_ids = [s.id for s in listing.items]
+            self.assertEqual(set(listed_ids), {mcq.session.id, op.session.id})
+            self.assertNotIn(p1.session_id, listed_ids)
+            self.assertNotIn(p2.session_id, listed_ids)
+            self.assertTrue(all(s.assessment_mode in ("mcq", "output_prediction") for s in listing.items))
+
+            # Filtering happens in SQL before LIMIT pagination even when newest rows are practical
+            paged = get_assessment_sessions(limit=1, db=db)
+            self.assertEqual(len(paged.items), 1)
+            self.assertIn(paged.items[0].id, {mcq.session.id, op.session.id})
+
+            # Direct assessment lookup rejects practical session with 404, while challenge endpoint still returns it
+            with self.assertRaises(HTTPException) as exc_direct:
+                get_assessment_session(p1.session_id, db=db)
+            self.assertEqual(exc_direct.exception.status_code, 404)
+            self.assertEqual(get_challenge_session(p1.session_id, db=db).session_id, p1.session_id)
+
+            # Ownership isolation preserved
+            with transaction_scope(db):
+                other = Student(display_name="Other Learner", is_active=False)
+                db.add(other)
+            self.assertEqual(len(list_assessment_sessions(db, student_id=other.id, limit=15).items), 0)
 
 
 if __name__ == "__main__":
