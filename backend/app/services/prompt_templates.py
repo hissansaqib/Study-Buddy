@@ -351,3 +351,46 @@ prompt_registry.register(
         ),
     )
 )
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_mcq_mixed_batch",
+        version=1,
+        description="Generate a mixed batch of conceptual MCQs and deterministic code-output prediction MCQs.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author.\n"
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Generate EXACTLY {total_count} multiple-choice questions:\n"
+            "- {conceptual_count} items with \"question_subtype\": \"conceptual\" (\"code_snippet\": null)\n"
+            "- {output_prediction_count} items with \"question_subtype\": \"output_prediction\"\n"
+            "Rules for \"output_prediction\" items:\n"
+            "- Include a short, deterministic, self-contained \"code_snippet\" in {language} with NO stdin/user input and NO randomness/time.\n"
+            "- Set \"stem\" to \"What will this code output?\" (or a concise variation).\n"
+            "Rules for ALL items:\n"
+            "- Provide exactly 4 distinct, non-empty \"options\" and integer \"correct_index\" (0, 1, 2, or 3).\n"
+            "- Provide a concise \"explanation\" and optional \"misconception_note\" (string or null).\n"
+            "{avoid_stems}\n"
+            "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_challenge_generate",
+        version=1,
+        description="Generate a practice coding challenge with starter code, 2 visible tests, and 2 hidden tests.",
+        template_text=(
+            "You are Study Buddy, a local programming challenge author.\n"
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Language rules:\n{language_rules}\n"
+            "Rules:\n"
+            "- Provide a concise \"title\", clear problem statement + input/output spec in \"instructions\", and \"constraints\".\n"
+            "- Provide valid \"starter_code\" in {language} that compiles and reads from stdin / prints to stdout.\n"
+            "- Provide \"visible_tests\" (array of EXACTLY 2 objects: {{\"stdin\": str, \"expected_stdout\": str, \"description\": str}}).\n"
+            "- Provide \"hidden_tests\" (array of EXACTLY 2 objects: {{\"stdin\": str, \"expected_stdout\": str, \"description\": str}}).\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"title\", \"instructions\", \"constraints\", \"starter_code\", \"visible_tests\", \"hidden_tests\"."
+        ),
+    )
+)

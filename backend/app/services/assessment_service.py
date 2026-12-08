@@ -6,10 +6,11 @@ import json
 import time
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.config import settings
 from app.db.session import transaction_scope
 from app.models.ai_tutor import TopicConversation
 from app.models.assessment import AssessmentAttempt, AssessmentItem, AssessmentSession
@@ -37,7 +38,7 @@ from app.schemas.assessment import (
     AssessmentSubmitRequest,
 )
 from app.schemas.learning_event import LearningEventCreate
-from app.services.ai_admission import AIAdmissionBusyError, ai_admission
+from app.services.ai_admission import AIAdmissionBusyError, AdmissionLease, ai_admission
 from app.services.ai_diagnostics import log_ai_event
 from app.services.ai_response_parser import build_trusted_provenance
 from app.services.learning_event_service import record_learning_event
@@ -100,6 +101,79 @@ class GeneratedMCQCandidate(BaseModel):
         if len(set(opt.casefold() for opt in cleaned)) != 4:
             raise ValueError("All 4 options must be distinct.")
         return cleaned
+
+
+_NON_DETERMINISTIC_SNIPPET_MARKERS = (
+    "input(",
+    "cin >>",
+    "cin>>",
+    "getline(",
+    "Scanner(",
+    "System.in",
+    "random.",
+    "rand(",
+    "time.time",
+    "Math.random",
+)
+
+
+class GeneratedMixedMCQItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_subtype: str = Field(pattern="^(conceptual|output_prediction)$")
+    stem: str = Field(min_length=5, max_length=1000)
+    code_snippet: str | None = Field(default=None, max_length=2000)
+    options: list[str] = Field(min_length=4, max_length=4)
+    correct_index: int = Field(ge=0, le=3)
+    explanation: str = Field(min_length=5, max_length=2000)
+    misconception_note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_correct_index(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "correct_index" not in data and "correct_option_index" in data:
+            copied = dict(data)
+            copied["correct_index"] = copied.pop("correct_option_index")
+            return copied
+        return data
+
+    @field_validator("stem", "explanation")
+    @classmethod
+    def _non_blank_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank.")
+        return cleaned
+
+    @field_validator("options")
+    @classmethod
+    def _four_distinct_options(cls, value: list[str]) -> list[str]:
+        cleaned = [opt.strip() for opt in value]
+        if len(cleaned) != 4 or any(not opt for opt in cleaned):
+            raise ValueError("Exactly 4 non-empty options are required.")
+        if len(set(opt.casefold() for opt in cleaned)) != 4:
+            raise ValueError("All 4 options must be distinct.")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_subtype_fields(self) -> "GeneratedMixedMCQItem":
+        if self.question_subtype == "output_prediction":
+            snippet = (self.code_snippet or "").strip()
+            if not snippet:
+                raise ValueError("output_prediction items must include a non-empty code_snippet.")
+            for marker in _NON_DETERMINISTIC_SNIPPET_MARKERS:
+                if marker in snippet:
+                    raise ValueError(f"code_snippet must be deterministic (found '{marker}').")
+            self.code_snippet = snippet
+        else:
+            self.code_snippet = None
+        return self
+
+
+class GeneratedMixedMCQBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questions: list[GeneratedMixedMCQItem] = Field(min_length=1, max_length=10)
 
 
 def _normalize_output(raw: str) -> str:
@@ -220,6 +294,7 @@ def _to_item_public(item: AssessmentItem) -> AssessmentItemPublicResponse:
         id=item.id,
         item_index=item.item_index,
         item_type=item.item_type,  # type: ignore[arg-type]
+        question_subtype="output_prediction" if item.item_type == "output_prediction" else "conceptual",
         source_type=item.source_type,  # type: ignore[arg-type]
         topic_id=item.topic_id,
         concept_id=item.concept_id,
@@ -471,6 +546,172 @@ def _generate_ai_mcq(
     return candidate, prov.model_dump(mode="json")
 
 
+def _get_mixed_batch_plan(question_count: int) -> list[tuple[int, int]]:
+    if question_count == 5:
+        return [(3, 2)]
+    if question_count == 10:
+        return [(3, 2), (4, 1)]
+    raise AssessmentValidationError("Question count must be 5 or 10.")
+
+
+def _generate_mixed_mcq_quiz(
+    *,
+    topic_title: str,
+    language_slug: str,
+    difficulty_level: str,
+    question_count: int,
+    llm_provider: LLMProvider | None,
+) -> list[tuple[GeneratedMixedMCQItem, dict[str, Any]]]:
+    provider = llm_provider or OllamaProvider()
+    tmpl = prompt_registry.get("assessment_mcq_mixed_batch", version=1)
+    lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
+    batches = _get_mixed_batch_plan(question_count)
+    collected: list[tuple[GeneratedMixedMCQItem, dict[str, Any]]] = []
+
+    for conceptual_count, output_count in batches:
+        total_batch = conceptual_count + output_count
+        avoid_stems = ""
+        if collected:
+            prior = "; ".join(item.stem[:80] for item, _ in collected)
+            avoid_stems = f"Avoid repeating these stems: {prior}"
+
+        base_prompt = tmpl.render(
+            topic_title=topic_title,
+            language=lang_label,
+            difficulty=difficulty_level,
+            total_count=total_batch,
+            conceptual_count=conceptual_count,
+            output_prediction_count=output_count,
+            avoid_stems=avoid_stems,
+        )
+
+        batch_items: list[GeneratedMixedMCQItem] | None = None
+        last_resp = None
+        for attempt in range(2):
+            prompt = base_prompt
+            if attempt == 1:
+                prompt = (
+                    f"{base_prompt}\n\n"
+                    f"IMPORTANT: Your previous output was invalid. Return ONLY valid JSON with "
+                    f"\"questions\" containing exactly {conceptual_count} conceptual and "
+                    f"{output_count} output_prediction items."
+                )
+            started = time.perf_counter()
+            lease: AdmissionLease | None = None
+            try:
+                lease = AdmissionLease(ai_admission)
+                resp = provider.generate(
+                    LLMRequest(
+                        prompt=prompt,
+                        temperature=0.2,
+                        response_format="json",
+                    )
+                )
+            except AIAdmissionBusyError as exc:
+                log_ai_event(
+                    event="assessment_mcq_mixed_batch",
+                    status_code="busy",
+                    template_id="assessment_mcq_mixed_batch",
+                    template_version=1,
+                )
+                raise AssessmentUnavailableError(
+                    "AI_BUSY",
+                    "Local AI runtime is currently busy. Please try again in a moment.",
+                ) from exc
+            except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError) as exc:
+                log_ai_event(
+                    event="assessment_mcq_mixed_batch",
+                    status_code="unavailable",
+                    template_id="assessment_mcq_mixed_batch",
+                    template_version=1,
+                )
+                raise AssessmentUnavailableError(
+                    "AI_UNAVAILABLE",
+                    "Local AI runtime is unavailable to generate the quiz right now.",
+                ) from exc
+            finally:
+                if lease is not None:
+                    lease.release()
+
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            last_resp = resp
+            try:
+                raw_obj = _extract_json_object(resp.text)
+                parsed_batch = GeneratedMixedMCQBatch.model_validate(raw_obj)
+                c_items = [q for q in parsed_batch.questions if q.question_subtype == "conceptual"]
+                o_items = [q for q in parsed_batch.questions if q.question_subtype == "output_prediction"]
+                if len(c_items) != conceptual_count or len(o_items) != output_count:
+                    raise ValueError(
+                        f"Expected {conceptual_count} conceptual + {output_count} output_prediction, "
+                        f"got {len(c_items)} + {len(o_items)}."
+                    )
+                batch_items = parsed_batch.questions
+                log_ai_event(
+                    event="assessment_mcq_mixed_batch",
+                    status_code="ok",
+                    provider=resp.provider,
+                    model=resp.model,
+                    duration_ms=duration_ms,
+                    template_id="assessment_mcq_mixed_batch",
+                    template_version=1,
+                )
+                break
+            except (ValueError, ValidationError):
+                log_ai_event(
+                    event="assessment_mcq_mixed_batch",
+                    status_code="malformed_response",
+                    provider=resp.provider,
+                    model=resp.model,
+                    duration_ms=duration_ms,
+                    template_id="assessment_mcq_mixed_batch",
+                    template_version=1,
+                )
+                continue
+
+        if batch_items is None or last_resp is None:
+            raise AssessmentUnavailableError(
+                "AI_INVALID_QUESTION",
+                "Generated quiz questions failed validation. Please retry.",
+            )
+
+        prov = build_trusted_provenance(
+            task_family="question_generation",
+            template=tmpl,
+            llm_response=last_resp,
+        ).model_dump(mode="json")
+        for q in batch_items:
+            collected.append((q, prov))
+
+    return collected
+
+
+def _fetch_curated_fallback_for_topic_text(
+    db: Session,
+    *,
+    topic_text: str,
+    language_slug: str,
+    limit: int,
+) -> list[tuple[ContentItem, ContentVersion, dict[str, Any], str | None]]:
+    keywords = {w.casefold() for w in topic_text.replace("-", " ").split() if len(w) >= 3}
+    if not keywords:
+        return []
+    topics = list(db.execute(select(Topic).where(Topic.is_active.is_(True))).scalars())
+    for topic in topics:
+        title_words = {w.casefold() for w in topic.title.replace("-", " ").split() if len(w) >= 3}
+        if keywords & title_words:
+            rows = _fetch_canonical_questions(
+                db,
+                mode="mcq",
+                topic_id=topic.id,
+                concept_id=None,
+                language_slug=language_slug,
+                limit=limit,
+            )
+            if rows:
+                return rows
+    return []
+
+
 def create_assessment_session(
     db: Session,
     *,
@@ -482,7 +723,19 @@ def create_assessment_session(
     concept: Concept | None = None
     conversation: TopicConversation | None = None
     language_slug = req.language_slug
+    topic_text = req.topic_text.strip() if req.topic_text is not None else None
     custom_topic_title = req.custom_topic_title.strip() if req.custom_topic_title else None
+
+    if req.topic_text is not None:
+        if not topic_text:
+            raise AssessmentValidationError("Topic text must not be blank.")
+        if req.mode != "mcq":
+            raise AssessmentValidationError("Dynamic topic_text assessments only support mode='mcq'.")
+        if language_slug not in ("python", "cpp", "java"):
+            raise AssessmentValidationError("Select a language (python, cpp, or java).")
+        if req.question_count not in (5, 10):
+            raise AssessmentValidationError("Question count must be 5 or 10.")
+        custom_topic_title = topic_text
 
     if req.conversation_id:
         conversation = db.execute(
@@ -536,7 +789,68 @@ def create_assessment_session(
 
     built_items: list[AssessmentItem] = []
 
-    if req.mode == "output_prediction":
+    if req.topic_text is not None and topic_text is not None and language_slug is not None:
+        try:
+            mixed_items = _generate_mixed_mcq_quiz(
+                topic_title=topic_text,
+                language_slug=language_slug,
+                difficulty_level=req.difficulty_level,
+                question_count=req.question_count,
+                llm_provider=llm_provider,
+            )
+            for idx, (cand, prov) in enumerate(mixed_items):
+                item_type = "output_prediction" if cand.question_subtype == "output_prediction" else "mcq"
+                built_items.append(
+                    AssessmentItem(
+                        item_index=idx,
+                        item_type=item_type,
+                        source_type="ai_generated",
+                        content_item_id=None,
+                        content_version_id=None,
+                        topic_id=resolved_topic_id,
+                        concept_id=resolved_concept_id,
+                        language_slug=language_slug,
+                        prompt_text=cand.stem,
+                        code_snippet=cand.code_snippet,
+                        options_json=json.dumps(cand.options),
+                        expected_answer_json=json.dumps({"correct_option_index": cand.correct_index}),
+                        explanation_text=cand.explanation,
+                        misconception_note=cand.misconception_note,
+                        provenance_json=json.dumps(prov),
+                    )
+                )
+        except AssessmentUnavailableError:
+            curated = _fetch_curated_fallback_for_topic_text(
+                db,
+                topic_text=topic_text,
+                language_slug=language_slug,
+                limit=req.question_count,
+            )
+            if not curated:
+                raise
+            for idx, (c_item, c_ver, payload, item_lang) in enumerate(curated):
+                built_items.append(
+                    AssessmentItem(
+                        item_index=idx,
+                        item_type="mcq",
+                        source_type="canonical",
+                        content_item_id=c_item.id,
+                        content_version_id=c_ver.id,
+                        topic_id=c_item.topic_id or resolved_topic_id,
+                        concept_id=c_item.concept_id or resolved_concept_id,
+                        language_slug=item_lang or language_slug,
+                        prompt_text=str(payload["prompt"]),
+                        code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                        options_json=json.dumps(list(payload["options"])),
+                        expected_answer_json=json.dumps(
+                            {"correct_option_index": int(payload["correct_option_index"])}
+                        ),
+                        explanation_text=str(payload["explanation"]),
+                        misconception_note=str(payload["misconception_note"]) if payload.get("misconception_note") else None,
+                        provenance_json=json.dumps({"source": "canonical", "content_slug": c_item.slug}),
+                    )
+                )
+    elif req.mode == "output_prediction":
         # Strictly curated canonical content ONLY for MVP WS-04.
         canonical_rows = _fetch_canonical_questions(
             db,
@@ -775,7 +1089,8 @@ def submit_assessment_answer(
 
     # 4. Strict mode-specific input validation & authoritative grading
     expected = _parse_json_dict(item.expected_answer_json)
-    if item.item_type == "mcq":
+    is_option_based = item.options_json is not None and "correct_option_index" in expected
+    if is_option_based:
         if req.selected_option_index is None or req.predicted_output is not None:
             raise AssessmentValidationError(
                 "MCQ submission requires selected_option_index (0-3) and must not include predicted_output."
@@ -847,6 +1162,7 @@ def submit_assessment_answer(
             details={
                 "evaluation_method": "deterministic",
                 "assessment_mode": item.item_type,
+                "question_subtype": "output_prediction" if item.item_type == "output_prediction" else "conceptual",
                 "item_id": item.id,
                 "is_correct": is_correct,
                 "source_type": item.source_type,

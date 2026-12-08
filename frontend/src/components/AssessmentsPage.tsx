@@ -1,27 +1,37 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
-  completeAssessmentSession,
+  checkCodingLabSandbox,
   createAssessmentSession,
+  createChallengeSession,
+  createCodeLibraryEntry,
   fetchAssessmentSession,
   listAssessmentSessions,
-  listCurriculumTopics,
   submitAssessmentAnswer,
-  type AssessmentMode,
+  submitChallengeSolution,
   type AssessmentSessionDetailResponse,
   type AssessmentSessionSummaryResponse,
+  type ChallengeSessionDetailResponse,
+  type ChallengeSubmitResponse,
   type DifficultyLevel,
-  type TopicSummary,
 } from "../api/client.ts";
 import {
+  canStartDynamicAssessment,
   canSubmitAnswer,
   formatAssessmentModeLabel,
   formatAssessmentScore,
+  formatLanguagePillLabel,
+  formatPastResultsToggleLabel,
   generateAssessmentIdempotencyKey,
   getAssessmentOutcomeBadgeClass,
   getNextUnansweredItemIndex,
+  getQuestionSubtype,
+  isOptionBasedItem,
+  type AssessmentLauncherMode,
+  type McqQuestionCount,
 } from "../assessmentHelpers.ts";
 import { useWorkspace } from "../workspaceContext.tsx";
+import type { CodingLanguage } from "../workspaceState.ts";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
 import { StatusState } from "./StatusState.tsx";
 
@@ -30,367 +40,424 @@ interface AssessmentsPageProps {
   defaultDifficulty?: DifficultyLevel;
 }
 
+const LANGUAGES: CodingLanguage[] = ["python", "cpp", "java"];
+
 export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: AssessmentsPageProps) {
-  const {
-    selectedTopicSlug,
-    selectedCustomTopicTitle,
-    selectedLanguage,
-    selectedConversationId,
-    setTopicSlug,
-    setCodingLanguage,
-    openRightPanelTab,
-    navigate,
-  } = useWorkspace();
+  const { selectedLanguage } = useWorkspace();
 
-  const [topics, setTopics] = useState<TopicSummary[]>([]);
-  const [targetTopicSlug, setTargetTopicSlug] = useState<string>(selectedTopicSlug ?? "");
+  const [topicText, setTopicText] = useState<string>("");
+  const [language, setLanguage] = useState<CodingLanguage>(
+    selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python",
+  );
+  const [mode, setMode] = useState<AssessmentLauncherMode>("mcq");
+  const [questionCount, setQuestionCount] = useState<McqQuestionCount>(5);
+
   const [sessions, setSessions] = useState<AssessmentSessionSummaryResponse[]>([]);
+  const [showPastResults, setShowPastResults] = useState<boolean>(false);
   const [historyLoading, setHistoryLoading] = useState<boolean>(true);
-  const [historyError, setHistoryError] = useState<string | null>(null);
 
-  const [activeSession, setActiveSession] = useState<AssessmentSessionDetailResponse | null>(null);
+  const [activeMcq, setActiveMcq] = useState<AssessmentSessionDetailResponse | null>(null);
   const [currentItemIndex, setCurrentItemIndex] = useState<number>(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [predictedOutput, setPredictedOutput] = useState<string>("");
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
-  const [creatingMode, setCreatingMode] = useState<AssessmentMode | null>(null);
+  const [activeChallenge, setActiveChallenge] = useState<ChallengeSessionDetailResponse | null>(null);
+  const [challengeCode, setChallengeCode] = useState<string>("");
+  const [challengeResult, setChallengeResult] = useState<ChallengeSubmitResponse | null>(null);
+  const [challengeSubmitting, setChallengeSubmitting] = useState<boolean>(false);
+  const [sandboxChecking, setSandboxChecking] = useState<boolean>(false);
+  const [savedToLibrary, setSavedToLibrary] = useState<boolean>(false);
+  const [savingToLibrary, setSavingToLibrary] = useState<boolean>(false);
+
+  const [creating, setCreating] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [completing, setCompleting] = useState<boolean>(false);
-  const [actionError, setActionError] = useState<{ code: string | null; message: string } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (selectedTopicSlug) {
-      setTargetTopicSlug(selectedTopicSlug);
-    }
-  }, [selectedTopicSlug]);
-
-  const loadInitial = useCallback(async () => {
+  const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
-    setHistoryError(null);
     try {
-      const [topicList, sessionList] = await Promise.all([
-        listCurriculumTopics({}, apiBase),
-        listAssessmentSessions(15, apiBase),
-      ]);
-      setTopics(topicList);
-      setSessions(sessionList.items);
-      if (!selectedTopicSlug && !selectedCustomTopicTitle && topicList.length > 0) {
-        setTargetTopicSlug((prev) => prev || topicList[0].slug);
-      }
-    } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : "Failed to load Assessment Center.");
+      const list = await listAssessmentSessions(15, apiBase);
+      setSessions(list.items);
+    } catch {
+      // Non-blocking: launcher remains usable even if history fails to load
     } finally {
       setHistoryLoading(false);
     }
-  }, [apiBase, selectedTopicSlug, selectedCustomTopicTitle]);
+  }, [apiBase]);
 
   useEffect(() => {
-    void loadInitial();
-  }, [loadInitial]);
+    void loadHistory();
+  }, [loadHistory]);
 
-  const handleStart = async (mode: AssessmentMode) => {
-    if (creatingMode) return;
-    setCreatingMode(mode);
+  const handleStartAssessment = async () => {
+    if (!canStartDynamicAssessment(topicText, language, mode, creating)) return;
+    setCreating(true);
     setActionError(null);
     try {
-      const resolvedSlug = targetTopicSlug || null;
-      const useOpenTopic = !resolvedSlug && Boolean(selectedCustomTopicTitle);
-      const selectedTopicObj = resolvedSlug ? topics.find((t) => t.slug === resolvedSlug) : undefined;
-      const effectiveLanguage =
-        selectedTopicObj?.language_slug === "python" ||
-        selectedTopicObj?.language_slug === "cpp" ||
-        selectedTopicObj?.language_slug === "java"
-          ? selectedTopicObj.language_slug
-          : selectedLanguage === "python" ||
-              selectedLanguage === "cpp" ||
-              selectedLanguage === "java"
-            ? selectedLanguage
-            : null;
-      const detail = await createAssessmentSession(
-        {
-          mode,
-          topic_slug: resolvedSlug,
-          custom_topic_title: useOpenTopic ? selectedCustomTopicTitle : null,
-          conversation_id: selectedConversationId,
-          language_slug: effectiveLanguage,
-          difficulty_level: defaultDifficulty,
-          question_count: 3,
-          allow_ai_fallback: true,
-        },
-        apiBase,
-      );
-      setActiveSession(detail);
-      setCurrentItemIndex(0);
-      setSelectedOption(null);
-      setPredictedOutput("");
-      setPendingKey(null);
-      setSessions((prev) => [detail.session, ...prev.filter((s) => s.id !== detail.session.id)]);
+      const trimmedTopic = topicText.trim();
+      if (mode === "mcq") {
+        const detail = await createAssessmentSession(
+          {
+            mode: "mcq",
+            topic_text: trimmedTopic,
+            language_slug: language,
+            difficulty_level: defaultDifficulty,
+            question_count: questionCount,
+            allow_ai_fallback: true,
+          },
+          apiBase,
+        );
+        setActiveMcq(detail);
+        setActiveChallenge(null);
+        setCurrentItemIndex(0);
+        setSelectedOption(null);
+        setPredictedOutput("");
+        setPendingKey(null);
+        setSessions((prev) => [detail.session, ...prev.filter((s) => s.id !== detail.session.id)]);
+      } else {
+        const challenge = await createChallengeSession(
+          {
+            topic_text: trimmedTopic,
+            language_slug: language,
+            difficulty_level: defaultDifficulty,
+          },
+          apiBase,
+        );
+        setActiveChallenge(challenge);
+        setActiveMcq(null);
+        setChallengeCode(challenge.starter_code);
+        setChallengeResult(null);
+        setSavedToLibrary(false);
+      }
     } catch (err) {
       if (err instanceof ApiError) {
-        setActionError({ code: err.errorCode ?? null, message: err.message });
+        setActionError(err.message);
       } else {
-        setActionError({
-          code: null,
-          message: err instanceof Error ? err.message : "Unable to start assessment.",
-        });
+        setActionError(err instanceof Error ? err.message : "Unable to generate assessment.");
       }
     } finally {
-      setCreatingMode(null);
+      setCreating(false);
     }
   };
 
-  const handleOpenSession = async (sessionId: string) => {
+  const handleOpenPastSession = async (sessionId: string) => {
     setActionError(null);
     try {
       const detail = await fetchAssessmentSession(sessionId, apiBase);
-      setActiveSession(detail);
+      setActiveMcq(detail);
+      setActiveChallenge(null);
       setCurrentItemIndex(getNextUnansweredItemIndex(detail.items));
       setSelectedOption(null);
       setPredictedOutput("");
       setPendingKey(null);
     } catch (err) {
-      setActionError({
-        code: null,
-        message: err instanceof Error ? err.message : "Unable to open assessment session.",
-      });
+      setActionError(err instanceof Error ? err.message : "Unable to open session.");
     }
   };
 
-  const currentItem = activeSession?.items[currentItemIndex];
+  const currentItem = activeMcq?.items[currentItemIndex];
 
-  const handleSubmit = async () => {
-    if (!activeSession || !currentItem || submitting) return;
+  const handleSubmitMcq = async () => {
+    if (!activeMcq || !currentItem || submitting) return;
     if (!canSubmitAnswer(currentItem, selectedOption, predictedOutput)) return;
 
-    const idempKey = pendingKey ?? generateAssessmentIdempotencyKey(activeSession.session.id, currentItem.id);
+    const idempKey = pendingKey ?? generateAssessmentIdempotencyKey(activeMcq.session.id, currentItem.id);
     if (!pendingKey) setPendingKey(idempKey);
 
     setSubmitting(true);
     setActionError(null);
     try {
+      const optionBased = isOptionBasedItem(currentItem) || currentItem.item_type === "mcq";
       const res = await submitAssessmentAnswer(
-        activeSession.session.id,
+        activeMcq.session.id,
         currentItem.id,
-        currentItem.item_type === "mcq"
+        optionBased
           ? { idempotency_key: idempKey, selected_option_index: selectedOption }
           : { idempotency_key: idempKey, predicted_output: predictedOutput },
         apiBase,
       );
-      setActiveSession((prev) => {
-        if (!prev) return prev;
-        return {
-          session: res.session,
-          items: prev.items.map((it) => (it.id === res.item.id ? res.item : it)),
-          feedback: res.feedback,
-        };
-      });
+      setActiveMcq((prev) =>
+        prev
+          ? {
+              session: res.session,
+              items: prev.items.map((it) => (it.id === res.item.id ? res.item : it)),
+              feedback: res.feedback,
+            }
+          : prev,
+      );
       setSessions((prev) => prev.map((s) => (s.id === res.session.id ? res.session : s)));
       setPendingKey(null);
     } catch (err) {
-      setActionError({
-        code: err instanceof ApiError ? (err.errorCode ?? null) : null,
-        message: err instanceof Error ? err.message : "Failed to submit answer.",
-      });
+      setActionError(err instanceof Error ? err.message : "Failed to submit answer.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleCompleteEarly = async () => {
-    if (!activeSession || completing) return;
-    setCompleting(true);
+  const handleRunChallenge = useCallback(async () => {
+    if (!activeChallenge || challengeSubmitting || !challengeCode.trim()) return;
+    setChallengeSubmitting(true);
     setActionError(null);
     try {
-      const detail = await completeAssessmentSession(activeSession.session.id, apiBase);
-      setActiveSession(detail);
-      setSessions((prev) => prev.map((s) => (s.id === detail.session.id ? detail.session : s)));
+      const idempKey = `chal-${activeChallenge.session_id.slice(0, 8)}-${Date.now()}`;
+      const res = await submitChallengeSolution(
+        activeChallenge.session_id,
+        { idempotency_key: idempKey, code: challengeCode },
+        apiBase,
+      );
+      setChallengeResult(res);
+      setActiveChallenge((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: res.session_status,
+              sandbox_available: !res.sandbox_unavailable,
+            }
+          : prev,
+      );
     } catch (err) {
-      setActionError({
-        code: null,
-        message: err instanceof Error ? err.message : "Failed to complete session.",
-      });
+      setActionError(err instanceof Error ? err.message : "Failed to run challenge.");
     } finally {
-      setCompleting(false);
+      setChallengeSubmitting(false);
+    }
+  }, [activeChallenge, challengeSubmitting, challengeCode, apiBase]);
+
+  const handleRetrySandbox = async () => {
+    if (sandboxChecking) return;
+    setSandboxChecking(true);
+    try {
+      const status = await checkCodingLabSandbox(apiBase);
+      setActiveChallenge((prev) =>
+        prev
+          ? {
+              ...prev,
+              sandbox_available: status.available,
+              sandbox_reason: status.reason,
+              sandbox_message: status.message ?? status.reason,
+            }
+          : prev,
+      );
+    } catch {
+      // Keep existing notice
+    } finally {
+      setSandboxChecking(false);
     }
   };
 
-  const handleSelectItem = (idx: number) => {
-    setCurrentItemIndex(idx);
-    setSelectedOption(null);
-    setPredictedOutput("");
-    setPendingKey(null);
+  const handleSaveChallengeToLibrary = async () => {
+    if (!activeChallenge || savingToLibrary || !challengeCode.trim()) return;
+    setSavingToLibrary(true);
+    setActionError(null);
+    try {
+      await createCodeLibraryEntry(apiBase, {
+        title: activeChallenge.title,
+        description: `Practice challenge: ${activeChallenge.custom_topic_title ?? activeChallenge.title}`,
+        language_slug: activeChallenge.language_slug,
+        code: challengeCode,
+        tags: ["challenge"],
+      });
+      setSavedToLibrary(true);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to save to Code Library.");
+    } finally {
+      setSavingToLibrary(false);
+    }
+  };
+
+  const resetToLauncher = () => {
+    setActiveMcq(null);
+    setActiveChallenge(null);
+    setChallengeResult(null);
     setActionError(null);
   };
 
-  if (historyLoading) {
+  // --- ACTIVE PRACTICE CODING CHALLENGE (EMBEDDED IDE MORPH) ---
+  if (activeChallenge) {
+    const sandboxDown = !activeChallenge.sandbox_available || challengeResult?.sandbox_unavailable;
     return (
-      <StatusState
-        variant="loading"
-        title="Loading Assessment Center"
-        message="Preparing curated questions and recent assessment sessions..."
-      />
-    );
-  }
-
-  if (historyError) {
-    return (
-      <StatusState
-        variant="error"
-        title="Assessment Center Unavailable"
-        message={historyError}
-        actionLabel="Retry"
-        onAction={() => void loadInitial()}
-      />
-    );
-  }
-
-  return (
-    <div className="assessments-page">
-      <section className="panel assessment-launcher">
-        <div className="assessment-header-row">
-          <div>
-            <h2>Assessment Center</h2>
-            <p className="muted">
-              Check conceptual understanding with MCQs and trace execution with curated code-output prediction.
-            </p>
-          </div>
-          {activeSession && (
-            <button
-              type="button"
-              className="workspace-mini-btn"
-              onClick={() => {
-                setActiveSession(null);
-                setActionError(null);
-              }}
-            >
-              All Sessions
-            </button>
-          )}
-        </div>
-
-        <div className="assessment-controls">
-          <label className="assessment-topic-label">
-            <span>Topic</span>
-            <select
-              id="assessment-topic-select"
-              value={targetTopicSlug}
-              onChange={(e) => {
-                const next = e.target.value;
-                setTargetTopicSlug(next);
-                setTopicSlug(next || null);
-              }}
-            >
-              {selectedCustomTopicTitle && !targetTopicSlug && (
-                <option value="">Open Topic: {selectedCustomTopicTitle}</option>
-              )}
-              {topics.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.title} ({t.language_slug ?? "language-neutral"})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="assessment-launch-buttons">
-            <button
-              type="button"
-              className="workspace-primary-btn"
-              disabled={creatingMode !== null}
-              onClick={() => void handleStart("mcq")}
-            >
-              {creatingMode === "mcq" ? "Starting MCQ..." : "Start MCQ Check"}
-            </button>
-            <button
-              type="button"
-              className="workspace-mini-btn"
-              disabled={creatingMode !== null}
-              onClick={() => void handleStart("output_prediction")}
-            >
-              {creatingMode === "output_prediction" ? "Starting Trace..." : "Start Output Prediction"}
-            </button>
-            <button
-              type="button"
-              className="workspace-mini-btn"
-              onClick={() => {
-                const selectedTopicObj = targetTopicSlug
-                  ? topics.find((t) => t.slug === targetTopicSlug)
-                  : undefined;
-                if (
-                  selectedTopicObj?.language_slug === "python" ||
-                  selectedTopicObj?.language_slug === "cpp" ||
-                  selectedTopicObj?.language_slug === "java"
-                ) {
-                  setCodingLanguage(selectedTopicObj.language_slug);
-                }
-                navigate("/coding-lab");
-              }}
-            >
-              Practice Coding Challenge
-            </button>
-          </div>
-        </div>
-
-        {actionError && (
-          <StatusState
-            variant="error"
-            title={
-              actionError.code === "NO_CURATED_OUTPUT_PREDICTION"
-                ? "Curated Output Prediction Unavailable for This Topic"
-                : "Assessment Notice"
-            }
-            message={actionError.message}
-            actionLabel={
-              actionError.code === "NO_CURATED_OUTPUT_PREDICTION" ? "Try MCQ Check Instead" : "Dismiss"
-            }
-            onAction={() => {
-              if (actionError.code === "NO_CURATED_OUTPUT_PREDICTION") {
-                void handleStart("mcq");
-              } else {
-                setActionError(null);
-              }
-            }}
-          />
-        )}
-      </section>
-
-      {activeSession && currentItem ? (
-        <section className="panel assessment-runner" aria-label="Active Assessment">
-          <div className="assessment-runner-top">
-            <div className="assessment-badges">
-              <span className="badge">{formatAssessmentModeLabel(activeSession.session.assessment_mode)}</span>
-              <span className="badge">
-                {currentItem.source_type === "canonical" ? "Curated Canonical" : "AI Generated"}
-              </span>
-              {currentItem.language_slug && <span className="badge">{currentItem.language_slug}</span>}
-              <span className="badge">
-                Question {currentItemIndex + 1} of {activeSession.items.length}
-              </span>
+      <div className="assessments-page assessments-page--ide">
+        <div className="assessment-challenge-split">
+          <section className="panel assessment-challenge-left" aria-label="Challenge Specification">
+            <div className="assessment-runner-top">
+              <div className="assessment-badges">
+                <span className="badge">{formatLanguagePillLabel(activeChallenge.language_slug)}</span>
+                {activeChallenge.custom_topic_title && (
+                  <span className="badge">{activeChallenge.custom_topic_title}</span>
+                )}
+              </div>
+              <button type="button" className="workspace-mini-btn" onClick={resetToLauncher}>
+                Exit Challenge
+              </button>
             </div>
 
-            <div className="assessment-runner-actions">
-              <button
-                type="button"
-                className="workspace-mini-btn"
-                onClick={() => openRightPanelTab("temp-chat")}
+            <h2>{activeChallenge.title}</h2>
+            <p className="assessment-challenge-instructions">{activeChallenge.instructions}</p>
+
+            {activeChallenge.constraints && (
+              <div className="assessment-challenge-constraints">
+                <strong>Constraints</strong>
+                <p className="muted">{activeChallenge.constraints}</p>
+              </div>
+            )}
+
+            <div className="assessment-visible-tests">
+              <strong>Visible Test Cases</strong>
+              {activeChallenge.visible_tests.map((tc, idx) => (
+                <div key={tc.id} className="assessment-test-card">
+                  <div className="muted">
+                    Case {idx + 1}: {tc.description}
+                  </div>
+                  <div className="assessment-test-io">
+                    <div>
+                      <span className="muted">stdin</span>
+                      <pre>{tc.stdin || "(empty)"}</pre>
+                    </div>
+                    <div>
+                      <span className="muted">expected stdout</span>
+                      <pre>{tc.expected_stdout}</pre>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {challengeResult && (
+              <div
+                className={`assessment-feedback-box ${getAssessmentOutcomeBadgeClass(
+                  challengeResult.attempt.is_correct,
+                )}`}
+                role="status"
               >
-                Need a Hint?
-              </button>
-              {activeSession.session.status === "in_progress" && (
+                <div className="assessment-feedback-head">
+                  <strong>
+                    {challengeResult.attempt.status === "passed"
+                      ? "All Tests Passed"
+                      : challengeResult.attempt.status === "draft_unexecuted"
+                        ? "Sandbox Unavailable"
+                        : "Tests Failed"}
+                  </strong>
+                  <span className="muted">
+                    Visible: {challengeResult.attempt.visible_passed}/{challengeResult.attempt.visible_total} ·
+                    Hidden: {challengeResult.attempt.hidden_passed}/{challengeResult.attempt.hidden_total}
+                  </span>
+                </div>
+                <p>{challengeResult.attempt.feedback_text}</p>
+                {challengeResult.attempt.visible_results.map((vr, idx) => (
+                  <div key={vr.test_id} className="assessment-test-result-row">
+                    <span>
+                      Case {idx + 1}: <strong>{vr.passed ? "PASS" : vr.status.toUpperCase()}</strong>
+                    </span>
+                    {!vr.passed && (
+                      <pre className="assessment-test-stderr">
+                        {vr.stderr || `Expected: ${vr.expected_stdout}\nActual: ${vr.actual_stdout}`}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel assessment-challenge-right" aria-label="Challenge Editor">
+            <div className="assessment-ide-toolbar">
+              <div className="assessment-badges">
+                <span className="badge">{formatLanguagePillLabel(activeChallenge.language_slug)}</span>
+                <span className="muted">Ctrl+Enter to Run</span>
+              </div>
+              <div className="assessment-runner-actions">
                 <button
                   type="button"
                   className="workspace-mini-btn"
-                  disabled={completing}
-                  onClick={() => void handleCompleteEarly()}
+                  disabled={savingToLibrary || !challengeCode.trim()}
+                  onClick={() => void handleSaveChallengeToLibrary()}
                 >
-                  {completing ? "Finishing..." : "Finish Session"}
+                  {savedToLibrary ? "Saved" : savingToLibrary ? "Saving..." : "Save to Library"}
                 </button>
-              )}
+                <button
+                  type="button"
+                  className="workspace-primary-btn"
+                  disabled={challengeSubmitting || !challengeCode.trim()}
+                  onClick={() => void handleRunChallenge()}
+                >
+                  {challengeSubmitting ? "Running..." : "Run & Submit"}
+                </button>
+              </div>
             </div>
+
+            {sandboxDown && (
+              <div className="assessment-sandbox-banner" role="alert">
+                <span>
+                  {activeChallenge.sandbox_message ||
+                    "Podman sandbox is stopped. Start Podman to execute and grade your solution."}
+                </span>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  disabled={sandboxChecking}
+                  onClick={() => void handleRetrySandbox()}
+                >
+                  {sandboxChecking ? "Checking..." : "Retry Sandbox"}
+                </button>
+              </div>
+            )}
+
+            {actionError && (
+              <StatusState
+                variant="error"
+                title="Challenge Notice"
+                message={actionError}
+                actionLabel="Dismiss"
+                onAction={() => setActionError(null)}
+              />
+            )}
+
+            <div className="assessment-ide-editor-wrap">
+              <CodeMirrorEditor
+                value={challengeCode}
+                language={activeChallenge.language_slug}
+                onChange={(next) => {
+                  setChallengeCode(next);
+                  setSavedToLibrary(false);
+                }}
+                onRunShortcut={() => void handleRunChallenge()}
+                fullHeight
+              />
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // --- ACTIVE MCQ QUIZ VIEW ---
+  if (activeMcq && currentItem) {
+    const subtype = getQuestionSubtype(currentItem);
+    const optionBased = isOptionBasedItem(currentItem) || currentItem.item_type === "mcq";
+    const topicLabel =
+      activeMcq.session.custom_topic_title ?? activeMcq.session.topic_title ?? "Assessment";
+
+    return (
+      <div className="assessments-page">
+        <section className="panel assessment-runner" aria-label="Active MCQ Quiz">
+          <div className="assessment-runner-top">
+            <div className="assessment-badges">
+              <span className="badge">
+                Question {currentItemIndex + 1} of {activeMcq.items.length}
+              </span>
+              <span className="badge">{topicLabel}</span>
+              {activeMcq.session.language_slug && (
+                <span className="badge">{formatLanguagePillLabel(activeMcq.session.language_slug)}</span>
+              )}
+              {subtype === "output_prediction" && <span className="badge">Code Output</span>}
+            </div>
+            <button type="button" className="workspace-mini-btn" onClick={resetToLauncher}>
+              Exit
+            </button>
           </div>
 
-          <div className="assessment-step-pills" role="tablist" aria-label="Assessment Questions">
-            {activeSession.items.map((item, idx) => (
+          <div className="assessment-step-pills" role="tablist" aria-label="Quiz Questions">
+            {activeMcq.items.map((item, idx) => (
               <button
                 key={item.id}
                 type="button"
@@ -403,7 +470,13 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                       : "pill-incorrect"
                     : ""
                 }`}
-                onClick={() => handleSelectItem(idx)}
+                onClick={() => {
+                  setCurrentItemIndex(idx);
+                  setSelectedOption(null);
+                  setPredictedOutput("");
+                  setPendingKey(null);
+                  setActionError(null);
+                }}
               >
                 Q{idx + 1}
               </button>
@@ -414,23 +487,12 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
             <h3>{currentItem.prompt_text}</h3>
 
             {currentItem.code_snippet && (
-              <div className="assessment-code-wrap">
-                <CodeMirrorEditor
-                  value={currentItem.code_snippet}
-                  language={
-                    currentItem.language_slug === "cpp"
-                      ? "cpp"
-                      : currentItem.language_slug === "java"
-                        ? "java"
-                        : "python"
-                  }
-                  onChange={() => {}}
-                  disabled
-                />
-              </div>
+              <pre className="assessment-code-block">
+                <code>{currentItem.code_snippet}</code>
+              </pre>
             )}
 
-            {currentItem.item_type === "mcq" && currentItem.options && (
+            {optionBased && currentItem.options && (
               <fieldset className="assessment-options" disabled={currentItem.answered || submitting}>
                 <legend className="sr-only">Choose one answer</legend>
                 {currentItem.options.map((option, idx) => {
@@ -465,11 +527,10 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               </fieldset>
             )}
 
-            {currentItem.item_type === "output_prediction" && (
+            {!optionBased && (
               <label className="assessment-output-label">
                 <span>Your predicted output</span>
                 <textarea
-                  id={`output-prediction-${currentItem.id}`}
                   rows={3}
                   disabled={currentItem.answered || submitting}
                   value={
@@ -483,19 +544,25 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               </label>
             )}
 
-            {!currentItem.answered && activeSession.session.status === "in_progress" && (
+            {actionError && (
+              <StatusState
+                variant="error"
+                title="Submission Error"
+                message={actionError}
+                actionLabel="Dismiss"
+                onAction={() => setActionError(null)}
+              />
+            )}
+
+            {!currentItem.answered && activeMcq.session.status === "in_progress" && (
               <div className="assessment-submit-row">
                 <button
                   type="button"
                   className="workspace-primary-btn"
                   disabled={!canSubmitAnswer(currentItem, selectedOption, predictedOutput) || submitting}
-                  onClick={() => void handleSubmit()}
+                  onClick={() => void handleSubmitMcq()}
                 >
-                  {submitting
-                    ? "Grading..."
-                    : currentItem.item_type === "mcq"
-                      ? "Submit Answer"
-                      : "Check Prediction"}
+                  {submitting ? "Grading..." : "Submit Answer"}
                 </button>
               </div>
             )}
@@ -509,108 +576,188 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               >
                 <div className="assessment-feedback-head">
                   <strong>{currentItem.attempt.is_correct ? "Correct" : "Incorrect"}</strong>
-                  {currentItemIndex + 1 < activeSession.items.length && (
+                  {currentItemIndex + 1 < activeMcq.items.length && (
                     <button
                       type="button"
                       className="workspace-mini-btn"
-                      onClick={() => handleSelectItem(currentItemIndex + 1)}
+                      onClick={() => {
+                        setCurrentItemIndex(currentItemIndex + 1);
+                        setSelectedOption(null);
+                        setPredictedOutput("");
+                        setPendingKey(null);
+                      }}
                     >
                       Next Question
                     </button>
                   )}
                 </div>
-
-                {currentItem.item_type === "output_prediction" && currentItem.expected_answer && (
-                  <div className="assessment-output-compare">
-                    <div>
-                      <span className="muted">Your Prediction:</span>
-                      <pre>{String(currentItem.attempt.submitted_answer.predicted_output ?? "")}</pre>
-                    </div>
-                    <div>
-                      <span className="muted">Expected Output:</span>
-                      <pre>{String(currentItem.expected_answer.expected_output ?? "")}</pre>
-                    </div>
-                  </div>
-                )}
-
                 <p>{currentItem.explanation_text}</p>
-                {currentItem.misconception_note && (
-                  <p className="muted">
-                    <strong>Common misconception:</strong> {currentItem.misconception_note}
-                  </p>
-                )}
               </div>
             )}
           </div>
 
-          {activeSession.session.status === "completed" && activeSession.feedback && (
-            <section className="assessment-completion-card" aria-label="Assessment Results">
-              <h3>
-                Session Complete — {formatAssessmentScore(activeSession.session)}
-              </h3>
-              <p>{activeSession.feedback.summary_text}</p>
-
-              {activeSession.feedback.recurring_mistakes.length > 0 && (
-                <div className="assessment-mistakes-box">
-                  <strong>Active Recurring Patterns</strong>
-                  <ul>
-                    {activeSession.feedback.recurring_mistakes.map((m, idx) => (
-                      <li key={idx}>
-                        [{m.error_category}] {m.summary_text} ({m.occurrence_count}x)
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="assessment-next-steps">
-                {activeSession.feedback.next_steps.map((step) => (
-                  <button
-                    key={step.action_label}
-                    type="button"
-                    className="workspace-mini-btn"
-                    title={step.description}
-                    onClick={() => navigate(step.route_path)}
-                  >
-                    {step.action_label}
-                  </button>
-                ))}
-              </div>
+          {activeMcq.session.status === "completed" && (
+            <section className="assessment-completion-card" aria-label="Quiz Summary">
+              <h3>Quiz Complete — {formatAssessmentScore(activeMcq.session)}</h3>
+              {activeMcq.feedback && <p>{activeMcq.feedback.summary_text}</p>}
+              <button type="button" className="workspace-primary-btn" onClick={resetToLauncher}>
+                New Assessment
+              </button>
             </section>
           )}
         </section>
-      ) : (
-        <section className="panel assessment-history-panel" aria-label="Recent Assessments">
-          <h3>Recent Assessment Sessions</h3>
-          {sessions.length === 0 ? (
-            <StatusState
-              variant="empty"
-              title="No Assessments Yet"
-              message="Choose a topic above and click Start MCQ Check or Start Output Prediction to begin."
-            />
-          ) : (
-            <ul className="assessment-session-list">
-              {sessions.map((s) => (
-                <li key={s.id} className="assessment-session-row">
-                  <div>
-                    <strong>{s.topic_title ?? s.custom_topic_title ?? "Topic Assessment"}</strong>
-                    <p className="muted">
-                      {formatAssessmentModeLabel(s.assessment_mode)} · {s.status} ·{" "}
-                      {formatAssessmentScore(s)}
-                    </p>
-                  </div>
+      </div>
+    );
+  }
+
+  // --- CLEAN 3-INPUT LAUNCHER VIEW ---
+  return (
+    <div className="assessments-page">
+      <section className="panel assessment-launcher-card" aria-label="Assessment Launcher">
+        <h2>Assessments</h2>
+
+        <div className="assessment-field">
+          <label htmlFor="assessment-topic-input">Topic</label>
+          <input
+            id="assessment-topic-input"
+            type="text"
+            value={topicText}
+            onChange={(e) => setTopicText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                void handleStartAssessment();
+              }
+            }}
+            placeholder='e.g., "Loops", "Recursion", "Pointers", "OOP Inheritance"'
+            disabled={creating}
+          />
+        </div>
+
+        <div className="assessment-field">
+          <span>Language</span>
+          <div className="assessment-segmented" role="group" aria-label="Programming Language">
+            {LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                className={`assessment-seg-btn ${language === lang ? "active" : ""}`}
+                aria-pressed={language === lang}
+                disabled={creating}
+                onClick={() => setLanguage(lang)}
+              >
+                {formatLanguagePillLabel(lang)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="assessment-field">
+          <span>Mode</span>
+          <div className="assessment-segmented" role="group" aria-label="Assessment Mode">
+            <button
+              type="button"
+              className={`assessment-seg-btn ${mode === "mcq" ? "active" : ""}`}
+              aria-pressed={mode === "mcq"}
+              disabled={creating}
+              onClick={() => setMode("mcq")}
+            >
+              MCQ Quiz
+            </button>
+            <button
+              type="button"
+              className={`assessment-seg-btn ${mode === "practical" ? "active" : ""}`}
+              aria-pressed={mode === "practical"}
+              disabled={creating}
+              onClick={() => setMode("practical")}
+            >
+              Practice Coding Challenge
+            </button>
+          </div>
+
+          {mode === "mcq" && (
+            <div className="assessment-mode-meta">
+              <div className="assessment-segmented assessment-segmented--compact" role="group" aria-label="Question Count">
+                {([5, 10] as const).map((cnt) => (
                   <button
+                    key={cnt}
                     type="button"
-                    className="workspace-mini-btn"
-                    onClick={() => void handleOpenSession(s.id)}
+                    className={`assessment-seg-btn ${questionCount === cnt ? "active" : ""}`}
+                    aria-pressed={questionCount === cnt}
+                    disabled={creating}
+                    onClick={() => setQuestionCount(cnt)}
                   >
-                    {s.status === "in_progress" ? "Resume" : "Review"}
+                    {cnt} Questions
                   </button>
-                </li>
-              ))}
-            </ul>
+                ))}
+              </div>
+              <span className="muted">Includes ~30% code output questions</span>
+            </div>
           )}
-        </section>
+        </div>
+
+        {actionError && (
+          <StatusState
+            variant="error"
+            title="Unable to Start Assessment"
+            message={actionError}
+            actionLabel="Dismiss"
+            onAction={() => setActionError(null)}
+          />
+        )}
+
+        <div className="assessment-start-row">
+          <button
+            type="button"
+            className="workspace-primary-btn"
+            disabled={!canStartDynamicAssessment(topicText, language, mode, creating)}
+            onClick={() => void handleStartAssessment()}
+          >
+            {creating
+              ? mode === "mcq"
+                ? "Generating Quiz..."
+                : "Generating Challenge..."
+              : "Start Assessment"}
+          </button>
+        </div>
+      </section>
+
+      {!historyLoading && sessions.length > 0 && (
+        <div className="assessment-past-results">
+          <button
+            type="button"
+            className="workspace-mini-btn assessment-past-toggle"
+            aria-expanded={showPastResults}
+            onClick={() => setShowPastResults((prev) => !prev)}
+          >
+            {formatPastResultsToggleLabel(sessions.length, showPastResults)}
+          </button>
+
+          {showPastResults && (
+            <section className="panel assessment-history-panel" aria-label="Past Results">
+              <ul className="assessment-session-list">
+                {sessions.map((s) => (
+                  <li key={s.id} className="assessment-session-row">
+                    <div>
+                      <strong>{s.custom_topic_title ?? s.topic_title ?? "Topic Assessment"}</strong>
+                      <p className="muted">
+                        {formatAssessmentModeLabel(s.assessment_mode)}
+                        {s.language_slug ? ` · ${formatLanguagePillLabel(s.language_slug)}` : ""} ·{" "}
+                        {s.status} · {formatAssessmentScore(s)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="workspace-mini-btn"
+                      onClick={() => void handleOpenPastSession(s.id)}
+                    >
+                      {s.status === "in_progress" ? "Resume" : "Review"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

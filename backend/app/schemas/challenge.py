@@ -45,9 +45,11 @@ class PracticalChallengeListResponse(BaseModel):
 class ChallengeSessionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    topic_text: str | None = Field(default=None, max_length=200)
     challenge_slug: str | None = Field(default=None, max_length=120)
     topic_slug: str | None = Field(default=None, max_length=120)
     language_slug: LanguageSlug | None = None
+    difficulty_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
     conversation_id: str | None = Field(default=None, max_length=36)
 
 
@@ -92,8 +94,10 @@ class ChallengeSessionDetailResponse(BaseModel):
 
     session_id: str
     status: ChallengeSessionStatus
+    source_type: Literal["canonical", "ai_generated"] = "canonical"
     challenge_slug: str
     title: str
+    custom_topic_title: str | None = None
     instructions: str
     constraints: str
     starter_code: str
@@ -105,6 +109,7 @@ class ChallengeSessionDetailResponse(BaseModel):
     hidden_test_count: int
     sandbox_available: bool
     sandbox_reason: str
+    sandbox_message: str | None = None
     sandbox_limits: dict[str, object]
     attempts: list[ChallengeAttemptResponse]
 

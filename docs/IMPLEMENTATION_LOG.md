@@ -1360,3 +1360,25 @@ Chronological, append-only record of implementation tasks.
 - `npm ls @codemirror/state`: single deduped `@codemirror/state@6.7.6`.
 - `npm test`: `57/57` passing (`shell.test.ts`).
 - `npm run build`: `tsc -b && vite build` succeeded with 0 TypeScript errors.
+
+
+---
+
+## Prompt 7 — Dynamic 3-Input Assessments, Integrated Output Prediction & Embedded Challenge IDE (2026-12-09)
+
+### Summary of Changes
+- **Schema Audit (`backend/app/models/assessment.py`, `backend/alembic/versions/0010_assessments.py`)**: Verified `topic_id`, `content_item_id`, `content_version_id`, and `concept_id` are already nullable and `custom_topic_title` + `('python', 'cpp', 'java')` are already supported; kept Alembic head at `0012_java_language_support` with zero unnecessary migrations.
+- **Dynamic Mixed MCQ Quiz (`backend/app/services/prompt_templates.py`, `backend/app/schemas/assessment.py`, `backend/app/services/assessment_service.py`)**:
+  - Registered `assessment_mcq_mixed_batch` v1 and added `topic_text` + `question_subtype` (`conceptual` | `output_prediction`).
+  - Enforced the ~30% output-prediction split (`3+2` for 5 questions; `7+3` across two 5-question batches for 10 questions) via local Ollama JSON mode (`AdmissionLease` released in `finally`, `settings.ollama_timeout_seconds`, strict Pydantic validation, at most 1 retry, curated fallback when available).
+  - Kept `expected_answer` and `explanation_text` hidden until submission, graded deterministically, and emitted `assessment.mcq.attempted` / `assessment.output_prediction.attempted` `LearningEvent`s with accurate `language_slug`.
+- **Dynamic Practice Coding Challenge (`backend/app/schemas/challenge.py`, `backend/app/services/practical_challenge_service.py`, `backend/app/api/challenges.py`)**:
+  - Registered `assessment_challenge_generate` v1 and added `topic_text` + `difficulty_level` support generating title, instructions/I/O spec, constraints, starter code (enforcing `public class Main` for Java 25), 2 visible tests, and 2 hidden tests.
+  - Preserved hidden-test non-exposure, exclusive `ContainerExecutionAdapter.execute_batch()` Podman execution, fail-closed `draft_unexecuted` when Podman is stopped, and `coding.execution.attempted` / `coding.debugging.attempted` event emission.
+- **Frontend 3-Input Launcher & Embedded IDE (`frontend/src/components/AssessmentsPage.tsx`, `frontend/src/assessmentHelpers.ts`, `frontend/src/api/client.ts`, `frontend/src/index.css`)**:
+  - Replaced the old topic dropdown and separate Output Prediction button with a clean 3-input launcher (`Topic` free-text, `Language` `Python | C++ | Java`, `Mode` `MCQ Quiz (5/10)` or `Practice Coding Challenge`) and a collapsed `Past Results (N)` toggle.
+  - Built the active MCQ runner with monospace `code_snippet` rendering for `output_prediction` items and automatic morph into a full-width split-pane Practice Coding Challenge IDE reusing `CodeMirrorEditor` (`Ctrl+Enter` Run & Submit, `Save to Library`, Podman status/retry banner).
+
+### Verification
+- Backend: `python -m unittest discover -s tests -v` (`237` tests ran, `236` passed, `1` skipped Windows symlink privilege check), including `test_dynamic_assessments.py` (`3/3`), `test_ws04_assessments.py` (`5/5`), and `test_ws05_practical_challenges.py` (`6/6`).
+- Frontend: `npm test` (`58/58` passing in `shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `330` modules) succeeded.

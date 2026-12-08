@@ -14,6 +14,7 @@ from app.schemas.challenge import (
 from app.services.practical_challenge_service import (
     ChallengeConflictError,
     ChallengeNotFoundError,
+    ChallengeUnavailableError,
     ChallengeValidationError,
     create_challenge_session,
     get_challenge_session_detail,
@@ -61,6 +62,8 @@ def post_challenge_session(
         raise HTTPException(status_code=404, detail={"code": "CHALLENGE_NOT_FOUND", "message": str(exc)}) from exc
     except ChallengeValidationError as exc:
         raise HTTPException(status_code=422, detail={"code": "CHALLENGE_VALIDATION_ERROR", "message": str(exc)}) from exc
+    except ChallengeUnavailableError as exc:
+        raise HTTPException(status_code=503, detail={"code": exc.code, "message": exc.message}) from exc
 
 
 @router.get("/sessions/{session_id}", response_model=ChallengeSessionDetailResponse)

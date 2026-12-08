@@ -3912,3 +3912,99 @@ test("CodeMirror IDE extensions, per-language Coding Lab isolation, sandbox chec
     [{ id: "b" }],
   );
 });
+
+test("Dynamic Assessments 3-input launcher, mixed MCQ + output_prediction helpers, and challenge API", async () => {
+  const {
+    canStartDynamicAssessment,
+    canSubmitAnswer,
+    formatPastResultsToggleLabel,
+    getQuestionSubtype,
+    isOptionBasedItem,
+  } = await import("./assessmentHelpers.ts");
+  const { createAssessmentSession, createChallengeSession } = await import("./api/client.ts");
+
+  assert.equal(canStartDynamicAssessment("", "python", "mcq", false), false);
+  assert.equal(canStartDynamicAssessment("   ", "cpp", "practical", false), false);
+  assert.equal(canStartDynamicAssessment("Loops", "python", "mcq", true), false);
+  assert.equal(canStartDynamicAssessment("Loops", "java", "practical", false), true);
+  assert.equal(formatPastResultsToggleLabel(3, false), "Past Results (3)");
+  assert.equal(formatPastResultsToggleLabel(3, true), "Hide Past Results (3)");
+
+  const mixedOutputItem = {
+    id: "item-1",
+    item_index: 0,
+    item_type: "output_prediction" as const,
+    question_subtype: "output_prediction" as const,
+    source_type: "ai_generated" as const,
+    topic_id: null,
+    concept_id: null,
+    language_slug: "python" as const,
+    prompt_text: "What will this code output?",
+    code_snippet: "print(2 + 3)",
+    options: ["5", "23", "6", "Error"],
+    provenance: {},
+    answered: false,
+    expected_answer: null,
+    explanation_text: null,
+    misconception_note: null,
+    attempt: null,
+  };
+  assert.equal(getQuestionSubtype(mixedOutputItem), "output_prediction");
+  assert.equal(isOptionBasedItem(mixedOutputItem), true);
+  assert.equal(canSubmitAnswer(mixedOutputItem, null, ""), false);
+  assert.equal(canSubmitAnswer(mixedOutputItem, 0, ""), true);
+
+  let lastUrl = "";
+  let lastBody: Record<string, unknown> = {};
+  const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    lastUrl = String(url);
+    lastBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(
+      JSON.stringify({
+        session: {
+          id: "s1",
+          assessment_mode: "mcq",
+          status: "in_progress",
+          topic_id: null,
+          topic_slug: null,
+          topic_title: null,
+          concept_id: null,
+          concept_slug: null,
+          conversation_id: null,
+          language_slug: "python",
+          custom_topic_title: "Loops",
+          difficulty_level: "beginner",
+          total_items: 5,
+          answered_items: 0,
+          correct_items: 0,
+          score_pct: null,
+          started_at: "2026-12-09T00:00:00Z",
+          expires_at: null,
+          completed_at: null,
+          updated_at: "2026-12-09T00:00:00Z",
+        },
+        items: [],
+        feedback: null,
+      }),
+      { status: 201 },
+    );
+  }) as typeof fetch;
+
+  await createAssessmentSession(
+    { mode: "mcq", topic_text: "Loops", language_slug: "python", question_count: 5 },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(lastUrl, "http://127.0.0.1:8000/api/assessments/sessions");
+  assert.equal(lastBody.topic_text, "Loops");
+  assert.equal(lastBody.question_count, 5);
+
+  await createChallengeSession(
+    { topic_text: "Recursion", language_slug: "java" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(lastUrl, "http://127.0.0.1:8000/api/challenges/sessions");
+  assert.equal(lastBody.topic_text, "Recursion");
+  assert.equal(lastBody.language_slug, "java");
+});

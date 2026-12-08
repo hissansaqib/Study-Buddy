@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 AssessmentMode = Literal["mcq", "output_prediction"]
+QuestionSubtype = Literal["conceptual", "output_prediction"]
 AssessmentStatus = Literal["in_progress", "completed", "abandoned", "expired"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 LanguageSlug = Literal["python", "cpp", "java"]
@@ -15,13 +16,14 @@ class AssessmentSessionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: AssessmentMode
+    topic_text: str | None = Field(default=None, max_length=200)
     topic_slug: str | None = Field(default=None, max_length=120)
     concept_slug: str | None = Field(default=None, max_length=120)
     conversation_id: str | None = Field(default=None, max_length=36)
     language_slug: LanguageSlug | None = None
     custom_topic_title: str | None = Field(default=None, max_length=200)
     difficulty_level: DifficultyLevel = "beginner"
-    question_count: int = Field(default=3, ge=1, le=5)
+    question_count: int = Field(default=5, ge=1, le=10)
     allow_ai_fallback: bool = True
 
 
@@ -54,6 +56,7 @@ class AssessmentItemPublicResponse(BaseModel):
     id: str
     item_index: int
     item_type: AssessmentMode
+    question_subtype: QuestionSubtype = "conceptual"
     source_type: ItemSourceType
     topic_id: str | None
     concept_id: str | None

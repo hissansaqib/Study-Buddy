@@ -2010,6 +2010,7 @@ export type AssessmentItemSourceType = "canonical" | "ai_generated";
 
 export interface AssessmentSessionCreateRequest {
   mode: AssessmentMode;
+  topic_text?: string | null;
   topic_slug?: string | null;
   concept_slug?: string | null;
   conversation_id?: string | null;
@@ -2041,6 +2042,7 @@ export interface AssessmentItemPublicResponse {
   id: string;
   item_index: number;
   item_type: AssessmentMode;
+  question_subtype?: "conceptual" | "output_prediction";
   source_type: AssessmentItemSourceType;
   topic_id: string | null;
   concept_id: string | null;
@@ -2212,9 +2214,11 @@ export interface PracticalChallengeListResponse {
 }
 
 export interface ChallengeSessionCreateRequest {
+  topic_text?: string | null;
   challenge_slug?: string | null;
   topic_slug?: string | null;
   language_slug?: "python" | "cpp" | "java" | null;
+  difficulty_level?: DifficultyLevel;
   conversation_id?: string | null;
 }
 
@@ -2251,8 +2255,10 @@ export interface ChallengeAttemptResponse {
 export interface ChallengeSessionDetailResponse {
   session_id: string;
   status: AssessmentStatus;
+  source_type?: AssessmentItemSourceType;
   challenge_slug: string;
   title: string;
+  custom_topic_title?: string | null;
   instructions: string;
   constraints: string;
   starter_code: string;
@@ -2264,6 +2270,7 @@ export interface ChallengeSessionDetailResponse {
   hidden_test_count: number;
   sandbox_available: boolean;
   sandbox_reason: string;
+  sandbox_message?: string | null;
   sandbox_limits: Record<string, unknown>;
   attempts: ChallengeAttemptResponse[];
 }
