@@ -2210,3 +2210,70 @@ test("left panel resource helpers filter conversations and code library and buil
   assert.equal(state.codingDrawerOpen, true);
   assert.equal(state.codingBuffers.python, "x = 1\n");
 });
+
+test("resolveWorkspaceShortcut ignores Ctrl/Cmd+K, Ctrl+B, Ctrl+J, and Ctrl+. inside editable controls", async () => {
+  const { resolveWorkspaceShortcut } = await import("./workspaceLayout.ts");
+
+  const bodyTarget = { tagName: "BODY" };
+  const inputTarget = { tagName: "INPUT" };
+  const textareaTarget = { tagName: "TEXTAREA" };
+  const selectTarget = { tagName: "SELECT" };
+  const contentEditableTarget = { tagName: "DIV", isContentEditable: true };
+  const codeMirrorTarget = {
+    tagName: "DIV",
+    closest: (s: string) => (s.includes(".cm-content") ? {} : null),
+  };
+  const roleTextboxTarget = {
+    tagName: "DIV",
+    closest: (s: string) => (s.includes("[role='textbox']") ? {} : null),
+  };
+
+  // Valid from BODY
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "k", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
+    "focus-conversation-search",
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "K", ctrlKey: false, metaKey: true, altKey: false, target: bodyTarget }),
+    "focus-conversation-search",
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "b", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
+    "toggle-left",
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "j", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
+    "toggle-coding-drawer",
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ key: ".", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
+    "toggle-right",
+  );
+
+  // Ignored when Alt is pressed (OS/browser shortcuts) or without Ctrl/Meta
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "k", ctrlKey: true, metaKey: false, altKey: true, target: bodyTarget }),
+    null,
+  );
+  assert.equal(
+    resolveWorkspaceShortcut({ key: "k", ctrlKey: false, metaKey: false, altKey: false, target: bodyTarget }),
+    null,
+  );
+
+  // Ignored from all editable targets for Ctrl+K, Ctrl+B, Ctrl+J, and Ctrl+.
+  for (const editable of [
+    inputTarget,
+    textareaTarget,
+    selectTarget,
+    contentEditableTarget,
+    codeMirrorTarget,
+    roleTextboxTarget,
+  ]) {
+    for (const key of ["k", "b", "j", "."]) {
+      assert.equal(
+        resolveWorkspaceShortcut({ key, ctrlKey: true, metaKey: false, altKey: false, target: editable }),
+        null,
+      );
+    }
+  }
+});

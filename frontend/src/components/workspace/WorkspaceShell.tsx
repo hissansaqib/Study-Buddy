@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BackendState } from "../../healthState.ts";
 import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
-import { isTextInputTarget } from "../../workspaceLayout.ts";
+import { resolveWorkspaceShortcut } from "../../workspaceLayout.ts";
 import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
 import { WorkspaceCodingDrawer } from "./WorkspaceCodingDrawer.tsx";
 import { WorkspaceLeftNav } from "./WorkspaceLeftNav.tsx";
@@ -52,27 +52,27 @@ export function WorkspaceShell({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const lower = e.key.toLowerCase();
-      if (lower === "k") {
-        e.preventDefault();
+      const action = resolveWorkspaceShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        target: e.target as HTMLElement | null,
+      });
+      if (!action) return;
+      e.preventDefault();
+      if (action === "focus-conversation-search") {
         if (viewport === "mobile") {
           setMobileNavOpen(true);
         } else {
           setLeftCollapsed(false);
         }
         setQuickSearchTrigger((n) => n + 1);
-        return;
-      }
-      if (isTextInputTarget(e.target as HTMLElement | null)) return;
-      if (lower === "b") {
-        e.preventDefault();
+      } else if (action === "toggle-left") {
         toggleLeftPanel();
-      } else if (e.key === ".") {
-        e.preventDefault();
+      } else if (action === "toggle-right") {
         toggleRightPanel();
-      } else if (lower === "j") {
-        e.preventDefault();
+      } else if (action === "toggle-coding-drawer") {
         toggleCodingDrawer();
       }
     };

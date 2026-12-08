@@ -189,10 +189,42 @@ export function isTextInputTarget(target: InputTargetLike | null): boolean {
   if (target.isContentEditable) {
     return true;
   }
-  if (typeof target.closest === "function" && target.closest(".cm-content, [contenteditable='true']")) {
+  if (
+    typeof target.closest === "function" &&
+    target.closest(".cm-content, .cm-editor, [contenteditable='true'], [role='textbox'], [role='searchbox'], [role='combobox']")
+  ) {
     return true;
   }
   return false;
+}
+
+export type WorkspaceShortcutAction =
+  | "toggle-left"
+  | "toggle-right"
+  | "toggle-coding-drawer"
+  | "focus-conversation-search";
+
+export interface ShortcutEventLike {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  target: InputTargetLike | null;
+}
+
+export function resolveWorkspaceShortcut(event: ShortcutEventLike): WorkspaceShortcutAction | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+    return null;
+  }
+  if (isTextInputTarget(event.target)) {
+    return null;
+  }
+  const lower = event.key.toLowerCase();
+  if (lower === "b") return "toggle-left";
+  if (event.key === ".") return "toggle-right";
+  if (lower === "j") return "toggle-coding-drawer";
+  if (lower === "k") return "focus-conversation-search";
+  return null;
 }
 
 export function loadWorkspaceLayout(
