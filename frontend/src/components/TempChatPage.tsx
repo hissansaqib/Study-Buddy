@@ -208,7 +208,7 @@ export function TempChatPage({
   const idPrefix = compact ? "workspace-temp-chat" : "temp-chat";
 
   return (
-    <div className={`tutor-workspace${compact ? " workspace-compact" : ""}`}>
+    <div className={`tutor-workspace${compact ? " workspace-compact temp-chat-compact-shell" : ""}`}>
       <section className="panel" aria-label="Temporary Chat Privacy Notice">
         <div className="tutor-chat-notice">
           <strong>Temporary AI Chat (Not Saved):</strong> Messages here exist only in memory for this session.
@@ -282,7 +282,7 @@ export function TempChatPage({
         )}
       </section>
 
-      <section className="panel" aria-label="Temporary Chat Messages">
+      <section className="panel temp-chat-messages-panel" aria-label="Temporary Chat Messages">
         <div className="tutor-messages" aria-live="polite">
           {messages.length === 0 ? (
             <StatusState

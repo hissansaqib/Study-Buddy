@@ -19,17 +19,14 @@ export const BREAKPOINT_DESKTOP = 1280;
 export const BREAKPOINT_TABLET = 900;
 
 export type ViewportClass = "desktop" | "tablet" | "mobile";
-export type RightPanelTab = "temp-chat" | "profile" | "hints" | "revision";
+export type RightPanelTab = "temp-chat";
 
 export const RIGHT_PANEL_TABS: ReadonlyArray<{ id: RightPanelTab; label: string; shortLabel: string }> = [
   { id: "temp-chat", label: "Temporary Chat", shortLabel: "Temp Chat" },
-  { id: "profile", label: "Learning Profile", shortLabel: "Profile" },
-  { id: "hints", label: "Hints", shortLabel: "Hints" },
-  { id: "revision", label: "Quick Revision", shortLabel: "Revision" },
 ];
 
 export function isRightPanelTab(value: unknown): value is RightPanelTab {
-  return value === "temp-chat" || value === "profile" || value === "hints" || value === "revision";
+  return value === "temp-chat";
 }
 
 export interface PersistedWorkspaceLayout {
@@ -200,9 +197,7 @@ export function isTextInputTarget(target: InputTargetLike | null): boolean {
 
 export type WorkspaceShortcutAction =
   | "toggle-left"
-  | "toggle-right"
-  | "toggle-coding-drawer"
-  | "focus-conversation-search";
+  | "toggle-right";
 
 export interface ShortcutEventLike {
   key: string;
@@ -222,8 +217,6 @@ export function resolveWorkspaceShortcut(event: ShortcutEventLike): WorkspaceSho
   const lower = event.key.toLowerCase();
   if (lower === "b") return "toggle-left";
   if (event.key === ".") return "toggle-right";
-  if (lower === "j") return "toggle-coding-drawer";
-  if (lower === "k") return "focus-conversation-search";
   return null;
 }
 

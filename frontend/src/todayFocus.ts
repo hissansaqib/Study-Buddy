@@ -10,7 +10,6 @@ import {
   type RecommendationListResponse,
 } from "./api/client.ts";
 import type { BackendState } from "./healthState.ts";
-import type { RightPanelTab } from "./workspaceLayout.ts";
 import type { CodingLanguage, WorkspaceLanguage } from "./workspaceState.ts";
 
 export type TodayFocusSectionStatus = "loading" | "ready" | "empty" | "unavailable" | "error";
@@ -25,7 +24,7 @@ export interface TodayFocusNavigationTarget {
   kind: "route" | "coding-drawer" | "right-tab";
   label: string;
   path?: string;
-  rightTab?: RightPanelTab;
+  rightTab?: string;
   language?: WorkspaceLanguage;
   codingLanguage?: CodingLanguage;
   topicSlug?: string | null;

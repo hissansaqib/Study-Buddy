@@ -56,12 +56,28 @@ import {
   onlineBackendState,
 } from "./healthState.ts";
 
-test("all 12 required routes are defined and matchable", () => {
-  assert.equal(APP_ROUTES.length, 14);
+test("6-tab primary nav + settings routes are defined and legacy routes redirect cleanly", async () => {
+  const { PRIMARY_NAV_ROUTES, resolveLegacyRedirect } = await import("./routes.ts");
+  assert.equal(APP_ROUTES.length, 7);
+  assert.equal(PRIMARY_NAV_ROUTES.length, 6);
+  assert.deepEqual(
+    PRIMARY_NAV_ROUTES.map((r) => [r.path, r.label]),
+    [
+      ["/", "AI Tutor"],
+      ["/chat-history", "Chat History"],
+      ["/assessments", "Assessments"],
+      ["/coding-lab", "Coding Lab"],
+      ["/code-library", "Code Library"],
+      ["/analytics", "Profile & Analytics"],
+    ],
+  );
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
-  assert.equal(matchRoute("/topics/")?.label, "Learning Topics");
+  assert.equal(resolveLegacyRedirect("/tutor"), "/");
+  assert.equal(resolveLegacyRedirect("/topics/python-loops"), "/");
+  assert.equal(resolveLegacyRedirect("/profile"), "/analytics");
+  assert.equal(matchRoute("/topics/")?.label, "AI Tutor");
   assert.equal(matchRoute("/unknown-route"), null);
 });
 
@@ -617,8 +633,8 @@ test("learning profile API client functions handle responses, filters, and error
 test("recommendations route and typed API client functions", async () => {
   const recRoute = matchRoute("/recommendations");
   assert.ok(recRoute);
-  assert.equal(recRoute.path, "/recommendations");
-  assert.equal(recRoute.label, "Recommendations");
+  assert.equal(recRoute.path, "/");
+  assert.equal(recRoute.label, "AI Tutor");
 
   const {
     fetchRecommendations,
@@ -926,7 +942,7 @@ test("code library API client supports CRUD, search/filter query params, and err
 
 test("cross-language route, API client, mapping/mastery formatting, and Coding Lab handoff", async () => {
   const { matchRoute } = await import("./routes.ts");
-  assert.equal(matchRoute("/cross-language")?.path, "/cross-language");
+  assert.equal(matchRoute("/cross-language")?.path, "/");
 
   const {
     fetchCrossLanguageConcepts,
@@ -1076,7 +1092,7 @@ test("cross-language route, API client, mapping/mastery formatting, and Coding L
 });
 
 test("quick revision helpers, route, read-only sheet, explicit activity, and AI fallback", async () => {
-  assert.equal(matchRoute("/revision")?.label, "Quick Revision");
+  assert.equal(matchRoute("/revision")?.label, "AI Tutor");
 
   assert.equal(
     formatRevisionMasteryBadge({
@@ -1748,27 +1764,33 @@ test("parseApiErrorResponse unifies plain detail, nested code/error_code, valida
   assert.equal(e6.message, "HTTP 500");
 });
 
-test("resolveWorkspaceLocation preserves routes, compatibility modes, and topic slugs", async () => {
+test("resolveWorkspaceLocation resolves AI Tutor home, legacy redirects, and topic slugs", async () => {
   const { resolveWorkspaceLocation } = await import("./routes.ts");
 
   const home = resolveWorkspaceLocation("/");
-  assert.equal(home.mode, "home");
-  assert.equal(home.isCompatibilityRoute, false);
+  assert.equal(home.mode, "tutor");
+  assert.equal(home.redirectTo, null);
   assert.equal(home.topicSlug, null);
 
   const tutorCompat = resolveWorkspaceLocation("/tutor/");
   assert.equal(tutorCompat.mode, "tutor");
-  assert.equal(tutorCompat.isCompatibilityRoute, true);
-  assert.equal(tutorCompat.normalizedPath, "/tutor");
+  assert.equal(tutorCompat.redirectTo, "/");
+  assert.equal(tutorCompat.normalizedPath, "/");
 
   const topicDeep = resolveWorkspaceLocation("/topics/python-loops");
-  assert.equal(topicDeep.mode, "topics");
+  assert.equal(topicDeep.mode, "tutor");
+  assert.equal(topicDeep.redirectTo, "/");
   assert.equal(topicDeep.topicSlug, "python-loops");
-  assert.equal(topicDeep.isCompatibilityRoute, false);
 
   const profile = resolveWorkspaceLocation("/profile");
-  assert.equal(profile.mode, "profile");
-  assert.equal(profile.isCompatibilityRoute, false);
+  assert.equal(profile.mode, "analytics");
+  assert.equal(profile.redirectTo, "/analytics");
+
+  for (const legacyHome of ["/cross-language", "/revision", "/recommendations", "/temp-chat"]) {
+    const res = resolveWorkspaceLocation(legacyHome);
+    assert.equal(res.mode, "tutor");
+    assert.equal(res.redirectTo, "/");
+  }
 
   const unknown = resolveWorkspaceLocation("/does-not-exist");
   assert.equal(unknown.route, null);
@@ -1826,9 +1848,9 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
       leftWidth: 999,
       rightCollapsed: true,
       rightWidth: 100,
-      activeRightTab: "hints",
-      codingDrawerOpen: true,
-      codingDrawerHeight: 999,
+      activeRightTab: "temp-chat",
+      codingDrawerOpen: false,
+      codingDrawerHeight: 320,
       codingDrawerMaximized: false,
     },
     mockStorage,
@@ -1838,9 +1860,7 @@ test("workspaceLayout classifies viewports, clamps widths, handles keyboard resi
   assert.equal(loaded.leftCollapsed, true);
   assert.equal(loaded.leftWidth, LEFT_PANEL_MAX);
   assert.equal(loaded.rightWidth, RIGHT_PANEL_MIN);
-  assert.equal(loaded.activeRightTab, "hints");
-  assert.equal(loaded.codingDrawerOpen, true);
-  assert.equal(loaded.codingDrawerHeight, 600);
+  assert.equal(loaded.activeRightTab, "temp-chat");
 });
 
 test("workspaceState initializes from direct URL and handles navigation, language, and responsive transitions", async () => {
@@ -1851,7 +1871,8 @@ test("workspaceState initializes from direct URL and handles navigation, languag
     viewportWidth: 1366,
     layout: { leftCollapsed: false, leftWidth: 280 },
   });
-  assert.equal(init.activeMode, "topics");
+  assert.equal(init.activeMode, "tutor");
+  assert.equal(init.pathname, "/");
   assert.equal(init.selectedTopicSlug, "python-loops");
   assert.equal(init.selectedLanguage, "cpp");
   assert.equal(init.viewport, "desktop");
@@ -1859,7 +1880,7 @@ test("workspaceState initializes from direct URL and handles navigation, languag
 
   let state = workspaceReducer(init, { type: "NAVIGATE", pathname: "/tutor" });
   assert.equal(state.activeMode, "tutor");
-  assert.equal(state.isCompatibilityRoute, true);
+  assert.equal(state.pathname, "/");
 
   state = workspaceReducer(state, { type: "TOGGLE_LEFT_PANEL" });
   assert.equal(state.leftCollapsed, true);
@@ -1874,51 +1895,35 @@ test("workspaceState initializes from direct URL and handles navigation, languag
   assert.equal(state.mobileNavOpen, true);
 
   state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/profile" });
-  assert.equal(state.activeMode, "profile");
+  assert.equal(state.activeMode, "analytics");
+  assert.equal(state.pathname, "/analytics");
   assert.equal(state.mobileNavOpen, false);
 });
 
-test("right contextual panel open/close, tab switching, keyboard resize, and central state preservation", async () => {
-  const { createInitialWorkspaceState, getNextRightTab, workspaceReducer } = await import("./workspaceState.ts");
+test("right Temporary Chat panel open/close, keyboard resize, and central state preservation", async () => {
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
   const {
     resizeRightByKeyboard,
     RIGHT_PANEL_MAX,
     RIGHT_PANEL_MIN,
+    RIGHT_PANEL_TABS,
   } = await import("./workspaceLayout.ts");
 
-  let state = createInitialWorkspaceState("/topics/python-control-flow", {
+  assert.deepEqual(RIGHT_PANEL_TABS.map((t) => t.id), ["temp-chat"]);
+
+  let state = createInitialWorkspaceState("/", {
     preferredLanguage: "python",
     viewportWidth: 1440,
     layout: { leftCollapsed: false, rightCollapsed: true, activeRightTab: "temp-chat" },
   });
   assert.equal(state.rightCollapsed, true);
   assert.equal(state.activeRightTab, "temp-chat");
-  assert.equal(state.selectedTopicSlug, "python-control-flow");
 
-  // Open right panel and cycle tabs without losing central route or topic context
+  // Open right panel without losing central route or language context
   state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
   assert.equal(state.rightCollapsed, false);
   assert.equal(state.leftCollapsed, false); // Desktop allows 3 panes simultaneously
-  assert.equal(state.pathname, "/topics/python-control-flow");
-  assert.equal(state.selectedTopicSlug, "python-control-flow");
-
-  assert.equal(getNextRightTab("temp-chat", "ArrowRight"), "profile");
-  assert.equal(getNextRightTab("profile", "ArrowRight"), "hints");
-  assert.equal(getNextRightTab("hints", "ArrowRight"), "revision");
-  assert.equal(getNextRightTab("revision", "ArrowRight"), "temp-chat");
-  assert.equal(getNextRightTab("temp-chat", "ArrowLeft"), "revision");
-  assert.equal(getNextRightTab("hints", "Home"), "temp-chat");
-  assert.equal(getNextRightTab("hints", "End"), "revision");
-  assert.equal(getNextRightTab("hints", "Enter"), null);
-
-  state = workspaceReducer(state, { type: "SET_RIGHT_TAB", tab: "hints" });
-  assert.equal(state.activeRightTab, "hints");
-  assert.equal(state.pathname, "/topics/python-control-flow");
-  assert.equal(state.selectedTopicSlug, "python-control-flow");
-
-  state = workspaceReducer(state, { type: "OPEN_RIGHT_PANEL_TAB", tab: "revision" });
-  assert.equal(state.activeRightTab, "revision");
-  assert.equal(state.rightCollapsed, false);
+  assert.equal(state.pathname, "/");
 
   // Keyboard resize for right panel: ArrowLeft widens, ArrowRight narrows
   assert.equal(resizeRightByKeyboard(320, "ArrowLeft", false, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX), 336);
@@ -2013,28 +2018,18 @@ test("responsive right panel enforces tablet 2-pane ceiling, mobile drawer mutua
   assert.equal(loadWorkspaceLayout(mockStorage).activeRightTab, "temp-chat");
 });
 
-test("coding drawer open/close, maximize, vertical keyboard resize, language sync, and buffer preservation", async () => {
+test("coding language sync and buffer preservation across navigation", async () => {
   const { CODING_STARTER_CODE, createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
-  const {
-    clampCodingDrawerHeight,
-    CODING_DRAWER_MAX_HEIGHT,
-    CODING_DRAWER_MIN_HEIGHT,
-    resizeVerticalByKeyboard,
-  } = await import("./workspaceLayout.ts");
 
-  let state = createInitialWorkspaceState("/topics/python-control-flow", {
+  let state = createInitialWorkspaceState("/coding-lab", {
     preferredLanguage: "python",
     viewportWidth: 1440,
     viewportHeight: 900,
   });
-  assert.equal(state.codingDrawerOpen, false);
-  assert.equal(state.codingDrawerMaximized, false);
   assert.equal(state.codingLanguage, "python");
   assert.equal(state.codingBuffers.python, CODING_STARTER_CODE.python);
 
-  // Open drawer and edit Python code buffer
-  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER" });
-  assert.equal(state.codingDrawerOpen, true);
+  // Edit Python code buffer
   state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "python", code: "print(42)\n" });
   state = workspaceReducer(state, { type: "SET_CODING_STDIN", stdin: "10 20" });
   state = workspaceReducer(state, { type: "SET_CODING_SAVE_TITLE", title: "My Python Test" });
@@ -2045,48 +2040,13 @@ test("coding drawer open/close, maximize, vertical keyboard resize, language syn
   assert.equal(state.codingBuffers.python, "print(42)\n");
   state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "cpp", code: "int main(){return 0;}\n" });
 
-  // Switch contextual panels and navigate routes -> coding buffers and drawer state survive
-  state = workspaceReducer(state, { type: "OPEN_RIGHT_PANEL_TAB", tab: "hints" });
-  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/tutor" });
-  assert.equal(state.codingDrawerOpen, true);
+  // Navigate routes -> coding buffers survive without a bottom coding drawer
+  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/" });
+  assert.equal(state.activeMode, "tutor");
   assert.equal(state.codingBuffers.python, "print(42)\n");
   assert.equal(state.codingBuffers.cpp, "int main(){return 0;}\n");
   assert.equal(state.codingStdin, "10 20");
   assert.equal(state.codingSaveTitle, "My Python Test");
-
-  // Maximize & restore
-  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER_MAXIMIZED" });
-  assert.equal(state.codingDrawerMaximized, true);
-  state = workspaceReducer(state, { type: "TOGGLE_CODING_DRAWER" });
-  assert.equal(state.codingDrawerOpen, false);
-  assert.equal(state.codingDrawerMaximized, false);
-
-  // Vertical keyboard resize & clamping
-  assert.equal(
-    resizeVerticalByKeyboard(320, "ArrowUp", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
-    340,
-  );
-  assert.equal(
-    resizeVerticalByKeyboard(320, "ArrowDown", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
-    300,
-  );
-  assert.equal(
-    resizeVerticalByKeyboard(320, "ArrowUp", true, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
-    380,
-  );
-  assert.equal(
-    resizeVerticalByKeyboard(320, "Home", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
-    CODING_DRAWER_MIN_HEIGHT,
-  );
-  assert.equal(
-    resizeVerticalByKeyboard(320, "End", false, CODING_DRAWER_MIN_HEIGHT, CODING_DRAWER_MAX_HEIGHT),
-    CODING_DRAWER_MAX_HEIGHT,
-  );
-  assert.equal(clampCodingDrawerHeight(500, 600), 370);
-  assert.equal(clampCodingDrawerHeight(100, 900), CODING_DRAWER_MIN_HEIGHT);
-
-  state = workspaceReducer(state, { type: "SET_CODING_DRAWER_HEIGHT", height: 420, viewportHeight: 900 });
-  assert.equal(state.codingDrawerHeight, 420);
 });
 
 test("cross-language and same-language coding handoffs update only the target language buffer and preserve cancellation", async () => {
@@ -2207,17 +2167,15 @@ test("left panel resource helpers filter conversations and code library and buil
 
   // Selecting a saved conversation in Left Panel preserves coding buffers and drawer state
   let state = createInitialWorkspaceState("/tutor", { preferredLanguage: "python" });
-  state = workspaceReducer(state, { type: "SET_CODING_DRAWER_OPEN", open: true });
   state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "python", code: "x = 1\n" });
   state = workspaceReducer(state, { type: "SET_CONVERSATION_ID", conversationId: "c1" });
   state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/chat-history" });
   assert.equal(state.selectedConversationId, "c1");
   assert.equal(state.activeMode, "chat-history");
-  assert.equal(state.codingDrawerOpen, true);
   assert.equal(state.codingBuffers.python, "x = 1\n");
 });
 
-test("resolveWorkspaceShortcut ignores Ctrl/Cmd+K, Ctrl+B, Ctrl+J, and Ctrl+. inside editable controls", async () => {
+test("resolveWorkspaceShortcut handles Ctrl+B and Ctrl+. and ignores editable controls", async () => {
   const { resolveWorkspaceShortcut } = await import("./workspaceLayout.ts");
 
   const bodyTarget = { tagName: "BODY" };
@@ -2234,39 +2192,24 @@ test("resolveWorkspaceShortcut ignores Ctrl/Cmd+K, Ctrl+B, Ctrl+J, and Ctrl+. in
     closest: (s: string) => (s.includes("[role='textbox']") ? {} : null),
   };
 
-  // Valid from BODY
-  assert.equal(
-    resolveWorkspaceShortcut({ key: "k", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
-    "focus-conversation-search",
-  );
-  assert.equal(
-    resolveWorkspaceShortcut({ key: "K", ctrlKey: false, metaKey: true, altKey: false, target: bodyTarget }),
-    "focus-conversation-search",
-  );
   assert.equal(
     resolveWorkspaceShortcut({ key: "b", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
     "toggle-left",
-  );
-  assert.equal(
-    resolveWorkspaceShortcut({ key: "j", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
-    "toggle-coding-drawer",
   );
   assert.equal(
     resolveWorkspaceShortcut({ key: ".", ctrlKey: true, metaKey: false, altKey: false, target: bodyTarget }),
     "toggle-right",
   );
 
-  // Ignored when Alt is pressed (OS/browser shortcuts) or without Ctrl/Meta
   assert.equal(
-    resolveWorkspaceShortcut({ key: "k", ctrlKey: true, metaKey: false, altKey: true, target: bodyTarget }),
+    resolveWorkspaceShortcut({ key: "b", ctrlKey: true, metaKey: false, altKey: true, target: bodyTarget }),
     null,
   );
   assert.equal(
-    resolveWorkspaceShortcut({ key: "k", ctrlKey: false, metaKey: false, altKey: false, target: bodyTarget }),
+    resolveWorkspaceShortcut({ key: "b", ctrlKey: false, metaKey: false, altKey: false, target: bodyTarget }),
     null,
   );
 
-  // Ignored from all editable targets for Ctrl+K, Ctrl+B, Ctrl+J, and Ctrl+.
   for (const editable of [
     inputTarget,
     textareaTarget,
@@ -2275,7 +2218,7 @@ test("resolveWorkspaceShortcut ignores Ctrl/Cmd+K, Ctrl+B, Ctrl+J, and Ctrl+. in
     codeMirrorTarget,
     roleTextboxTarget,
   ]) {
-    for (const key of ["k", "b", "j", "."]) {
+    for (const key of ["b", "."]) {
       assert.equal(
         resolveWorkspaceShortcut({ key, ctrlKey: true, metaKey: false, altKey: false, target: editable }),
         null,
@@ -2302,7 +2245,7 @@ test("WS-01-T05: initial checking state, non-blocking navigation, and zero stora
   // Navigation and panel toggles are never blocked while AI status is checking
   state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/tutor" });
   state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
-  assert.equal(state.pathname, "/tutor");
+  assert.equal(state.pathname, "/");
   assert.equal(state.aiStatus.kind, "checking");
 
   // Layout persistence must never include runtime AI status
@@ -2320,9 +2263,9 @@ test("WS-01-T05: initial checking state, non-blocking navigation, and zero stora
       rightCollapsed: state.rightCollapsed,
       rightWidth: state.rightWidth,
       activeRightTab: state.activeRightTab,
-      codingDrawerOpen: state.codingDrawerOpen,
-      codingDrawerHeight: state.codingDrawerHeight,
-      codingDrawerMaximized: state.codingDrawerMaximized,
+      codingDrawerOpen: false,
+      codingDrawerHeight: 320,
+      codingDrawerMaximized: false,
     },
     mockStorage,
   );
@@ -3195,9 +3138,9 @@ test("WS-02-T03: Temporary Chat workspace context inheritance, Hint summary, and
       rightCollapsed: state.rightCollapsed,
       rightWidth: state.rightWidth,
       activeRightTab: state.activeRightTab,
-      codingDrawerOpen: state.codingDrawerOpen,
-      codingDrawerHeight: state.codingDrawerHeight,
-      codingDrawerMaximized: state.codingDrawerMaximized,
+      codingDrawerOpen: false,
+      codingDrawerHeight: 320,
+      codingDrawerMaximized: false,
     },
     {
       getItem: (k: string) => store.get(k) ?? null,

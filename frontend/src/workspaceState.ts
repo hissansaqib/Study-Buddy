@@ -8,15 +8,12 @@ import {
   type WorkspaceMode,
 } from "./routes.ts";
 import {
-  clampCodingDrawerHeight,
   clampLeftWidth,
   clampRightWidth,
   classifyViewport,
-  CODING_DRAWER_DEFAULT_HEIGHT,
   DEFAULT_WORKSPACE_LAYOUT,
   LEFT_PANEL_DEFAULT,
   RIGHT_PANEL_DEFAULT,
-  RIGHT_PANEL_TABS,
   type PersistedWorkspaceLayout,
   type RightPanelTab,
   type ViewportClass,
@@ -35,7 +32,6 @@ export interface WorkspaceState {
   pathname: string;
   activeRoute: AppRoute | null;
   activeMode: WorkspaceMode | null;
-  isCompatibilityRoute: boolean;
   selectedLanguage: WorkspaceLanguage;
   selectedTopicSlug: string | null;
   selectedCustomTopicTitle: string | null;
@@ -47,9 +43,6 @@ export interface WorkspaceState {
   rightCollapsed: boolean;
   rightWidth: number;
   activeRightTab: RightPanelTab;
-  codingDrawerOpen: boolean;
-  codingDrawerHeight: number;
-  codingDrawerMaximized: boolean;
   codingLanguage: CodingLanguage;
   codingBuffers: Record<CodingLanguage, string>;
   codingStdin: string;
@@ -76,11 +69,6 @@ export type WorkspaceAction =
   | { type: "SET_RIGHT_WIDTH"; width: number; viewportWidth?: number }
   | { type: "SET_RIGHT_TAB"; tab: RightPanelTab }
   | { type: "OPEN_RIGHT_PANEL_TAB"; tab: RightPanelTab }
-  | { type: "TOGGLE_CODING_DRAWER" }
-  | { type: "SET_CODING_DRAWER_OPEN"; open: boolean }
-  | { type: "SET_CODING_DRAWER_HEIGHT"; height: number; viewportHeight?: number }
-  | { type: "TOGGLE_CODING_DRAWER_MAXIMIZED" }
-  | { type: "SET_CODING_DRAWER_MAXIMIZED"; maximized: boolean }
   | { type: "SET_CODING_LANGUAGE"; language: CodingLanguage }
   | { type: "SET_CODING_CODE"; language: CodingLanguage; code: string }
   | { type: "APPLY_CODING_HANDOFF"; language: CodingLanguage; code: string; title: string }
@@ -99,25 +87,6 @@ export function normalizeWorkspaceLanguage(lang?: string | null): WorkspaceLangu
   return "language-neutral";
 }
 
-export function getNextRightTab(current: RightPanelTab, key: string): RightPanelTab | null {
-  const ids = RIGHT_PANEL_TABS.map((t) => t.id);
-  const idx = ids.indexOf(current);
-  if (idx === -1) return null;
-  if (key === "ArrowRight") {
-    return ids[(idx + 1) % ids.length];
-  }
-  if (key === "ArrowLeft") {
-    return ids[(idx - 1 + ids.length) % ids.length];
-  }
-  if (key === "Home") {
-    return ids[0];
-  }
-  if (key === "End") {
-    return ids[ids.length - 1];
-  }
-  return null;
-}
-
 export function createInitialWorkspaceState(
   pathname: string,
   options?: {
@@ -129,7 +98,6 @@ export function createInitialWorkspaceState(
 ): WorkspaceState {
   const resolved = resolveWorkspaceLocation(pathname);
   const viewportWidth = options?.viewportWidth ?? 1280;
-  const viewportHeight = options?.viewportHeight;
   const viewport = classifyViewport(viewportWidth);
   const leftCollapsed = options?.layout?.leftCollapsed ?? DEFAULT_WORKSPACE_LAYOUT.leftCollapsed;
   let rightCollapsed = options?.layout?.rightCollapsed ?? DEFAULT_WORKSPACE_LAYOUT.rightCollapsed;
@@ -153,7 +121,6 @@ export function createInitialWorkspaceState(
     pathname: resolved.normalizedPath,
     activeRoute: resolved.route,
     activeMode: resolved.mode,
-    isCompatibilityRoute: resolved.isCompatibilityRoute,
     selectedLanguage,
     selectedTopicSlug: resolved.topicSlug,
     selectedCustomTopicTitle: null,
@@ -164,14 +131,7 @@ export function createInitialWorkspaceState(
     leftWidth,
     rightCollapsed,
     rightWidth,
-    activeRightTab: options?.layout?.activeRightTab ?? DEFAULT_WORKSPACE_LAYOUT.activeRightTab,
-    codingDrawerOpen: options?.layout?.codingDrawerOpen ?? DEFAULT_WORKSPACE_LAYOUT.codingDrawerOpen,
-    codingDrawerHeight: clampCodingDrawerHeight(
-      options?.layout?.codingDrawerHeight ?? CODING_DRAWER_DEFAULT_HEIGHT,
-      viewportHeight,
-    ),
-    codingDrawerMaximized:
-      options?.layout?.codingDrawerMaximized ?? DEFAULT_WORKSPACE_LAYOUT.codingDrawerMaximized,
+    activeRightTab: "temp-chat",
     codingLanguage,
     codingBuffers: { ...CODING_STARTER_CODE },
     codingStdin: "",
@@ -192,8 +152,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         pathname: resolved.normalizedPath,
         activeRoute: resolved.route,
         activeMode: resolved.mode,
-        isCompatibilityRoute: resolved.isCompatibilityRoute,
-        selectedTopicSlug: resolved.topicSlug ?? (resolved.mode === "topics" ? null : state.selectedTopicSlug),
+        selectedTopicSlug: resolved.topicSlug ?? state.selectedTopicSlug,
         mobileNavOpen: false,
         mobileRightOpen: false,
       };
@@ -299,34 +258,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         rightCollapsed: false,
         leftCollapsed: state.viewport === "tablet" ? true : state.leftCollapsed,
       };
-    case "TOGGLE_CODING_DRAWER":
-      return {
-        ...state,
-        codingDrawerOpen: !state.codingDrawerOpen,
-        codingDrawerMaximized: state.codingDrawerOpen ? false : state.codingDrawerMaximized,
-      };
-    case "SET_CODING_DRAWER_OPEN":
-      return {
-        ...state,
-        codingDrawerOpen: action.open,
-        codingDrawerMaximized: action.open ? state.codingDrawerMaximized : false,
-      };
-    case "SET_CODING_DRAWER_HEIGHT":
-      return {
-        ...state,
-        codingDrawerHeight: clampCodingDrawerHeight(action.height, action.viewportHeight),
-      };
-    case "TOGGLE_CODING_DRAWER_MAXIMIZED":
-      return {
-        ...state,
-        codingDrawerOpen: true,
-        codingDrawerMaximized: !state.codingDrawerMaximized,
-      };
-    case "SET_CODING_DRAWER_MAXIMIZED":
-      return {
-        ...state,
-        codingDrawerMaximized: action.maximized,
-      };
     case "SET_CODING_LANGUAGE":
       return {
         ...state,
@@ -390,7 +321,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           nextViewport === "mobile"
             ? state.rightWidth
             : clampRightWidth(state.rightWidth, action.width, state.leftCollapsed ? 0 : state.leftWidth),
-        codingDrawerHeight: clampCodingDrawerHeight(state.codingDrawerHeight, action.height),
       };
     }
     case "SET_AI_STATUS_CHECKING":

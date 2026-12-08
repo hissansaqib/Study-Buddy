@@ -9,7 +9,9 @@ import {
   type ReactNode,
 } from "react";
 import { checkLocalAiStatus, type AiStatusState } from "./aiStatus.ts";
+import { resolveLegacyRedirect } from "./routes.ts";
 import {
+  DEFAULT_WORKSPACE_LAYOUT,
   loadWorkspaceLayout,
   saveWorkspaceLayout,
   type RightPanelTab,
@@ -39,11 +41,6 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setRightWidth: (width: number) => void;
   setRightTab: (tab: RightPanelTab) => void;
   openRightPanelTab: (tab: RightPanelTab) => void;
-  toggleCodingDrawer: () => void;
-  setCodingDrawerOpen: (open: boolean) => void;
-  setCodingDrawerHeight: (height: number) => void;
-  toggleCodingDrawerMaximized: () => void;
-  setCodingDrawerMaximized: (maximized: boolean) => void;
   setCodingLanguage: (language: CodingLanguage) => void;
   setCodingCode: (language: CodingLanguage, code: string) => void;
   applyCodingHandoff: (handoff: { language_slug: CodingLanguage; code: string; title: string }) => void;
@@ -89,7 +86,17 @@ export function WorkspaceProvider({
   }, [preferredLanguage]);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const redirect = resolveLegacyRedirect(window.location.pathname);
+      if (redirect && window.location.pathname !== redirect) {
+        window.history.replaceState({}, "", redirect);
+      }
+    }
     const onPopState = () => {
+      const redirect = resolveLegacyRedirect(window.location.pathname);
+      if (redirect && window.location.pathname !== redirect) {
+        window.history.replaceState({}, "", redirect);
+      }
       dispatch({ type: "NAVIGATE", pathname: window.location.pathname });
     };
     const onResize = () => {
@@ -110,9 +117,9 @@ export function WorkspaceProvider({
       rightCollapsed: state.rightCollapsed,
       rightWidth: state.rightWidth,
       activeRightTab: state.activeRightTab,
-      codingDrawerOpen: state.codingDrawerOpen,
-      codingDrawerHeight: state.codingDrawerHeight,
-      codingDrawerMaximized: state.codingDrawerMaximized,
+      codingDrawerOpen: DEFAULT_WORKSPACE_LAYOUT.codingDrawerOpen,
+      codingDrawerHeight: DEFAULT_WORKSPACE_LAYOUT.codingDrawerHeight,
+      codingDrawerMaximized: DEFAULT_WORKSPACE_LAYOUT.codingDrawerMaximized,
     });
   }, [
     state.leftCollapsed,
@@ -120,16 +127,14 @@ export function WorkspaceProvider({
     state.rightCollapsed,
     state.rightWidth,
     state.activeRightTab,
-    state.codingDrawerOpen,
-    state.codingDrawerHeight,
-    state.codingDrawerMaximized,
   ]);
 
   const navigate = useCallback((path: string) => {
-    if (typeof window !== "undefined" && window.location.pathname !== path) {
-      window.history.pushState({}, "", path);
+    const target = resolveLegacyRedirect(path) ?? path;
+    if (typeof window !== "undefined" && window.location.pathname !== target) {
+      window.history.pushState({}, "", target);
     }
-    dispatch({ type: "NAVIGATE", pathname: path });
+    dispatch({ type: "NAVIGATE", pathname: target });
   }, []);
 
   const setLanguage = useCallback((language: WorkspaceLanguage) => {
@@ -194,30 +199,6 @@ export function WorkspaceProvider({
 
   const openRightPanelTab = useCallback((tab: RightPanelTab) => {
     dispatch({ type: "OPEN_RIGHT_PANEL_TAB", tab });
-  }, []);
-
-  const toggleCodingDrawer = useCallback(() => {
-    dispatch({ type: "TOGGLE_CODING_DRAWER" });
-  }, []);
-
-  const setCodingDrawerOpen = useCallback((open: boolean) => {
-    dispatch({ type: "SET_CODING_DRAWER_OPEN", open });
-  }, []);
-
-  const setCodingDrawerHeight = useCallback((height: number) => {
-    dispatch({
-      type: "SET_CODING_DRAWER_HEIGHT",
-      height,
-      viewportHeight: typeof window !== "undefined" ? window.innerHeight : undefined,
-    });
-  }, []);
-
-  const toggleCodingDrawerMaximized = useCallback(() => {
-    dispatch({ type: "TOGGLE_CODING_DRAWER_MAXIMIZED" });
-  }, []);
-
-  const setCodingDrawerMaximized = useCallback((maximized: boolean) => {
-    dispatch({ type: "SET_CODING_DRAWER_MAXIMIZED", maximized });
   }, []);
 
   const setCodingLanguage = useCallback((language: CodingLanguage) => {
@@ -302,11 +283,6 @@ export function WorkspaceProvider({
       setRightWidth,
       setRightTab,
       openRightPanelTab,
-      toggleCodingDrawer,
-      setCodingDrawerOpen,
-      setCodingDrawerHeight,
-      toggleCodingDrawerMaximized,
-      setCodingDrawerMaximized,
       setCodingLanguage,
       setCodingCode,
       applyCodingHandoff,
@@ -333,11 +309,6 @@ export function WorkspaceProvider({
       setRightWidth,
       setRightTab,
       openRightPanelTab,
-      toggleCodingDrawer,
-      setCodingDrawerOpen,
-      setCodingDrawerHeight,
-      toggleCodingDrawerMaximized,
-      setCodingDrawerMaximized,
       setCodingLanguage,
       setCodingCode,
       applyCodingHandoff,

@@ -1,43 +1,33 @@
 import type { MouseEvent, RefObject } from "react";
 import type { BackendState } from "../../healthState.ts";
-import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import type { WorkspaceLanguage } from "../../workspaceState.ts";
 import { GlobalAiStatusPill } from "./GlobalAiStatusPill.tsx";
 
 interface WorkspaceTopBarProps {
-  theme: Theme;
-  onToggleTheme: () => void;
   backend: BackendState;
   onRetryBackend: () => void;
   navToggleRef: RefObject<HTMLButtonElement | null>;
   rightToggleRef: RefObject<HTMLButtonElement | null>;
-  codingToggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function WorkspaceTopBar({
-  theme,
-  onToggleTheme,
   backend,
   onRetryBackend,
   navToggleRef,
   rightToggleRef,
-  codingToggleRef,
 }: WorkspaceTopBarProps) {
   const {
     activeRoute,
-    isCompatibilityRoute,
     selectedLanguage,
     setLanguage,
     leftCollapsed,
     rightCollapsed,
-    codingDrawerOpen,
     mobileNavOpen,
     mobileRightOpen,
     viewport,
     toggleLeftPanel,
     toggleRightPanel,
-    toggleCodingDrawer,
     navigate,
   } = useWorkspace();
 
@@ -72,12 +62,6 @@ export function WorkspaceTopBar({
         <span className="workspace-active-title">
           {activeRoute ? (activeRoute.navLabel ?? activeRoute.label) : "Not Found"}
         </span>
-
-        {isCompatibilityRoute && (
-          <span className="badge workspace-compat-badge" title="Preserved compatibility route">
-            Compatibility View
-          </span>
-        )}
       </div>
 
       <div className="workspace-topbar-right">
@@ -128,38 +112,16 @@ export function WorkspaceTopBar({
         </section>
 
         <button
-          type="button"
-          className="workspace-theme-btn"
-          aria-label={`Switch theme to ${theme === "dark" ? "light" : "dark"}`}
-          onClick={onToggleTheme}
-        >
-          {theme === "dark" ? "Dark" : "Light"}
-        </button>
-
-        <button
-          ref={codingToggleRef}
-          type="button"
-          className={`workspace-icon-btn${codingDrawerOpen ? " workspace-icon-btn-active" : ""}`}
-          aria-expanded={codingDrawerOpen}
-          aria-controls="workspace-coding-drawer"
-          aria-label={codingDrawerOpen ? "Close coding drawer" : "Open coding drawer"}
-          title="Toggle Coding Lab drawer (Ctrl+J)"
-          onClick={toggleCodingDrawer}
-        >
-          Code
-        </button>
-
-        <button
           ref={rightToggleRef}
           type="button"
           className={`workspace-icon-btn${isRightExpanded ? " workspace-icon-btn-active" : ""}`}
           aria-expanded={isRightExpanded}
           aria-controls="workspace-right-panel"
-          aria-label={isRightExpanded ? "Collapse contextual panel" : "Expand contextual panel"}
-          title={viewport === "mobile" ? "Toggle contextual tools drawer" : "Toggle contextual tools panel (Ctrl+.)"}
+          aria-label={isRightExpanded ? "Close Temporary Chat" : "Open Temporary Chat"}
+          title={viewport === "mobile" ? "Toggle Temporary Chat" : "Toggle Temporary Chat (Ctrl+.)"}
           onClick={toggleRightPanel}
         >
-          Tools {isRightExpanded ? ">>" : "<<"}
+          Temp Chat
         </button>
       </div>
     </header>

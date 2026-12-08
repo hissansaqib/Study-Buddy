@@ -2,20 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { getInitialTheme, resolveTheme, saveTheme, type Theme } from "./theme.ts";
 import { StatusState } from "./components/StatusState.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
-import { TopicsPage } from "./components/TopicsPage.tsx";
 import { TutorPage } from "./components/TutorPage.tsx";
 import { ChatHistoryPage } from "./components/ChatHistoryPage.tsx";
-import { TempChatPage } from "./components/TempChatPage.tsx";
-import { ProfilePage } from "./components/ProfilePage.tsx";
-import { RecommendationsPage } from "./components/RecommendationsPage.tsx";
 import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
-import { CrossLanguagePage } from "./components/CrossLanguagePage.tsx";
-import { RevisionPage } from "./components/RevisionPage.tsx";
 import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
 import { AssessmentsPage } from "./components/AssessmentsPage.tsx";
 import { WorkspaceShell } from "./components/workspace/WorkspaceShell.tsx";
-import { WorkspaceHomeView } from "./components/workspace/WorkspaceHomeView.tsx";
 import { WorkspaceProvider, useWorkspace } from "./workspaceContext.tsx";
 import {
   ensureLocalStudentAndSettings,
@@ -70,7 +63,6 @@ function AppWorkspaceContent({
   const {
     pathname,
     activeRoute,
-    activeMode,
     selectedTopicSlug,
     selectedConversationId,
     selectedLanguage,
@@ -82,21 +74,18 @@ function AppWorkspaceContent({
     setCustomTopicTitle,
     setConversationId,
     bumpConversationRefresh,
-    setCodingDrawerOpen,
     setCodingLanguage,
     setCodingCode,
     applyCodingHandoff,
     setCodingStdin,
     setCodingSaveTitle,
-    openRightPanelTab,
     navigate,
   } = useWorkspace();
 
   const handleOpenInCodingLab = (handoff: CodingLabHandoff) => {
     onOpenInCodingLab(handoff);
-    if (activeMode !== "coding-lab") {
-      setCodingDrawerOpen(true);
-    }
+    applyCodingHandoff(handoff);
+    navigate("/coding-lab");
   };
 
   return (
@@ -106,57 +95,9 @@ function AppWorkspaceContent({
       onToggleTheme={onToggleTheme}
       backend={backend}
       onRetryBackend={onRetryInit}
-      handoffCode={pendingLabHandoff}
-      onConsumeHandoff={onConsumeHandoff}
-      onOpenInCodingLab={handleOpenInCodingLab}
     >
       {activeRoute ? (
         activeRoute.path === "/" ? (
-          <WorkspaceHomeView
-            apiBase={API_BASE}
-            backend={backend}
-            student={student}
-            onRetryBackend={onRetryInit}
-          />
-        ) : activeRoute.path === "/settings" ? (
-          <SettingsPage
-            apiBase={API_BASE}
-            student={student}
-            settings={settings}
-            loading={settingsLoading}
-            error={settingsError}
-            onRetry={onRetryInit}
-            onSave={onSaveSettings}
-            onStudentUpdated={onStudentUpdated}
-            onSettingsUpdated={onSettingsUpdated}
-          />
-        ) : activeRoute.path === "/topics" ? (
-          <TopicsPage
-            apiBase={API_BASE}
-            topicSlug={selectedTopicSlug}
-            preferredLanguage={settings?.preferred_language ?? "python"}
-            onNavigateTopic={(slug) => {
-              const target = slug ? `/topics/${encodeURIComponent(slug)}` : "/topics";
-              navigate(target);
-            }}
-            onCheckUnderstanding={(slug) => {
-              setTopicSlug(slug);
-              navigate("/assessments");
-            }}
-            onPracticeChallenge={(slug, lang) => {
-              setTopicSlug(slug);
-              if (lang === "python" || lang === "cpp" || lang === "java") {
-                setCodingLanguage(lang);
-              }
-              setCodingDrawerOpen(true);
-            }}
-          />
-        ) : activeRoute.path === "/cross-language" ? (
-          <CrossLanguagePage
-            apiBase={API_BASE}
-            onOpenInCodingLab={handleOpenInCodingLab}
-          />
-        ) : activeRoute.path === "/tutor" ? (
           <TutorPage
             apiBase={API_BASE}
             settings={settings}
@@ -173,19 +114,24 @@ function AppWorkspaceContent({
               setCustomTopicTitle(conv.custom_topic_title ?? null);
               bumpConversationRefresh();
             }}
-            onReviewPrerequisite={(prereqSlug) => {
-              setTopicSlug(prereqSlug);
-              openRightPanelTab("revision");
-            }}
-            onOpenCrossLanguage={() => navigate("/cross-language")}
             onCheckUnderstanding={() => navigate("/assessments")}
           />
-        ) : activeRoute.path === "/temp-chat" ? (
-          <TempChatPage apiBase={API_BASE} />
-        ) : activeRoute.path === "/profile" ? (
-          <ProfilePage apiBase={API_BASE} />
-        ) : activeRoute.path === "/recommendations" ? (
-          <RecommendationsPage apiBase={API_BASE} />
+        ) : activeRoute.path === "/chat-history" ? (
+          <ChatHistoryPage
+            apiBase={API_BASE}
+            initialConversationId={selectedConversationId}
+            onSelectConversation={setConversationId}
+            onConversationUpdated={(conv) => {
+              setTopicSlug(conv.topic_slug ?? null);
+              setCustomTopicTitle(conv.custom_topic_title ?? null);
+              bumpConversationRefresh();
+            }}
+          />
+        ) : activeRoute.path === "/assessments" ? (
+          <AssessmentsPage
+            apiBase={API_BASE}
+            defaultDifficulty={settings?.preferred_difficulty ?? "beginner"}
+          />
         ) : activeRoute.path === "/coding-lab" ? (
           <CodingLabPage
             apiBase={API_BASE}
@@ -208,28 +154,19 @@ function AppWorkspaceContent({
             apiBase={API_BASE}
             onOpenInCodingLab={handleOpenInCodingLab}
           />
-        ) : activeRoute.path === "/revision" ? (
-          <RevisionPage
-            apiBase={API_BASE}
-            onOpenInCodingLab={handleOpenInCodingLab}
-          />
-        ) : activeRoute.path === "/chat-history" ? (
-          <ChatHistoryPage
-            apiBase={API_BASE}
-            initialConversationId={selectedConversationId}
-            onSelectConversation={setConversationId}
-            onConversationUpdated={(conv) => {
-              setTopicSlug(conv.topic_slug ?? null);
-              setCustomTopicTitle(conv.custom_topic_title ?? null);
-              bumpConversationRefresh();
-            }}
-          />
         ) : activeRoute.path === "/analytics" ? (
           <AnalyticsPage apiBase={API_BASE} />
-        ) : activeRoute.path === "/assessments" ? (
-          <AssessmentsPage
+        ) : activeRoute.path === "/settings" ? (
+          <SettingsPage
             apiBase={API_BASE}
-            defaultDifficulty={settings?.preferred_difficulty ?? "beginner"}
+            student={student}
+            settings={settings}
+            loading={settingsLoading}
+            error={settingsError}
+            onRetry={onRetryInit}
+            onSave={onSaveSettings}
+            onStudentUpdated={onStudentUpdated}
+            onSettingsUpdated={onSettingsUpdated}
           />
         ) : (
           <StatusState
@@ -243,7 +180,7 @@ function AppWorkspaceContent({
           variant="not-found"
           title="404 — Page Not Found"
           message={`No route matches "${pathname}".`}
-          actionLabel="Return to Workspace Home"
+          actionLabel="Return to AI Tutor"
           onAction={() => navigate("/")}
         />
       )}

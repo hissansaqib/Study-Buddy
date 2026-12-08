@@ -6,60 +6,43 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
-import { HintPanel } from "../HintPanel.tsx";
-import { ProfilePage } from "../ProfilePage.tsx";
-import { RevisionPage } from "../RevisionPage.tsx";
 import { TempChatPage, type EphemeralMessage } from "../TempChatPage.tsx";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import {
   resizeRightByKeyboard,
   RIGHT_PANEL_MAX,
   RIGHT_PANEL_MIN,
-  RIGHT_PANEL_TABS,
-  type RightPanelTab,
 } from "../../workspaceLayout.ts";
-import { getNextRightTab } from "../../workspaceState.ts";
 
 interface WorkspaceRightPanelProps {
   apiBase: string;
-  onOpenInCodingLab: (handoff: CodingLabHandoff) => void;
   rightToggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function WorkspaceRightPanel({
   apiBase,
-  onOpenInCodingLab,
   rightToggleRef,
 }: WorkspaceRightPanelProps) {
   const {
     selectedTopicSlug,
     selectedCustomTopicTitle,
-    selectedConceptSlug,
     selectedLanguage,
-    codingLanguage,
-    codingBuffers,
-    activeMode,
     rightCollapsed,
     rightWidth,
-    activeRightTab,
     mobileRightOpen,
     viewport,
     setRightWidth,
-    setRightTab,
     setRightCollapsed,
     setMobileRightOpen,
   } = useWorkspace();
 
-  // Strictly ephemeral in-memory state for Temporary Chat inside the contextual panel.
+  // Strictly ephemeral in-memory state for Temporary Chat inside the right panel.
   // Never written to localStorage, sessionStorage, SQLite, WorkspaceContext, or other APIs.
   const [ephemeralTempMessages, setEphemeralTempMessages] = useState<EphemeralMessage[]>([]);
 
   const drawerRef = useRef<HTMLElement | null>(null);
-  const tabRefs = useRef<Partial<Record<RightPanelTab, HTMLButtonElement | null>>>({});
   const wasMobileOpenRef = useRef<boolean>(false);
 
-  // Move focus into mobile drawer on open; restore focus to toggle button on close.
   useEffect(() => {
     if (viewport !== "mobile") {
       wasMobileOpenRef.current = false;
@@ -77,7 +60,6 @@ export function WorkspaceRightPanel({
     }
   }, [mobileRightOpen, viewport, rightToggleRef]);
 
-  // Escape dismissal + Tab focus trap for mobile right drawer
   useEffect(() => {
     if (viewport !== "mobile" || !mobileRightOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -108,15 +90,6 @@ export function WorkspaceRightPanel({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [viewport, mobileRightOpen, setMobileRightOpen]);
 
-  const handleTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-    const nextTab = getNextRightTab(activeRightTab, e.key);
-    if (nextTab) {
-      e.preventDefault();
-      setRightTab(nextTab);
-      tabRefs.current[nextTab]?.focus();
-    }
-  };
-
   const handleSplitterKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const next = resizeRightByKeyboard(rightWidth, e.key, e.shiftKey, RIGHT_PANEL_MIN, RIGHT_PANEL_MAX);
     if (next !== null) {
@@ -140,105 +113,37 @@ export function WorkspaceRightPanel({
     window.addEventListener("pointerup", onUp);
   };
 
-  const hintLanguage: "python" | "cpp" | "java" =
-    selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python";
-  const drawerCode = codingBuffers[codingLanguage] ?? "";
-
-  const activeContent = (
-    <div
-      id={`right-tabpanel-${activeRightTab}`}
-      role="tabpanel"
-      aria-labelledby={`right-tab-${activeRightTab}`}
-      className="workspace-right-content"
-    >
-      {activeRightTab === "temp-chat" && (
-        <TempChatPage
-          apiBase={apiBase}
-          contextTopicSlug={selectedTopicSlug}
-          contextTopicTitle={selectedCustomTopicTitle}
-          contextLanguage={selectedLanguage}
-          compact
-          ephemeralMessages={ephemeralTempMessages}
-          onEphemeralMessagesChange={setEphemeralTempMessages}
-        />
-      )}
-      {activeRightTab === "profile" && (
-        <ProfilePage
-          apiBase={apiBase}
-          contextLanguage={selectedLanguage}
-          compact
-        />
-      )}
-      {activeRightTab === "hints" && (
-        <HintPanel
-          apiBase={apiBase}
-          topicSlug={selectedTopicSlug}
-          conceptSlug={selectedConceptSlug}
-          defaultLanguage={hintLanguage}
-          defaultCodeSnippet={drawerCode}
-        />
-      )}
-      {activeRightTab === "revision" && (
-        <RevisionPage
-          apiBase={apiBase}
-          onOpenInCodingLab={onOpenInCodingLab}
-          contextTopicSlug={selectedTopicSlug}
-          contextLanguage={selectedLanguage}
-          compact
-        />
-      )}
+  const panelHeader = (
+    <div className="workspace-right-header">
+      <div>
+        <strong className="workspace-right-title">Temporary Chat</strong>
+        <div className="muted workspace-right-context-meta">
+          Ephemeral · Not saved
+        </div>
+      </div>
+      <button
+        type="button"
+        className="workspace-icon-btn"
+        aria-label="Close Temporary Chat"
+        onClick={() => (viewport === "mobile" ? setMobileRightOpen(false) : setRightCollapsed(true))}
+      >
+        Close
+      </button>
     </div>
   );
 
-  const panelHeaderAndTabs = (
-    <>
-      <div className="workspace-right-header">
-        <div>
-          <strong className="workspace-right-title">Contextual Tools</strong>
-          <div className="muted workspace-right-context-meta">
-            {activeMode ? `Mode: ${activeMode}` : "Workspace"}
-            {selectedTopicSlug ? ` · ${selectedTopicSlug}` : ""}
-          </div>
-        </div>
-        <button
-          type="button"
-          className="workspace-icon-btn"
-          aria-label="Close contextual panel"
-          onClick={() => (viewport === "mobile" ? setMobileRightOpen(false) : setRightCollapsed(true))}
-        >
-          Close
-        </button>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Contextual learning tools"
-        className="workspace-right-tabs"
-      >
-        {RIGHT_PANEL_TABS.map((tab) => {
-          const isSelected = activeRightTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
-              id={`right-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={`right-tabpanel-${tab.id}`}
-              tabIndex={isSelected ? 0 : -1}
-              className="workspace-right-tab"
-              onClick={() => setRightTab(tab.id)}
-              onKeyDown={handleTabKeyDown}
-            >
-              {tab.shortLabel}
-            </button>
-          );
-        })}
-      </div>
-    </>
+  const panelContent = (
+    <div className="workspace-right-content">
+      <TempChatPage
+        apiBase={apiBase}
+        contextTopicSlug={selectedTopicSlug}
+        contextTopicTitle={selectedCustomTopicTitle}
+        contextLanguage={selectedLanguage}
+        compact
+        ephemeralMessages={ephemeralTempMessages}
+        onEphemeralMessagesChange={setEphemeralTempMessages}
+      />
+    </div>
   );
 
   if (viewport === "mobile") {
@@ -256,10 +161,10 @@ export function WorkspaceRightPanel({
           className="workspace-mobile-drawer workspace-mobile-drawer-right"
           role="dialog"
           aria-modal="true"
-          aria-label="Contextual Learning Panel"
+          aria-label="Temporary Chat Panel"
         >
-          {panelHeaderAndTabs}
-          {activeContent}
+          {panelHeader}
+          {panelContent}
         </aside>
       </>
     );
@@ -274,7 +179,7 @@ export function WorkspaceRightPanel({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize contextual panel"
+        aria-label="Resize Temporary Chat panel"
         aria-valuemin={RIGHT_PANEL_MIN}
         aria-valuemax={RIGHT_PANEL_MAX}
         aria-valuenow={rightWidth}
@@ -287,10 +192,10 @@ export function WorkspaceRightPanel({
         id="workspace-right-panel"
         className="workspace-right-panel"
         style={{ width: `${rightWidth}px` }}
-        aria-label="Contextual Learning Panel"
+        aria-label="Temporary Chat Panel"
       >
-        {panelHeaderAndTabs}
-        {activeContent}
+        {panelHeader}
+        {panelContent}
       </aside>
     </>
   );

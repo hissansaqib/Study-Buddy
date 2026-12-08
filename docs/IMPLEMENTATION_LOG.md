@@ -1297,3 +1297,15 @@ Chronological, append-only record of implementation tasks.
   - Focused tests (`test_sandbox_diagnostics_and_reset`): `3/3` passing.
   - Full backend suite (`unittest discover -s tests -v`): `Ran 228 tests in 127.682s — OK (skipped=1)`.
   - Live Podman: Verified `vm_stopped` diagnostic when stopped, and `ready` (`python`, `cpp`, `java`) + passing live execution (`593ms`, `547ms`, `578ms`) when running.
+
+### Post-WS-07 Frontend Shell Simplification (6-Tab Nav, Temp-Chat Right Panel & Independent Scroll)
+- **Status**: Complete
+- **Changes**:
+  - **Routing & Legacy Redirects (`frontend/src/routes.ts`, `frontend/src/App.tsx`, `frontend/src/workspaceContext.tsx`)**: Made `/` render **AI Tutor** directly; reduced primary navigation to the exact 6 main items (`AI Tutor`, `Chat History`, `Assessments`, `Coding Lab`, `Code Library`, `Profile & Analytics`) plus `Settings` (`/settings`). Redirected legacy routes (`/tutor`, `/topics`, `/topics/*`, `/cross-language`, `/revision`, `/recommendations`, `/temp-chat` → `/`; `/profile` → `/analytics`) cleanly.
+  - **Workspace Chrome & Sidebar (`WorkspaceLeftNav.tsx`, `WorkspaceTopBar.tsx`, `WorkspaceRightPanel.tsx`, `WorkspaceShell.tsx`, `AssessmentsPage.tsx`)**: Removed duplicated "Saved Conversations" and "Code Library" sidebar accordions, removed `WorkspaceCodingDrawer.tsx` and `WorkspaceHomeView.tsx`, pinned `Settings` and Dark/Light theme toggle at the bottom of the left sidebar, simplified `WorkspaceRightPanel.tsx` to **Temporary Chat** only, and simplified `WorkspaceTopBar.tsx` to a single `Temp Chat` toggle alongside language selector, AI status pill, and backend status.
+  - **Independent Scroll Lock (`frontend/src/index.css`, `frontend/src/components/TempChatPage.tsx`)**: Locked `html, body, #root` and `.workspace-root` to `100vh` with `overflow: hidden`; set `.workspace-center` and `.temp-chat-compact-shell .tutor-messages` as independent `overflow-y: auto; overscroll-behavior: contain` containers so scrolling Temporary Chat never scrolls the center workspace or hides its composer.
+  - **Tests (`frontend/src/shell.test.ts`)**: Updated routing, shortcut, and workspace state tests for the 6-tab shell and legacy redirects.
+- **Verification**:
+  - Frontend unit tests (`npm test`): `54/54` passing (`757.87ms`).
+  - TypeScript & production build (`npm run build`): `tsc -b && vite build` succeeded (`7.34s`, `82` modules).
+  - Live Chrome (`1440x900`, `1024x768`): Verified `/` renders AI Tutor, 6-tab sidebar + pinned Settings/theme footer, zero accordions/coding drawer, Temporary Chat-only right panel, independent scroll CSS, legacy route redirects (`/topics/python-loops`, `/temp-chat`, `/profile`), and zero horizontal overflow.

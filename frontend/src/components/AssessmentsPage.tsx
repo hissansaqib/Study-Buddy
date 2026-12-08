@@ -38,7 +38,6 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     selectedConversationId,
     setTopicSlug,
     setCodingLanguage,
-    setCodingDrawerOpen,
     openRightPanelTab,
     navigate,
   } = useWorkspace();
@@ -324,7 +323,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 ) {
                   setCodingLanguage(selectedTopicObj.language_slug);
                 }
-                setCodingDrawerOpen(true);
+                navigate("/coding-lab");
               }}
             >
               Practice Coding Challenge
@@ -373,7 +372,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               <button
                 type="button"
                 className="workspace-mini-btn"
-                onClick={() => openRightPanelTab("hints")}
+                onClick={() => openRightPanelTab("temp-chat")}
               >
                 Need a Hint?
               </button>
