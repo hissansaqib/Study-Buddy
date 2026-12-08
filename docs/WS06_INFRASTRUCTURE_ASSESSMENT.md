@@ -188,3 +188,66 @@ All images must be pulled once during `WS-06-T02` and pinned by **immutable `sha
 4. **`WS-06-T04` (Java Backend & Migration):** Alembic `0012_java_language_support`, `ContainerExecutionAdapter` Java 25 support, `curriculum_seed.py` Java topics/questions/challenges, `cross_language_service` / `analytics_service` / `revision_service` 3-language support.
 5. **`WS-06-T05` (Java Frontend & CodeMirror):** Install `@codemirror/lang-java` (offline), update `CodeMirrorEditor.tsx`, `workspaceState.ts`, `CodingLabPage.tsx`, `CrossLanguagePage.tsx`, `AnalyticsPage.tsx`, `RevisionPage.tsx`, `SettingsPage.tsx`, etc.
 6. **`WS-06-T06` (WS-06 Exit Gate):** Full backend/frontend automated suites, live container execution verification for Python/C++/Java, live Chrome E2E & privacy audit. *(AI Code Analyzer remains deferred.)*
+
+
+---
+
+## 7. WS-06-T02 Live Setup & Verification Results (`2026-12-08`)
+
+Owner-approved WSL2 + Podman infrastructure installation and verification completed on `2026-12-08`. **Application code remains untouched and fail-closed until `WS-06-T03`.**
+
+### 7.1 Installed Versions & Operational Status
+- **WSL:** `3.0.5.0` | **Kernel:** `6.18.58.1-1` | **Default Version:** `2`
+- **Virtualization Services:** `WSLService: Running (Automatic)`, `hvhost: Running (Manual)`, `vmcompute: Manual` (active when WSL2 VM runs); no pending Windows reboot.
+- **Podman CLI:** `podman version 5.8.10` (`C:\Program Files\RedHat\Podman\podman.exe`, added to Machine `PATH`).
+- **WSL Distribution:** `podman-machine-default` (WSL2, Fedora-based Podman Machine OS `quay.io/podman/machine-os:5.8`), `PID 1 = /init`.
+
+### 7.2 Storage Location & Disk Usage
+- **Moved VM Storage to `D:`:** Initial `podman machine init` created `ext4.vhdx` under `C:\Users\HISSAN\.local\share\containers\podman\machine\wsl\wsldist\podman-machine-default`. Moved via `wsl --manage podman-machine-default --move D:\Podman\wsldist\podman-machine-default` and verified `HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss\*` `BasePath = D:\Podman\wsldist\podman-machine-default`.
+- **Container Image Store:** `/var/lib/containers/storage` inside `D:\Podman\wsldist\podman-machine-default\ext4.vhdx` (`3.17 GB` actual `.vhdx` size after pulling all 3 images and pruning unused rootless cache).
+- **Disk Usage After T02:**
+  - `C:`: `146.24 GB` used / **`49.18 GB` free** (vs. `49.28 GB` pre-T02; OS drive preserved).
+  - `D:`: `55.30 GB` used / **`224.00 GB` free** (vs. `227.17 GB` pre-T02; `+3.18 GB` for VM + all 3 images).
+
+### 7.3 Resource Configuration & Justification (`%USERPROFILE%\.wslconfig` + Podman Machine)
+- **`%USERPROFILE%\.wslconfig`:**
+  ```ini
+  [wsl2]
+  memory=2GB
+  processors=2
+  swap=1GB
+  ```
+- **Podman Machine:** `cpus=2`, `memory=2048 MiB` (`1906 MiB` visible inside Linux VM), `disk-size=20 GiB`.
+- **Empirical Justification:**
+  - Inside the `2 GB` VM, idle/post-test Linux memory used was `388–414 MiB` (`1491–1517 MiB` available, `0–1 MiB` swap used).
+  - All 3 toolchains (Python `3.12.16`, `g++ 14.4.0 -std=c++20 -O2`, and Java `25.0.5.1` `javac` + `java -Xmx192m`) compiled and ran cleanly inside `2 GB` VM RAM.
+  - On the `15.70 GiB` host, free RAM was `6.38 GiB` with Podman running and **`1.91 GiB` free** when `qwen2.5-coder:7b` was loaded in Ollama simultaneously with a running Java 25 container. Raising `.wslconfig` to `3–4 GB` would risk host memory starvation/swapping during concurrent Ollama inference, so **`memory=2GB` / `processors=2` / `swap=1GB` is justified and retained**.
+
+### 7.4 Rootful-in-VM Requirement (Important Finding)
+- Initial testing in Podman's default `rootless` WSL2 mode failed for every resource-limited container with:
+  `crun: open 'memory.max' for writing: No such file or directory`
+  because WSL2 uses `/init` as `PID 1` (`CgroupManager=cgroupfs`), so unprivileged `user` (UID 1000) lacks delegated cgroup v2 `memory`/`cpu`/`pids` controllers.
+- **Resolution:** Switched the Podman VM to `podman machine set --rootful` (`Rootless=false` *inside the isolated WSL2 VM*, while **all containers still run non-root** as `--user=65534:65534`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, `--network=none`, `--read-only`). Cgroup v2 enforcement (`memory.max`, `memory.swap.max`, `pids.max`, `cpu.max`) now works cleanly.
+
+### 7.5 Verified Runtime Images, Immutable Digests & Smoke Tests
+| Language | Image Tag | Immutable RepoDigest (`sha256`) | Image Size | Verified Version & Smoke Test |
+|---|---|---|---|---|
+| **Python 3.12** | `docker.io/library/python:3.12-slim` | `docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` *(index: `4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217`)* | `124 MB` | `Python 3.12.16` — `python-smoke-ok 3.12.16` (`256m`, `pids=64`, exit `0`) |
+| **C++20 (GCC 14)** | `docker.io/library/gcc:14` | `docker.io/library/gcc@sha256:6c530332472c90f01c645c37b849518d5d26e450ff7812d49ace44fade708727` *(index: `089b7840f4a38eb08cc15f3846c98047a67bc0dcad7cb1d4eeffb37108639f85`)* | `1.56 GB` | `g++ (GCC) 14.4.0` — `cpp20-smoke-ok size=3` (`256m`, `pids=64`, exit `0`) |
+| **Java 25 LTS** | `docker.io/library/eclipse-temurin:25-jdk` | `docker.io/library/eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec` *(index: `9732b1c9dff273bc6957727651d8ec17d8d9fd961d774539c54f5f67b0a54db6`)* | `429 MB` | `javac 25.0.5.1` / `openjdk 25.0.5.1` — `java25-smoke-ok 25.0.5.1` (`384m`, `pids=128`, exit `0`) |
+
+### 7.6 Security, DrvFs & Ollama Coexistence Verification
+- **Network Disabled (`--network=none`):** `socket.create_connection(("1.1.1.1", 80), timeout=2)` failed with `OSError: [Errno 101] Network is unreachable`.
+- **Non-Root & Capabilities:** `uid=65534 gid=65534`, `CapEff: 0000000000000000`, `NoNewPrivs: 1`.
+- **Cgroup v2 Limits & OOM Kill:** Verified `memory.max: 268435456` (`256m`), `memory.swap.max: 0`, `pids.max: 64`, `cpu.max: 100000 100000`. Allocating `300 MB` in `256m` container terminated with exit code **`137`** (OOM killed).
+- **Orphan Cleanup:** Background container `--name sb_test_timeout --label study_buddy.exec=true` force-removed with `podman rm -f`; `podman ps -a --filter label=study_buddy.exec=true` returned `[]`.
+- **D: Bind-Mount & DrvFs Behavior:** Mounted `D:\StudyBuddySandbox\...:/workspace:ro`. Inside the container, DrvFs presents files with synthetic `1000:1000` ownership and `0777` (`drwxrwxrwx` / `-rwxrwxrwx`) mode bits, **so POSIX mode bits alone do not restrict writes**; security relies on the kernel **`:ro` bind-mount flag** and `--read-only` rootfs. Verified `65534:65534` can read `/workspace`, **cannot** write `/workspace/fail.txt` (`OSError: Read-only file system`), **cannot** write `/fail_root.txt` (`OSError: Read-only file system`), and `/mnt` inside the container is empty (`[]`).
+- **Ollama Coexistence:** With `podman-machine-default` running (`6.38 / 15.70 GiB` host free), `qwen2.5-coder:7b` responded `OK` in `12.48s` (`1.91 / 15.70 GiB` host free while loaded), and a concurrent Java 25 container compiled & ran (`exit 0`) with `1491 MiB` free inside WSL2.
+
+### 7.7 Operational Limitations & Recovery Commands
+- **Ephemeral Subshell Keepalive Note:** On Windows, starting `podman machine start` inside a short-lived non-interactive subshell whose process tree is reaped on exit terminates `gvproxy.exe` / WSL keepalive. Start `podman machine start` from a persistent process/service or let `WS-06-T03` manage lifecycle cleanly; note `win-sshproxy.exe` Docker API forwarding exited `0` during start (not needed because Study Buddy uses `podman` CLI directly).
+- **Startup / Stop / Recovery Commands:**
+  - Start VM: `podman machine start`
+  - Stop VM (reclaim ~1.5 GB RAM): `podman machine stop`
+  - Emergency WSL reset: `wsl --shutdown` then `podman machine start`
+  - Check status & images: `podman machine list` and `podman images --digests`

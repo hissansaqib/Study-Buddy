@@ -1234,3 +1234,13 @@ Chronological, append-only record of implementation tasks.
   - Created `docs/WS06_JAVA_INTEGRATION_PLAN.md`: audited all affected backend models (5 `CHECK` constraints across 4 tables), 13 schema modules, 11+ backend services/APIs, and 27 frontend files; specified Alembic `0012_java_language_support.py` (with fail-closed `downgrade()`), `Main.java` two-stage `javac`/`java` execution with JVM container limits, curated Java curriculum/challenges, `@codemirror/lang-java` offline integration, separated Java mastery/analytics/revision, 3-language pairwise cross-language transfer, and a phased `WS-06-T02`–`WS-06-T06` sequence.
   - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
 - **Strict Boundaries Respected**: Zero system/WSL2/Podman/Docker/JDK installations, zero Windows/BIOS changes, zero DB migrations, zero source-code edits, and AI Code Analyzer remains deferred.
+
+
+### WS-06-T02 — Install and Configure WSL2 + Podman Sandbox Infrastructure
+- **Status**: Complete (Infrastructure & Security Verified — Application Remains Fail-Closed Until `WS-06-T03`)
+- **Changes**:
+  - Configured `%USERPROFILE%\.wslconfig` (`memory=2GB`, `processors=2`, `swap=1GB`), initialized `podman-machine-default` (`Podman 5.8.10`, `WSL 3.0.5.0`, kernel `6.18.58.1-1`), and moved WSL2 VM storage to `D:\Podman\wsldist\podman-machine-default` (`ext4.vhdx` `3.17 GB`; `D:` `224.00 GB` free, `C:` `49.18 GB` free).
+  - Diagnosed WSL2 `/init` `cgroupfs` rootless limitation (`crun: open 'memory.max' for writing: No such file or directory`) and configured `podman machine set --rootful` inside the isolated VM while enforcing `--user=65534:65534`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, `--network=none`, and `--read-only` on all containers.
+  - Pulled and digest-pinned `python:3.12-slim` (`3.12.16`), `gcc:14` (`14.4.0`), and `eclipse-temurin:25-jdk` (`25.0.5.1`) and verified non-root smoke tests, cgroup v2 limits, OOM `137` kill, `--network=none`, `podman rm -f` orphan cleanup, `D:` DrvFs `:ro` bind-mount isolation, and concurrent Ollama `qwen2.5-coder:7b` coexistence (`1.91 / 15.70 GiB` host free).
+  - Updated `docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Strict Boundaries Respected**: Zero application code, DB migration, grading, or frontend changes; Podman VM stopped after verification.
