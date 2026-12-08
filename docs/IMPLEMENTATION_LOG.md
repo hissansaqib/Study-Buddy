@@ -1087,3 +1087,16 @@ Chronological, append-only record of implementation tasks.
   - Frontend tests: `npm test` — `42/42` passing (`226.8ms`).
   - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.86s`).
   - Backend / DB / Migrations: Untouched (frontend-only).
+
+### WS-01-T06 — Implement the Personalized Today's Focus Landing View
+- **Status**: Complete
+- **Changes**:
+  - Created `frontend/src/todayFocus.ts` with independent section state helpers (`loading`, `ready`, `empty`, `unavailable`, `error`), `loadTodayRecommendations()` (`GET /api/recommendations`), `loadTodayRevisionQueue()` (`GET /api/revision/personalized/queue`), strict missing-vs-zero formatters (`formatNullablePercent`, `formatNullableCount`, `formatRecommendationPriority`, `formatEvidenceSummaryText`), and workspace navigation resolvers (`resolveRecommendationNavigation`, `resolveRevisionNavigation`).
+  - Replaced the generic module grid in `frontend/src/components/workspace/WorkspaceHomeView.tsx` with the personalized **Today's Focus** landing view showing server-provided recommendations and personalized revision items, workspace quick actions (including Coding Drawer and Right Panel Profile/Hints tabs), independent loading/empty/unavailable/error states with per-section Retry, and a non-blocking notice when local AI is unavailable.
+  - Updated `frontend/src/App.tsx` to pass `apiBase`, `backend`, and `onRetryBackend` to `WorkspaceHomeView`.
+  - Added responsive 2-column/1-column layout and theme-consistent styles in `frontend/src/index.css`.
+  - Added 4 automated tests in `frontend/src/shell.test.ts` covering recommendations loading/empty/error/503/retry, personalized revision queue loading/language scope/cooldown/retry, missing-vs-zero data formatting, navigation target resolution, and non-blocking behavior when local AI is unavailable.
+- **Verification**:
+  - Frontend tests: `npm test` — `46/46` passing (`241.4ms`).
+  - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.96s`).
+  - Backend / DB / Migrations: Untouched (frontend-only).

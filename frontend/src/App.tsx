@@ -107,7 +107,12 @@ function AppWorkspaceContent({
     >
       {activeRoute ? (
         activeRoute.path === "/" ? (
-          <WorkspaceHomeView student={student} />
+          <WorkspaceHomeView
+            apiBase={API_BASE}
+            backend={backend}
+            student={student}
+            onRetryBackend={onRetryInit}
+          />
         ) : activeRoute.path === "/settings" ? (
           <SettingsPage
             apiBase={API_BASE}

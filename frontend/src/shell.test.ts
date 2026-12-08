@@ -2498,3 +2498,385 @@ test("WS-01-T05: accessible labeling and responsive presentation across desktop,
     }
   }
 });
+
+test("WS-01-T06: loads recommendations and handles empty, error, 503 unavailable, and retry recovery", async () => {
+  const { loadTodayRecommendations } = await import("./todayFocus.ts");
+
+  // 1) Ready state preserving server-provided order and fields
+  let attempt = 0;
+  const mockFetcher = async () => {
+    attempt += 1;
+    if (attempt === 1) {
+      throw new TypeError("Network error");
+    }
+    if (attempt === 2) {
+      throw new ApiError(503, "Database temporarily unavailable");
+    }
+    if (attempt === 3) {
+      return {
+        student_id: "s1",
+        rule_version: "v1",
+        refreshed_at: null,
+        items: [],
+      };
+    }
+    return {
+      student_id: "s1",
+      rule_version: "v1",
+      refreshed_at: "2026-12-08T09:00:00Z",
+      items: [
+        {
+          id: "rec-1",
+          student_id: "s1",
+          category: "mistake_remediation",
+          target_type: "topic",
+          target_id: "t1",
+          target_slug: "python-loops",
+          language_slug: "python",
+          activity_type: "coding_practice",
+          recommended_difficulty: "beginner",
+          priority_score: 0.92,
+          rule_id: "R1",
+          rule_version: "v1",
+          reason_summary: "Fix recurring off-by-one loop boundary mistake.",
+          evidence_refs: [{ type: "mistake", id: "m1", label: "off_by_one" }],
+          status: "active",
+          deferred_until: null,
+          created_at: "2026-12-08T09:00:00Z",
+          updated_at: "2026-12-08T09:00:00Z",
+        },
+      ],
+    };
+  };
+
+  const errState = await loadTodayRecommendations("http://127.0.0.1:8000", mockFetcher);
+  assert.equal(errState.status, "error");
+  assert.match(errState.errorMessage ?? "", /Network error/);
+
+  const unavailState = await loadTodayRecommendations("http://127.0.0.1:8000", mockFetcher);
+  assert.equal(unavailState.status, "unavailable");
+  assert.match(unavailState.errorMessage ?? "", /temporarily unavailable/);
+
+  const emptyState = await loadTodayRecommendations("http://127.0.0.1:8000", mockFetcher);
+  assert.equal(emptyState.status, "empty");
+  assert.equal(emptyState.data?.items.length, 0);
+
+  // Retry succeeds and recovers
+  const readyState = await loadTodayRecommendations("http://127.0.0.1:8000", mockFetcher);
+  assert.equal(readyState.status, "ready");
+  assert.equal(readyState.data?.items.length, 1);
+  assert.equal(readyState.data?.items[0].target_slug, "python-loops");
+});
+
+test("WS-01-T06: loads personalized revision queue with language scope, empty/cooldown, and error recovery", async () => {
+  const { loadTodayRevisionQueue, mapWorkspaceLanguageToRevisionScope } = await import(
+    "./todayFocus.ts"
+  );
+
+  assert.equal(mapWorkspaceLanguageToRevisionScope("python"), "python");
+  assert.equal(mapWorkspaceLanguageToRevisionScope("cpp"), "cpp");
+  assert.equal(mapWorkspaceLanguageToRevisionScope("language-neutral"), undefined);
+
+  const seenScopes: Array<string | undefined> = [];
+  let call = 0;
+  const mockRevFetcher = (async (
+    _apiBase?: string,
+    params?: { language_slug?: "conceptual" | "python" | "cpp"; limit?: number },
+  ) => {
+    seenScopes.push(params?.language_slug);
+    call += 1;
+    if (call === 1) {
+      throw new ApiError(500, "Revision service failed");
+    }
+    if (call === 2) {
+      return {
+        generated_at: "2026-12-08T09:00:00Z",
+        rule_version: "v1",
+        is_cold_start: false,
+        cooldown_hours: 24,
+        items: [],
+        suppressed_count: 3,
+      };
+    }
+    return {
+      generated_at: "2026-12-08T09:00:00Z",
+      rule_version: "v1",
+      is_cold_start: true,
+      cooldown_hours: 24,
+      suppressed_count: 0,
+      items: [
+        {
+          target_type: "concept" as const,
+          target_id: "c1",
+          slug: "loops",
+          title: "Loops & Iteration",
+          subject_slug: "programming-fundamentals",
+          language_scope: "python" as const,
+          focus_mode: "conceptual_review" as const,
+          priority_tier: "cold_start" as const,
+          priority_score: 0.5,
+          reason_summary: "Start with foundational iteration concepts.",
+          reason_codes: ["cold_start"],
+          evidence_summary: {
+            mastery_state: "insufficient_evidence",
+            mastery_score: null,
+            confidence_score: null,
+            evidence_count: 0,
+            unresolved_mistake_count: 0,
+          },
+          prerequisite_hint: "Variables & Types recommended first.",
+          last_revised_at: null,
+          next_recommended_after: null,
+          suppressed_reason: null,
+        },
+      ],
+    };
+  }) as typeof fetchPersonalizedRevisionQueue;
+
+  const errState = await loadTodayRevisionQueue("http://127.0.0.1:8000", "python", mockRevFetcher);
+  assert.equal(errState.status, "error");
+  assert.match(errState.errorMessage ?? "", /Revision service failed/);
+
+  const emptyCooldown = await loadTodayRevisionQueue(
+    "http://127.0.0.1:8000",
+    "language-neutral",
+    mockRevFetcher,
+  );
+  assert.equal(emptyCooldown.status, "empty");
+  assert.equal(emptyCooldown.data?.suppressed_count, 3);
+
+  const readyState = await loadTodayRevisionQueue("http://127.0.0.1:8000", "cpp", mockRevFetcher);
+  assert.equal(readyState.status, "ready");
+  assert.equal(readyState.data?.items[0].slug, "loops");
+  assert.equal(readyState.data?.is_cold_start, true);
+  assert.deepEqual(seenScopes, ["python", undefined, "cpp"]);
+});
+
+test("WS-01-T06: distinguishes missing/null data from genuine zero values", async () => {
+  const {
+    formatEvidenceSummaryText,
+    formatNullableCount,
+    formatNullablePercent,
+    formatRecommendationPriority,
+  } = await import("./todayFocus.ts");
+
+  // Missing vs genuine 0 for percentages
+  assert.equal(formatNullablePercent(null, "Not assessed"), "Not assessed");
+  assert.equal(formatNullablePercent(undefined, "Not assessed"), "Not assessed");
+  assert.equal(formatNullablePercent(0, "Not assessed"), "0%");
+  assert.equal(formatNullablePercent(0.75, "Not assessed"), "75%");
+
+  // Missing vs genuine 0 for counts
+  assert.equal(formatNullableCount(null, "item", "items", "Unavailable"), "Unavailable");
+  assert.equal(formatNullableCount(0, "item", "items", "Unavailable"), "0 items");
+  assert.equal(formatNullableCount(1, "item", "items", "Unavailable"), "1 item");
+
+  // Missing vs genuine 0 for recommendation priority
+  assert.equal(formatRecommendationPriority(null), "Priority: Unscored");
+  assert.equal(formatRecommendationPriority(0), "Low-Medium (0%)");
+
+  // Evidence summary with null mastery vs genuine 0 mastery
+  const nullMastery = formatEvidenceSummaryText({
+    mastery_state: "insufficient_evidence",
+    mastery_score: null,
+    confidence_score: null,
+    evidence_count: 0,
+    unresolved_mistake_count: 0,
+  });
+  assert.match(nullMastery, /Mastery: Not assessed/);
+  assert.match(nullMastery, /0 evidence records/);
+  assert.match(nullMastery, /0 unresolved mistakes/);
+
+  const zeroMastery = formatEvidenceSummaryText({
+    mastery_state: "novice",
+    mastery_score: 0,
+    confidence_score: 0,
+    evidence_count: 2,
+    unresolved_mistake_count: 1,
+  });
+  assert.match(zeroMastery, /Mastery: 0% \(novice\)/);
+  assert.match(zeroMastery, /2 evidence records/);
+  assert.match(zeroMastery, /1 unresolved mistake/);
+});
+
+test("WS-01-T06: resolves direct navigation actions and remains non-blocking when local AI is unavailable", async () => {
+  const {
+    getBackendUnavailableReason,
+    loadTodayRecommendations,
+    loadTodayRevisionQueue,
+    resolveRecommendationNavigation,
+    resolveRevisionNavigation,
+  } = await import("./todayFocus.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const { interpretAiAvailabilityResponse } = await import("./aiStatus.ts");
+
+  // Navigation mapping for recommendations
+  const baseRec = {
+    id: "r1",
+    student_id: "s1",
+    category: "weak_concept",
+    target_type: "topic",
+    target_id: "t1",
+    target_slug: "cpp-pointers",
+    language_slug: "cpp",
+    activity_type: "coding_practice",
+    recommended_difficulty: "intermediate",
+    priority_score: 0.88,
+    rule_id: "R2",
+    rule_version: "v1",
+    reason_summary: "Practice pointer syntax.",
+    evidence_refs: [],
+    status: "active",
+    deferred_until: null,
+    created_at: "2026-12-08T09:00:00Z",
+    updated_at: "2026-12-08T09:00:00Z",
+  };
+  const codingTarget = resolveRecommendationNavigation(baseRec);
+  assert.equal(codingTarget.kind, "coding-drawer");
+  assert.equal(codingTarget.codingLanguage, "cpp");
+  assert.equal(codingTarget.topicSlug, "cpp-pointers");
+
+  const tutorTarget = resolveRecommendationNavigation({
+    ...baseRec,
+    activity_type: "concept_explanation",
+  });
+  assert.equal(tutorTarget.kind, "route");
+  assert.equal(tutorTarget.path, "/tutor");
+
+  const revTabTarget = resolveRecommendationNavigation({
+    ...baseRec,
+    activity_type: "revision",
+  });
+  assert.equal(revTabTarget.kind, "right-tab");
+  assert.equal(revTabTarget.rightTab, "revision");
+
+  const topicTarget = resolveRecommendationNavigation({
+    ...baseRec,
+    activity_type: "topic_study",
+  });
+  assert.equal(topicTarget.kind, "route");
+  assert.equal(topicTarget.path, "/topics/cpp-pointers");
+
+  // Navigation mapping for personalized revision items
+  const revPractical = resolveRevisionNavigation({
+    target_type: "concept",
+    target_id: "c1",
+    slug: "functions",
+    title: "Functions",
+    subject_slug: null,
+    language_scope: "python",
+    focus_mode: "practical_coding",
+    priority_tier: "weak_mastery",
+    priority_score: 0.75,
+    reason_summary: "Practice coding functions.",
+    reason_codes: ["weak_mastery_novice"],
+    evidence_summary: {
+      mastery_state: "novice",
+      mastery_score: 0.3,
+      confidence_score: 0.4,
+      evidence_count: 3,
+      unresolved_mistake_count: 1,
+    },
+    prerequisite_hint: null,
+    last_revised_at: null,
+    next_recommended_after: null,
+    suppressed_reason: null,
+  });
+  assert.equal(revPractical.kind, "coding-drawer");
+  assert.equal(revPractical.codingLanguage, "python");
+  assert.equal(revPractical.conceptSlug, "functions");
+
+  const revConceptual = resolveRevisionNavigation({
+    ...{
+      target_type: "concept" as const,
+      target_id: "c1",
+      slug: "functions",
+      title: "Functions",
+      subject_slug: null,
+      language_scope: "conceptual" as const,
+      focus_mode: "conceptual_review" as const,
+      priority_tier: "overdue_refresh" as const,
+      priority_score: 0.55,
+      reason_summary: "Refresh conceptual understanding.",
+      reason_codes: ["overdue_refresh"],
+      evidence_summary: {
+        mastery_state: "developing",
+        mastery_score: 0.6,
+        confidence_score: 0.5,
+        evidence_count: 2,
+        unresolved_mistake_count: 0,
+      },
+      prerequisite_hint: null,
+      last_revised_at: null,
+      next_recommended_after: null,
+      suppressed_reason: null,
+    },
+  });
+  assert.equal(revConceptual.kind, "right-tab");
+  assert.equal(revConceptual.rightTab, "revision");
+
+  // Backend unavailable vs online checks
+  assert.match(
+    getBackendUnavailableReason(offlineBackendState("Connection refused")) ?? "",
+    /Backend is offline/,
+  );
+  assert.match(
+    getBackendUnavailableReason(
+      onlineBackendState({
+        status: "degraded",
+        app: "Study Buddy API",
+        version: "0.1.0",
+        database_configured: true,
+        schema_ready: false,
+        status_detail: "Migration required",
+      }),
+    ) ?? "",
+    /Migration required/,
+  );
+  assert.equal(
+    getBackendUnavailableReason(
+      onlineBackendState({
+        status: "ok",
+        app: "Study Buddy API",
+        version: "0.1.0",
+        database_configured: true,
+        schema_ready: true,
+      }),
+    ),
+    null,
+  );
+
+  // Local AI unavailable does NOT block Today's Focus data loading or navigation
+  let ws = createInitialWorkspaceState("/");
+  ws = workspaceReducer(ws, {
+    type: "SET_AI_STATUS",
+    status: interpretAiAvailabilityResponse({
+      status_code: "runtime_unavailable",
+      runtime_available: false,
+      model_available: false,
+      message: "Local AI runtime is unreachable.",
+    }),
+  });
+  assert.equal(ws.aiStatus.kind, "unavailable");
+
+  const recLoaded = await loadTodayRecommendations("http://127.0.0.1:8000", async () => ({
+    student_id: "s1",
+    rule_version: "v1",
+    refreshed_at: null,
+    items: [baseRec],
+  }));
+  const revLoaded = await loadTodayRevisionQueue(
+    "http://127.0.0.1:8000",
+    "python",
+    (async () => ({
+      generated_at: "2026-12-08T09:00:00Z",
+      rule_version: "v1",
+      is_cold_start: true,
+      cooldown_hours: 24,
+      items: [],
+      suppressed_count: 0,
+    })) as typeof fetchPersonalizedRevisionQueue,
+  );
+  assert.equal(recLoaded.status, "ready");
+  assert.equal(revLoaded.status, "empty");
+});
