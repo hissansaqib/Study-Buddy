@@ -13,6 +13,7 @@ import {
   listConversations,
   type CodeLibraryEntry,
   type ConversationResponse,
+  type ProgrammingLanguage,
 } from "../../api/client.ts";
 import { APP_ROUTES, WORKSPACE_NAV_GROUPS } from "../../routes.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
@@ -24,7 +25,6 @@ import {
 import {
   buildCodeLibraryHandoff,
   filterCodeLibraryByQuery,
-  filterConversationsByQuery,
 } from "../../workspaceLeftHelpers.ts";
 import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
 
@@ -44,12 +44,15 @@ export function WorkspaceLeftNav({
   const {
     activeRoute,
     selectedConversationId,
+    conversationRefreshToken,
     leftCollapsed,
     leftWidth,
     mobileNavOpen,
     viewport,
     navigate,
     setConversationId,
+    setTopicSlug,
+    setCustomTopicTitle,
     setLeftWidth,
     setMobileNavOpen,
   } = useWorkspace();
@@ -57,6 +60,7 @@ export function WorkspaceLeftNav({
   const drawerRef = useRef<HTMLElement | null>(null);
   const convSearchRef = useRef<HTMLInputElement | null>(null);
   const wasMobileOpenRef = useRef<boolean>(false);
+  const convReqIdRef = useRef<number>(0);
 
   // Collapsible Left Panel resource drawers (collapsed by default to avoid unnecessary startup requests)
   const [convsOpen, setConvsOpen] = useState<boolean>(false);
@@ -64,6 +68,7 @@ export function WorkspaceLeftNav({
   const [convsLoading, setConvsLoading] = useState<boolean>(false);
   const [convsError, setConvsError] = useState<string | null>(null);
   const [convSearch, setConvSearch] = useState<string>("");
+  const [convLangFilter, setConvLangFilter] = useState<"" | ProgrammingLanguage>("");
 
   const [libOpen, setLibOpen] = useState<boolean>(false);
   const [libEntries, setLibEntries] = useState<CodeLibraryEntry[]>([]);
@@ -71,18 +76,35 @@ export function WorkspaceLeftNav({
   const [libError, setLibError] = useState<string | null>(null);
   const [libSearch, setLibSearch] = useState<string>("");
 
-  const loadConversations = useCallback(async () => {
-    setConvsLoading(true);
-    setConvsError(null);
-    try {
-      const rows = await listConversations(undefined, apiBase);
-      setConversations(rows);
-    } catch (err) {
-      setConvsError(err instanceof Error ? err.message : "Failed to load conversations.");
-    } finally {
-      setConvsLoading(false);
-    }
-  }, [apiBase]);
+  const loadConversations = useCallback(
+    async (queryText: string = convSearch, lang: "" | ProgrammingLanguage = convLangFilter) => {
+      const reqId = ++convReqIdRef.current;
+      setConvsLoading(true);
+      setConvsError(null);
+      try {
+        const rows = await listConversations(
+          {
+            ...(queryText.trim() ? { q: queryText.trim() } : {}),
+            ...(lang ? { language_slug: lang } : {}),
+            limit: 30,
+          },
+          apiBase,
+        );
+        if (convReqIdRef.current === reqId) {
+          setConversations(rows);
+        }
+      } catch (err) {
+        if (convReqIdRef.current === reqId) {
+          setConvsError(err instanceof Error ? err.message : "Failed to load conversations.");
+        }
+      } finally {
+        if (convReqIdRef.current === reqId) {
+          setConvsLoading(false);
+        }
+      }
+    },
+    [apiBase, convSearch, convLangFilter],
+  );
 
   const loadCodeLibrary = useCallback(async () => {
     setLibLoading(true);
@@ -98,10 +120,13 @@ export function WorkspaceLeftNav({
   }, [apiBase]);
 
   useEffect(() => {
-    if (convsOpen) {
-      void loadConversations();
-    }
-  }, [convsOpen, loadConversations]);
+    if (!convsOpen) return;
+    const delayMs = convSearch.trim() ? 250 : 0;
+    const timer = window.setTimeout(() => {
+      void loadConversations(convSearch, convLangFilter);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [convsOpen, convSearch, convLangFilter, conversationRefreshToken, loadConversations]);
 
   useEffect(() => {
     if (libOpen) {
@@ -173,9 +198,20 @@ export function WorkspaceLeftNav({
     navigate(path);
   };
 
-  const handleOpenConversation = (conversationId: string) => {
-    setConversationId(conversationId);
+  const handleOpenConversation = (conv: ConversationResponse) => {
+    setConversationId(conv.id);
+    setTopicSlug(conv.topic_slug ?? null);
+    setCustomTopicTitle(conv.custom_topic_title ?? null);
     navigate("/chat-history");
+  };
+
+  const handleStartNewChat = () => {
+    setConversationId(null);
+    setCustomTopicTitle(null);
+    navigate("/tutor");
+    if (viewport === "mobile") {
+      setMobileNavOpen(false);
+    }
   };
 
   const handleLoadLibraryEntry = (entry: CodeLibraryEntry) => {
@@ -208,7 +244,6 @@ export function WorkspaceLeftNav({
     window.addEventListener("pointerup", onUp);
   };
 
-  const filteredConversations = filterConversationsByQuery(conversations, convSearch);
   const filteredLibEntries = filterCodeLibraryByQuery(libEntries, libSearch);
 
   const navContent = (
@@ -270,7 +305,7 @@ export function WorkspaceLeftNav({
                   name="left_conv_search"
                   type="search"
                   className="workspace-left-search"
-                  placeholder="Filter chats (Ctrl+K)..."
+                  placeholder="Search chats (Ctrl+K)..."
                   value={convSearch}
                   onChange={(e) => setConvSearch(e.target.value)}
                 />
@@ -278,10 +313,34 @@ export function WorkspaceLeftNav({
                   type="button"
                   className="workspace-mini-btn"
                   aria-label="Refresh saved conversations"
-                  onClick={() => void loadConversations()}
+                  onClick={() => void loadConversations(convSearch, convLangFilter)}
                   disabled={convsLoading}
                 >
                   ↻
+                </button>
+              </div>
+
+              <div className="workspace-left-filter-row">
+                <label htmlFor="left-conv-lang-filter" className="workspace-sr-label">
+                  Filter conversations by language
+                </label>
+                <select
+                  id="left-conv-lang-filter"
+                  name="left_conv_lang_filter"
+                  className="workspace-select workspace-left-lang-select"
+                  value={convLangFilter}
+                  onChange={(e) => setConvLangFilter(e.target.value as "" | ProgrammingLanguage)}
+                >
+                  <option value="">All languages</option>
+                  <option value="python">Python 3.12</option>
+                  <option value="cpp">C++20</option>
+                </select>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  onClick={handleStartNewChat}
+                >
+                  + New Chat
                 </button>
               </div>
 
@@ -291,14 +350,16 @@ export function WorkspaceLeftNav({
                   <span>{convsError}</span>
                 </div>
               )}
-              {!convsLoading && !convsError && filteredConversations.length === 0 && (
+              {!convsLoading && !convsError && conversations.length === 0 && (
                 <p className="muted workspace-left-status">
-                  {conversations.length === 0 ? "No saved conversations yet." : "No matching conversations."}
+                  {convSearch.trim() || convLangFilter
+                    ? "No matching conversations."
+                    : "No saved conversations yet."}
                 </p>
               )}
-              {!convsLoading && !convsError && filteredConversations.length > 0 && (
+              {!convsLoading && !convsError && conversations.length > 0 && (
                 <ul className="workspace-resource-list">
-                  {filteredConversations.slice(0, 15).map((conv) => (
+                  {conversations.slice(0, 20).map((conv) => (
                     <li key={conv.id}>
                       <button
                         type="button"
@@ -307,9 +368,17 @@ export function WorkspaceLeftNav({
                             ? " active"
                             : ""
                         }`}
-                        onClick={() => handleOpenConversation(conv.id)}
+                        onClick={() => handleOpenConversation(conv)}
                       >
                         <span className="workspace-resource-title">{conv.title}</span>
+                        <span className="workspace-resource-meta">
+                          {conv.language_slug === "python"
+                            ? "Python"
+                            : conv.language_slug === "cpp"
+                              ? "C++"
+                              : "General"}
+                          {conv.topic_id === null ? " · Open" : ""}
+                        </span>
                       </button>
                     </li>
                   ))}

@@ -72,12 +72,15 @@ function AppWorkspaceContent({
     activeMode,
     selectedTopicSlug,
     selectedConversationId,
+    selectedLanguage,
     codingLanguage,
     codingBuffers,
     codingStdin,
     codingSaveTitle,
     setTopicSlug,
+    setCustomTopicTitle,
     setConversationId,
+    bumpConversationRefresh,
     setCodingDrawerOpen,
     setCodingLanguage,
     setCodingCode,
@@ -141,7 +144,23 @@ function AppWorkspaceContent({
             onOpenInCodingLab={handleOpenInCodingLab}
           />
         ) : activeRoute.path === "/tutor" ? (
-          <TutorPage apiBase={API_BASE} settings={settings} onTopicChange={setTopicSlug} />
+          <TutorPage
+            apiBase={API_BASE}
+            settings={settings}
+            workspaceLanguage={selectedLanguage}
+            onTopicChange={setTopicSlug}
+            onConversationCreated={(conv) => {
+              setConversationId(conv.id);
+              setTopicSlug(conv.topic_slug ?? null);
+              setCustomTopicTitle(conv.custom_topic_title ?? null);
+              bumpConversationRefresh();
+            }}
+            onConversationUpdated={(conv) => {
+              setTopicSlug(conv.topic_slug ?? null);
+              setCustomTopicTitle(conv.custom_topic_title ?? null);
+              bumpConversationRefresh();
+            }}
+          />
         ) : activeRoute.path === "/temp-chat" ? (
           <TempChatPage apiBase={API_BASE} />
         ) : activeRoute.path === "/profile" ? (
@@ -178,6 +197,11 @@ function AppWorkspaceContent({
             apiBase={API_BASE}
             initialConversationId={selectedConversationId}
             onSelectConversation={setConversationId}
+            onConversationUpdated={(conv) => {
+              setTopicSlug(conv.topic_slug ?? null);
+              setCustomTopicTitle(conv.custom_topic_title ?? null);
+              bumpConversationRefresh();
+            }}
           />
         ) : activeRoute.path === "/analytics" ? (
           <AnalyticsPage apiBase={API_BASE} />

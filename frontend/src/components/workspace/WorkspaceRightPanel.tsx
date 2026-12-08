@@ -34,8 +34,11 @@ export function WorkspaceRightPanel({
 }: WorkspaceRightPanelProps) {
   const {
     selectedTopicSlug,
+    selectedCustomTopicTitle,
     selectedConceptSlug,
     selectedLanguage,
+    codingLanguage,
+    codingBuffers,
     activeMode,
     rightCollapsed,
     rightWidth,
@@ -138,6 +141,7 @@ export function WorkspaceRightPanel({
   };
 
   const hintLanguage: "python" | "cpp" = selectedLanguage === "cpp" ? "cpp" : "python";
+  const drawerCode = codingBuffers[codingLanguage] ?? "";
 
   const activeContent = (
     <div
@@ -150,6 +154,8 @@ export function WorkspaceRightPanel({
         <TempChatPage
           apiBase={apiBase}
           contextTopicSlug={selectedTopicSlug}
+          contextTopicTitle={selectedCustomTopicTitle}
+          contextLanguage={selectedLanguage}
           compact
           ephemeralMessages={ephemeralTempMessages}
           onEphemeralMessagesChange={setEphemeralTempMessages}
@@ -168,6 +174,7 @@ export function WorkspaceRightPanel({
           topicSlug={selectedTopicSlug}
           conceptSlug={selectedConceptSlug}
           defaultLanguage={hintLanguage}
+          defaultCodeSnippet={drawerCode}
         />
       )}
       {activeRightTab === "revision" && (

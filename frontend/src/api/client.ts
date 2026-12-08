@@ -322,19 +322,29 @@ export interface AITaskResponse {
 }
 
 export interface TutorExplainRequest {
-  topic_slug: string;
+  topic_slug?: string | null;
+  custom_topic_title?: string | null;
+  language_slug?: ProgrammingLanguage | null;
   concept_slug?: string | null;
   question: string;
 }
 
 export interface LectureGenerateRequest {
-  topic_slug: string;
+  topic_slug?: string | null;
+  custom_topic_title?: string | null;
+  conversation_id?: string | null;
+  language_slug?: ProgrammingLanguage | null;
   difficulty_level: DifficultyLevel;
 }
 
 export interface GeneratedLectureResponse {
   id: string;
-  topic_id: string;
+  topic_id: string | null;
+  conversation_id?: string | null;
+  custom_topic_title?: string | null;
+  language_slug?: string | null;
+  confirmed_concept_slugs?: string[];
+  custom_concept_labels?: string[];
   difficulty_level: string;
   content: Record<string, unknown>;
   provenance: AIProvenance;
@@ -342,14 +352,25 @@ export interface GeneratedLectureResponse {
 }
 
 export interface ConversationCreateRequest {
-  topic_slug: string;
-  title: string;
+  topic_slug?: string | null;
+  custom_topic_title?: string | null;
+  prompt?: string | null;
+  title?: string | null;
+  language_slug?: ProgrammingLanguage | null;
+  confirmed_concept_slugs?: string[];
+  custom_concept_labels?: string[];
 }
 
 export interface ConversationResponse {
   id: string;
-  topic_id: string;
+  topic_id: string | null;
+  topic_slug?: string | null;
+  custom_topic_title?: string | null;
+  language_slug?: string | null;
   title: string;
+  confirmed_concept_slugs?: string[];
+  suggested_concept_slugs?: string[];
+  custom_concept_labels?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -406,22 +427,64 @@ export async function generateLecture(
   );
 }
 
+export interface LectureListOptions {
+  topic_slug?: string;
+  conversation_id?: string;
+  difficulty_level?: DifficultyLevel;
+}
+
 export async function listLectures(
-  topicSlug?: string,
+  optionsOrTopicSlug?: string | LectureListOptions,
   apiBase = DEFAULT_API_BASE,
   fetchFn: typeof fetch = fetch,
 ): Promise<GeneratedLectureResponse[]> {
-  const query = topicSlug ? `?topic_slug=${encodeURIComponent(topicSlug)}` : "";
-  return apiRequest<GeneratedLectureResponse[]>(`/api/tutor/lectures${query}`, {}, apiBase, fetchFn);
+  const qs = new URLSearchParams();
+  if (typeof optionsOrTopicSlug === "string" && optionsOrTopicSlug) {
+    qs.set("topic_slug", optionsOrTopicSlug);
+  } else if (optionsOrTopicSlug && typeof optionsOrTopicSlug === "object") {
+    if (optionsOrTopicSlug.topic_slug) qs.set("topic_slug", optionsOrTopicSlug.topic_slug);
+    if (optionsOrTopicSlug.conversation_id) qs.set("conversation_id", optionsOrTopicSlug.conversation_id);
+    if (optionsOrTopicSlug.difficulty_level) qs.set("difficulty_level", optionsOrTopicSlug.difficulty_level);
+  }
+  const query = qs.toString();
+  return apiRequest<GeneratedLectureResponse[]>(
+    `/api/tutor/lectures${query ? `?${query}` : ""}`,
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
+export interface ConversationListOptions {
+  topic_slug?: string;
+  q?: string;
+  language_slug?: ProgrammingLanguage;
+  limit?: number;
+  offset?: number;
 }
 
 export async function listConversations(
-  topicSlug?: string,
+  optionsOrTopicSlug?: string | ConversationListOptions,
   apiBase = DEFAULT_API_BASE,
   fetchFn: typeof fetch = fetch,
 ): Promise<ConversationResponse[]> {
-  const query = topicSlug ? `?topic_slug=${encodeURIComponent(topicSlug)}` : "";
-  return apiRequest<ConversationResponse[]>(`/api/tutor/conversations${query}`, {}, apiBase, fetchFn);
+  const qs = new URLSearchParams();
+  if (typeof optionsOrTopicSlug === "string" && optionsOrTopicSlug) {
+    qs.set("topic_slug", optionsOrTopicSlug);
+  } else if (optionsOrTopicSlug && typeof optionsOrTopicSlug === "object") {
+    if (optionsOrTopicSlug.topic_slug) qs.set("topic_slug", optionsOrTopicSlug.topic_slug);
+    if (optionsOrTopicSlug.q && optionsOrTopicSlug.q.trim()) qs.set("q", optionsOrTopicSlug.q.trim());
+    if (optionsOrTopicSlug.language_slug) qs.set("language_slug", optionsOrTopicSlug.language_slug);
+    if (typeof optionsOrTopicSlug.limit === "number") qs.set("limit", String(optionsOrTopicSlug.limit));
+    if (typeof optionsOrTopicSlug.offset === "number") qs.set("offset", String(optionsOrTopicSlug.offset));
+  }
+  const query = qs.toString();
+  return apiRequest<ConversationResponse[]>(
+    `/api/tutor/conversations${query ? `?${query}` : ""}`,
+    {},
+    apiBase,
+    fetchFn,
+  );
 }
 
 export async function createConversation(
@@ -432,6 +495,34 @@ export async function createConversation(
   return apiRequest<ConversationResponse>(
     "/api/tutor/conversations",
     { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function renameConversation(
+  conversationId: string,
+  title: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationResponse> {
+  return apiRequest<ConversationResponse>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}`,
+    { method: "PATCH", body: JSON.stringify({ title }) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function confirmConversationConcepts(
+  conversationId: string,
+  conceptSlugs: string[],
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationResponse> {
+  return apiRequest<ConversationResponse>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/confirm-concepts`,
+    { method: "POST", body: JSON.stringify({ concept_slugs: conceptSlugs }) },
     apiBase,
     fetchFn,
   );
@@ -486,17 +577,23 @@ export interface TempChatTurn {
 
 export interface TempChatReplyRequest {
   topic_slug?: string | null;
+  topic_title?: string | null;
+  language_slug?: ProgrammingLanguage | null;
   message: string;
   history: TempChatTurn[];
 }
 
 export interface TempChatExtractRequest {
   topic_slug?: string | null;
+  topic_title?: string | null;
+  language_slug?: ProgrammingLanguage | null;
   history: TempChatTurn[];
 }
 
 export interface TempChatApproveInsightsRequest {
   topic_slug?: string | null;
+  topic_title?: string | null;
+  language_slug?: ProgrammingLanguage | null;
   idempotency_key: string;
   insights: string[];
 }

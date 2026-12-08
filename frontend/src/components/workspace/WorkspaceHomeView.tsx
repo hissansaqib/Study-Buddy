@@ -187,10 +187,7 @@ export function WorkspaceHomeView({
 
         <nav className="today-focus-quick-bar" aria-label="Workspace Quick Actions">
           <button type="button" className="workspace-primary-btn" onClick={() => navigate("/tutor")}>
-            AI Tutor
-          </button>
-          <button type="button" className="workspace-mini-btn" onClick={() => navigate("/topics")}>
-            Learning Topics
+            Start Learning Chat
           </button>
           <button
             type="button"
@@ -199,36 +196,8 @@ export function WorkspaceHomeView({
           >
             Open Coding Drawer
           </button>
-          <button
-            type="button"
-            className="workspace-mini-btn"
-            onClick={() => openRightPanelTab("profile")}
-          >
-            Profile Panel
-          </button>
-          <button
-            type="button"
-            className="workspace-mini-btn"
-            onClick={() => openRightPanelTab("hints")}
-          >
-            Hints Panel
-          </button>
-          <button
-            type="button"
-            className="workspace-mini-btn"
-            onClick={() => navigate("/cross-language")}
-          >
-            Cross-Language
-          </button>
-          <button type="button" className="workspace-mini-btn" onClick={() => navigate("/profile")}>
-            Learning Profile
-          </button>
-          <button
-            type="button"
-            className="workspace-mini-btn"
-            onClick={() => navigate("/analytics")}
-          >
-            Analytics
+          <button type="button" className="workspace-mini-btn" onClick={() => navigate("/topics")}>
+            Browse Topics
           </button>
         </nav>
       </div>

@@ -27,8 +27,10 @@ export interface WorkspaceContextValue extends WorkspaceState {
   navigate: (path: string) => void;
   setLanguage: (language: WorkspaceLanguage) => void;
   setTopicSlug: (topicSlug: string | null) => void;
+  setCustomTopicTitle: (title: string | null) => void;
   setConceptSlug: (conceptSlug: string | null) => void;
   setConversationId: (conversationId: string | null) => void;
+  bumpConversationRefresh: () => void;
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
   setLeftWidth: (width: number) => void;
@@ -138,12 +140,20 @@ export function WorkspaceProvider({
     dispatch({ type: "SET_TOPIC_SLUG", topicSlug });
   }, []);
 
+  const setCustomTopicTitle = useCallback((title: string | null) => {
+    dispatch({ type: "SET_CUSTOM_TOPIC_TITLE", title });
+  }, []);
+
   const setConceptSlug = useCallback((conceptSlug: string | null) => {
     dispatch({ type: "SET_CONCEPT_SLUG", conceptSlug });
   }, []);
 
   const setConversationId = useCallback((conversationId: string | null) => {
     dispatch({ type: "SET_CONVERSATION_ID", conversationId });
+  }, []);
+
+  const bumpConversationRefresh = useCallback(() => {
+    dispatch({ type: "BUMP_CONVERSATION_REFRESH" });
   }, []);
 
   const toggleLeftPanel = useCallback(() => {
@@ -280,8 +290,10 @@ export function WorkspaceProvider({
       navigate,
       setLanguage,
       setTopicSlug,
+      setCustomTopicTitle,
       setConceptSlug,
       setConversationId,
+      bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,
@@ -309,8 +321,10 @@ export function WorkspaceProvider({
       navigate,
       setLanguage,
       setTopicSlug,
+      setCustomTopicTitle,
       setConceptSlug,
       setConversationId,
+      bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,

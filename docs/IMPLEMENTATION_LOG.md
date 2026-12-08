@@ -1134,3 +1134,18 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused suite (`test_ws02_open_topic_apis`, `test_tutor_api`, `test_temp_chat_api`, `test_open_topic_migration_and_persistence`, `test_db_lifecycle`): `20/20` passing (`7.157s`).
   - Full backend suite (`unittest discover -s tests`): `Ran 193 tests in 62.755s — OK (skipped=1)`.
+
+### WS-02-T03 — Integrated Open-Topic Workspace & Usability Improvements
+- **Status**: Complete
+- **Changes**:
+  - Updated `frontend/src/api/client.ts` with open-topic `TutorExplainRequest`, `LectureGenerateRequest`, `GeneratedLectureResponse`, `ConversationCreateRequest`, `ConversationResponse`, `listConversations({ q, language_slug })`, `listLectures({ conversation_id })`, `renameConversation()`, `confirmConversationConcepts()`, and `TempChat*Request` `topic_title`/`language_slug` fields (preserving legacy positional signatures).
+  - Created `frontend/src/openTopicHelpers.ts` (`buildOpenTopicConversationPayload`, `validateConversationRename`, `mergeConfirmedConcepts`, `getPendingSuggestedConcepts`, `resolveTempChatInheritedContext`, `buildHintContextSummary`).
+  - Extended `frontend/src/workspaceState.ts` and `frontend/src/workspaceContext.tsx` with non-persisted `selectedCustomTopicTitle` and `conversationRefreshToken`.
+  - Updated `frontend/src/components/workspace/WorkspaceLeftNav.tsx` with debounced backend `q` + `language_slug` conversation search, `+ New Chat` action, and open-topic/language badges.
+  - Created `frontend/src/components/ConversationHeaderExtras.tsx` and integrated it into `frontend/src/components/TutorPage.tsx`, `frontend/src/components/ChatHistoryPage.tsx`, and `frontend/src/App.tsx`: frictionless open-topic + canonical chat creation (auto-titled, no mandatory title), removed obsolete Phase 7 notice and duplicated inner conversation sidebar, inline rename, explicit concept confirmation separating confirmed vs. unconfirmed suggestions, and conversation-linked lectures.
+  - Streamlined `TempChatPage.tsx` (automatic workspace topic/language inheritance with toggleable override, zero browser storage), `HintPanel.tsx` (automatic workspace language + Coding Drawer code attachment, `"Customize hint context"` disclosure, preserved Level 4 confirmation), `CodingLabPage.tsx` (Save to Library disclosure), and `WorkspaceHomeView.tsx` (3 primary quick actions), plus responsive styles in `frontend/src/index.css`.
+  - Added 3 focused test suites in `frontend/src/shell.test.ts` (`50/50` passing).
+- **Verification**:
+  - Frontend tests: `npm test` — `50/50` passing (`264.5ms`).
+  - Production build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.91s`).
+  - Backend / DB / Migrations: Untouched.

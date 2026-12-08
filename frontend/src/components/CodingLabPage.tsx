@@ -106,6 +106,7 @@ export function CodingLabPage({
   const [pendingConfirmHandoff, setPendingConfirmHandoff] = useState<CodingLabHandoff | null>(null);
   const [savingToLib, setSavingToLib] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveFormOpen, setSaveFormOpen] = useState<boolean>(false);
 
   const applyHandoffTarget = (handoff: CodingLabHandoff) => {
     if (onApplyHandoff) {
@@ -163,6 +164,7 @@ export function CodingLabPage({
         code,
       });
       setSaveMessage(`Saved "${titleToUse}" to Personal Code Library.`);
+      setSaveFormOpen(false);
     } catch (err) {
       setExecError(err instanceof Error ? err.message : "Failed to save to library.");
     } finally {
@@ -263,6 +265,15 @@ export function CodingLabPage({
           </button>
           <button
             type="button"
+            className="workspace-icon-btn"
+            aria-expanded={saveFormOpen}
+            onClick={() => setSaveFormOpen((prev) => !prev)}
+            disabled={running || savingToLib}
+          >
+            {saveFormOpen ? "Cancel Save" : "Save to Library"}
+          </button>
+          <button
+            type="button"
             className="workspace-primary-btn"
             onClick={() => void handleRun()}
             disabled={running || !statusInfo?.available}
@@ -288,23 +299,30 @@ export function CodingLabPage({
         </div>
       )}
 
-      <div className="coding-lab-save-row">
-        <label htmlFor={titleInputId} className="workspace-sr-label">
-          Library entry title
-        </label>
-        <input
-          id={titleInputId}
-          name="coding_library_title"
-          type="text"
-          placeholder="Title to save in library..."
-          value={saveTitle}
-          onChange={(e) => updateSaveTitle(e.target.value)}
-          disabled={savingToLib}
-        />
-        <button type="button" className="workspace-icon-btn" onClick={() => void handleSaveToLibrary()} disabled={savingToLib}>
-          {savingToLib ? "Saving..." : "Save to Library"}
-        </button>
-      </div>
+      {saveFormOpen && (
+        <div className="coding-lab-save-row">
+          <label htmlFor={titleInputId} className="workspace-sr-label">
+            Library entry title
+          </label>
+          <input
+            id={titleInputId}
+            name="coding_library_title"
+            type="text"
+            placeholder="Title to save in library..."
+            value={saveTitle}
+            onChange={(e) => updateSaveTitle(e.target.value)}
+            disabled={savingToLib}
+          />
+          <button
+            type="button"
+            className="workspace-primary-btn"
+            onClick={() => void handleSaveToLibrary()}
+            disabled={savingToLib}
+          >
+            {savingToLib ? "Saving..." : "Confirm Save"}
+          </button>
+        </div>
+      )}
 
       {statusInfo && !statusInfo.available && (
         <div role="status" className="coding-lab-sandbox-banner">

@@ -8,6 +8,7 @@ import {
   type TempChatTurn,
   type TopicSummary,
 } from "../api/client.ts";
+import { resolveTempChatInheritedContext } from "../openTopicHelpers.ts";
 import {
   boundTempChatHistory,
   classifyTutorError,
@@ -15,11 +16,14 @@ import {
   validateMessageInput,
   type ClassifiedTutorError,
 } from "../tutorState.ts";
+import type { WorkspaceLanguage } from "../workspaceState.ts";
 import { StatusState } from "./StatusState.tsx";
 
 interface TempChatPageProps {
   apiBase: string;
   contextTopicSlug?: string | null;
+  contextTopicTitle?: string | null;
+  contextLanguage?: WorkspaceLanguage;
   compact?: boolean;
   ephemeralMessages?: EphemeralMessage[];
   onEphemeralMessagesChange?: (messages: EphemeralMessage[]) => void;
@@ -34,11 +38,15 @@ export interface EphemeralMessage extends TempChatTurn {
 export function TempChatPage({
   apiBase,
   contextTopicSlug = null,
+  contextTopicTitle = null,
+  contextLanguage = "python",
   compact = false,
   ephemeralMessages,
   onEphemeralMessagesChange,
 }: TempChatPageProps) {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
+  const [useWorkspaceContext, setUseWorkspaceContext] = useState<boolean>(true);
+  const [customizeContextOpen, setCustomizeContextOpen] = useState<boolean>(false);
   const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>(contextTopicSlug ?? "");
 
   const [internalMessages, setInternalMessages] = useState<EphemeralMessage[]>([]);
@@ -66,16 +74,25 @@ export function TempChatPage({
   const [approvedEvent, setApprovedEvent] = useState<TempChatApprovedEventResponse | null>(null);
 
   useEffect(() => {
+    if (!customizeContextOpen || topics.length > 0) return;
     void listCurriculumTopics({}, apiBase)
       .then((list) => setTopics(list))
       .catch(() => setTopics([]));
-  }, [apiBase]);
+  }, [apiBase, customizeContextOpen, topics.length]);
 
   useEffect(() => {
     if (contextTopicSlug !== null && contextTopicSlug !== undefined) {
       setSelectedTopicSlug(contextTopicSlug);
     }
   }, [contextTopicSlug]);
+
+  const inheritedContext = resolveTempChatInheritedContext({
+    useWorkspaceContext,
+    overrideTopicSlug: selectedTopicSlug,
+    workspaceTopicSlug: contextTopicSlug,
+    workspaceTopicTitle: contextTopicTitle,
+    workspaceLanguage: contextLanguage,
+  });
 
   const handleResetChat = () => {
     setMessages([]);
@@ -106,7 +123,9 @@ export function TempChatPage({
     try {
       const res = await tempChatReply(
         {
-          topic_slug: selectedTopicSlug || null,
+          topic_slug: inheritedContext.topic_slug,
+          topic_title: inheritedContext.topic_title,
+          language_slug: inheritedContext.language_slug,
           message: trimmed,
           history: boundedHistory,
         },
@@ -146,7 +165,9 @@ export function TempChatPage({
       );
       const res = await tempChatExtractInsights(
         {
-          topic_slug: selectedTopicSlug || null,
+          topic_slug: inheritedContext.topic_slug,
+          topic_title: inheritedContext.topic_title,
+          language_slug: inheritedContext.language_slug,
           history: boundedHistory,
         },
         apiBase,
@@ -168,7 +189,9 @@ export function TempChatPage({
       const idempotencyKey = `temp-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const ev = await tempChatApproveInsights(
         {
-          topic_slug: selectedTopicSlug || null,
+          topic_slug: inheritedContext.topic_slug,
+          topic_title: inheritedContext.topic_title,
+          language_slug: inheritedContext.language_slug,
           idempotency_key: idempotencyKey,
           insights: selectedInsights,
         },
@@ -192,43 +215,71 @@ export function TempChatPage({
           They are never saved to your database, chat history, logs, or browser storage.
         </div>
 
-        <div className="tutor-topic-controls">
-          <label htmlFor={`${idPrefix}-topic`} className="tutor-field tutor-field-grow">
-            <span>Optional Topic Context</span>
-            <select
-              id={`${idPrefix}-topic`}
-              name="temp_chat_topic"
-              value={selectedTopicSlug}
-              onChange={(e) => setSelectedTopicSlug(e.target.value)}
-              aria-label="Optional topic context"
-            >
-              <option value="">General Programming (no topic)</option>
-              {topics.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.title} ({t.language_slug ?? "language-neutral"})
-                </option>
-              ))}
-            </select>
-          </label>
-          <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end" }}>
+        <div className="temp-chat-context-bar">
+          <span className="badge" title="Active Temporary Chat context">
+            Context: {inheritedContext.summaryLabel}
+          </span>
+          <div className="temp-chat-actions">
             <button
               type="button"
-              className="btn-secondary"
+              className="workspace-mini-btn"
+              aria-expanded={customizeContextOpen}
+              onClick={() => setCustomizeContextOpen((prev) => !prev)}
+            >
+              {customizeContextOpen ? "Hide Context" : "Change Context"}
+            </button>
+            <button
+              type="button"
+              className="workspace-mini-btn"
               onClick={handleResetChat}
               disabled={messages.length === 0 && candidateInsights.length === 0}
             >
-              Clear Temporary Chat
+              Clear
             </button>
             <button
               type="button"
-              className="btn-secondary"
+              className="workspace-mini-btn"
               onClick={() => void handleExtractInsights()}
               disabled={extractPending || messages.length === 0}
             >
-              {extractPending ? "Extracting..." : "Extract Learning Insights"}
+              {extractPending ? "Extracting..." : "Extract Insights"}
             </button>
           </div>
         </div>
+
+        {customizeContextOpen && (
+          <div className="tutor-topic-controls temp-chat-override-panel">
+            <label htmlFor={`${idPrefix}-inherit`} className="temp-chat-inherit-toggle">
+              <input
+                id={`${idPrefix}-inherit`}
+                name="temp_chat_inherit_workspace"
+                type="checkbox"
+                checked={useWorkspaceContext}
+                onChange={(e) => setUseWorkspaceContext(e.target.checked)}
+              />
+              <span>Inherit active workspace topic &amp; language</span>
+            </label>
+            {!useWorkspaceContext && (
+              <label htmlFor={`${idPrefix}-topic`} className="tutor-field tutor-field-grow">
+                <span>Override Topic Context</span>
+                <select
+                  id={`${idPrefix}-topic`}
+                  name="temp_chat_topic"
+                  value={selectedTopicSlug}
+                  onChange={(e) => setSelectedTopicSlug(e.target.value)}
+                  aria-label="Override topic context"
+                >
+                  <option value="">General Programming (no topic)</option>
+                  {topics.map((t) => (
+                    <option key={t.slug} value={t.slug}>
+                      {t.title} ({t.language_slug ?? "language-neutral"})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="panel" aria-label="Temporary Chat Messages">

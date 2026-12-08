@@ -2944,3 +2944,268 @@ test("WS-01-F1: filterCodeLibraryByQuery safely handles missing or malformed tag
     ["e-missing-tags"],
   );
 });
+
+test("WS-02-T03: open-topic & canonical conversation creation payloads, auto-title display, and search/language filters", async () => {
+  const {
+    buildOpenTopicConversationPayload,
+    toApiLanguageSlug,
+  } = await import("./openTopicHelpers.ts");
+  const {
+    createConversation,
+    listConversations,
+  } = await import("./api/client.ts");
+
+  assert.equal(toApiLanguageSlug("python"), "python");
+  assert.equal(toApiLanguageSlug("cpp"), "cpp");
+  assert.equal(toApiLanguageSlug("language-neutral"), undefined);
+
+  // Blank input without curriculum topic returns null
+  assert.equal(
+    buildOpenTopicConversationPayload({ promptOrTopic: "   ", language: "python" }),
+    null,
+  );
+
+  // Open-topic payload requires no manual title and inherits workspace language
+  const openPayload = buildOpenTopicConversationPayload({
+    promptOrTopic: "How do Python decorators work?",
+    language: "python",
+  });
+  assert.deepEqual(openPayload, {
+    prompt: "How do Python decorators work?",
+    language_slug: "python",
+  });
+
+  // Canonical-topic payload preserves topic_slug without requiring manual title
+  const canonPayload = buildOpenTopicConversationPayload({
+    topicSlug: "cpp-variables-and-types",
+    promptOrTopic: "",
+    language: "cpp",
+  });
+  assert.deepEqual(canonPayload, {
+    topic_slug: "cpp-variables-and-types",
+    language_slug: "cpp",
+  });
+
+  const seenUrls: string[] = [];
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    seenUrls.push(`${init?.method ?? "GET"} ${url}`);
+    if (url.endsWith("/api/tutor/conversations") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "conv-open-1",
+          topic_id: null,
+          topic_slug: null,
+          custom_topic_title: "Python decorators",
+          language_slug: "python",
+          title: "Python: Decorators",
+          confirmed_concept_slugs: [],
+          suggested_concept_slugs: ["functions"],
+          custom_concept_labels: ["decorators"],
+          created_at: "2026-12-08T10:00:00Z",
+          updated_at: "2026-12-08T10:00:00Z",
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.includes("/api/tutor/conversations")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const created = await createConversation(openPayload!, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(created.title, "Python: Decorators");
+  assert.equal(created.topic_id, null);
+  assert.deepEqual(created.confirmed_concept_slugs, []);
+  assert.deepEqual(created.suggested_concept_slugs, ["functions"]);
+
+  await listConversations({ q: "asyncio", language_slug: "python", limit: 30 }, "http://127.0.0.1:8000", mockFetch);
+  assert.ok(seenUrls.some((u) => u.includes("q=asyncio") && u.includes("language_slug=python")));
+});
+
+test("WS-02-T03: inline rename, explicit concept confirmation, and lecture-to-conversation linkage", async () => {
+  const {
+    getPendingSuggestedConcepts,
+    mergeConfirmedConcepts,
+    validateConversationRename,
+  } = await import("./openTopicHelpers.ts");
+  const {
+    confirmConversationConcepts,
+    generateLecture,
+    listLectures,
+    renameConversation,
+  } = await import("./api/client.ts");
+
+  assert.equal(validateConversationRename("   "), "Conversation title cannot be empty.");
+  assert.equal(validateConversationRename("x".repeat(201)), "Conversation title must be 200 characters or fewer.");
+  assert.equal(validateConversationRename("Asyncio Event Loops"), null);
+
+  assert.deepEqual(mergeConfirmedConcepts(["loops"], "functions"), ["loops", "functions"]);
+  assert.deepEqual(mergeConfirmedConcepts(["loops"], "loops"), ["loops"]);
+  assert.deepEqual(getPendingSuggestedConcepts(["loops", "functions"], ["loops"]), ["functions"]);
+
+  const seenCalls: Array<{ url: string; method: string; body?: string }> = [];
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    const method = init?.method ?? "GET";
+    seenCalls.push({ url, method, body: init?.body ? String(init.body) : undefined });
+
+    if (url.endsWith("/api/tutor/conversations/c1") && method === "PATCH") {
+      return new Response(
+        JSON.stringify({
+          id: "c1",
+          topic_id: null,
+          custom_topic_title: "Asyncio",
+          language_slug: "python",
+          title: "Renamed Asyncio Chat",
+          confirmed_concept_slugs: [],
+          suggested_concept_slugs: [],
+          custom_concept_labels: [],
+          created_at: "2026-12-08T10:00:00Z",
+          updated_at: "2026-12-08T10:05:00Z",
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/tutor/conversations/c1/confirm-concepts") && method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "c1",
+          topic_id: null,
+          custom_topic_title: "Asyncio",
+          language_slug: "python",
+          title: "Renamed Asyncio Chat",
+          confirmed_concept_slugs: ["functions"],
+          suggested_concept_slugs: [],
+          custom_concept_labels: [],
+          created_at: "2026-12-08T10:00:00Z",
+          updated_at: "2026-12-08T10:06:00Z",
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/tutor/lectures") && method === "POST") {
+      return new Response(
+        JSON.stringify({
+          id: "lec-1",
+          topic_id: null,
+          conversation_id: "c1",
+          custom_topic_title: "Asyncio",
+          language_slug: "python",
+          confirmed_concept_slugs: ["functions"],
+          custom_concept_labels: [],
+          difficulty_level: "intermediate",
+          content: { summary_text: "Overview", structured_items: ["Explanation: A", "Examples: B", "Common Mistakes: C", "Summary: D"] },
+          provenance: {
+            task_family: "lecture_generation",
+            template_id: "lecture_generate",
+            template_version: 1,
+            model: "qwen2.5-coder:7b",
+            provider: "ollama",
+            generated_at: "2026-12-08T10:07:00Z",
+          },
+          created_at: "2026-12-08T10:07:00Z",
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.includes("/api/tutor/lectures?conversation_id=c1")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const renamed = await renameConversation("c1", "Renamed Asyncio Chat", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(renamed.title, "Renamed Asyncio Chat");
+
+  const confirmed = await confirmConversationConcepts("c1", ["functions"], "http://127.0.0.1:8000", mockFetch);
+  assert.deepEqual(confirmed.confirmed_concept_slugs, ["functions"]);
+
+  const lec = await generateLecture({ conversation_id: "c1", difficulty_level: "intermediate" }, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(lec.conversation_id, "c1");
+
+  await listLectures({ conversation_id: "c1" }, "http://127.0.0.1:8000", mockFetch);
+  assert.ok(seenCalls.some((c) => c.url.includes("conversation_id=c1") && c.method === "GET"));
+});
+
+test("WS-02-T03: Temporary Chat workspace context inheritance, Hint summary, and privacy-safe state", async () => {
+  const {
+    buildHintContextSummary,
+    resolveTempChatInheritedContext,
+  } = await import("./openTopicHelpers.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const { saveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } = await import("./workspaceLayout.ts");
+  const { matchRoute } = await import("./routes.ts");
+
+  // Inherited open-topic context
+  const inheritedOpen = resolveTempChatInheritedContext({
+    useWorkspaceContext: true,
+    overrideTopicSlug: "",
+    workspaceTopicSlug: null,
+    workspaceTopicTitle: "Asyncio Event Loops",
+    workspaceLanguage: "python",
+  });
+  assert.equal(inheritedOpen.topic_slug, null);
+  assert.equal(inheritedOpen.topic_title, "Asyncio Event Loops");
+  assert.equal(inheritedOpen.language_slug, "python");
+  assert.equal(inheritedOpen.summaryLabel, "Python 3.12 · Asyncio Event Loops");
+
+  // Disabled workspace inheritance falls back to manual topic override
+  const manualOverride = resolveTempChatInheritedContext({
+    useWorkspaceContext: false,
+    overrideTopicSlug: "cpp-variables-and-types",
+    workspaceTopicSlug: null,
+    workspaceTopicTitle: "Asyncio Event Loops",
+    workspaceLanguage: "cpp",
+  });
+  assert.equal(manualOverride.topic_slug, "cpp-variables-and-types");
+  assert.equal(manualOverride.topic_title, null);
+  assert.equal(manualOverride.language_slug, "cpp");
+
+  // Hint context summary reflects Coding Drawer attachment and custom overrides
+  assert.equal(
+    buildHintContextSummary({
+      language: "python",
+      topicSlug: "python-loops",
+      hasCodingDrawerCode: true,
+      customOverridesCount: 2,
+    }),
+    "Python 3.12 · Topic: python-loops · Coding Drawer code attached · 2 custom fields",
+  );
+
+  // WorkspaceState non-persisted open-topic & refresh fields never enter localStorage
+  let state = createInitialWorkspaceState("/tutor", { preferredLanguage: "python" });
+  state = workspaceReducer(state, { type: "SET_CUSTOM_TOPIC_TITLE", title: "Asyncio Event Loops" });
+  state = workspaceReducer(state, { type: "BUMP_CONVERSATION_REFRESH" });
+  assert.equal(state.selectedCustomTopicTitle, "Asyncio Event Loops");
+  assert.equal(state.conversationRefreshToken, 1);
+
+  const store = new Map<string, string>();
+  saveWorkspaceLayout(
+    {
+      leftCollapsed: state.leftCollapsed,
+      leftWidth: state.leftWidth,
+      rightCollapsed: state.rightCollapsed,
+      rightWidth: state.rightWidth,
+      activeRightTab: state.activeRightTab,
+      codingDrawerOpen: state.codingDrawerOpen,
+      codingDrawerHeight: state.codingDrawerHeight,
+      codingDrawerMaximized: state.codingDrawerMaximized,
+    },
+    {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    },
+  );
+  const rawSaved = store.get(WORKSPACE_LAYOUT_STORAGE_KEY) ?? "";
+  assert.ok(!rawSaved.includes("Asyncio"));
+  assert.ok(!rawSaved.includes("conversationRefreshToken"));
+
+  // Compatibility routes remain intact
+  for (const path of ["/tutor", "/chat-history", "/temp-chat", "/coding-lab"]) {
+    assert.ok(matchRoute(path) !== null);
+  }
+});

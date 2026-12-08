@@ -17,18 +17,21 @@ import {
   validateMessageInput,
   type ClassifiedTutorError,
 } from "../tutorState.ts";
+import { ConversationHeaderExtras } from "./ConversationHeaderExtras.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface ChatHistoryPageProps {
   apiBase: string;
   initialConversationId?: string | null;
   onSelectConversation?: (conversationId: string | null) => void;
+  onConversationUpdated?: (conv: ConversationResponse) => void;
 }
 
 export function ChatHistoryPage({
   apiBase,
   initialConversationId = null,
   onSelectConversation,
+  onConversationUpdated,
 }: ChatHistoryPageProps) {
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [topicsById, setTopicsById] = useState<Record<string, TopicSummary>>({});
@@ -184,7 +187,7 @@ export function ChatHistoryPage({
   }
 
   const activeConversation = conversations.find((c) => c.id === selectedId) ?? null;
-  const activeTopic = activeConversation ? topicsById[activeConversation.topic_id] : undefined;
+  const activeTopic = activeConversation?.topic_id ? topicsById[activeConversation.topic_id] : undefined;
   const activeSummaries = selectedId ? (summariesByConv[selectedId] ?? []) : [];
 
   return (
@@ -193,7 +196,10 @@ export function ChatHistoryPage({
         <h3>Permanent Conversations ({conversations.length})</h3>
         <ul>
           {conversations.map((conv) => {
-            const topic = topicsById[conv.topic_id];
+            const topic = conv.topic_id ? topicsById[conv.topic_id] : undefined;
+            const topicLabel = topic
+              ? topic.title
+              : conv.custom_topic_title ?? "Open Topic";
             return (
               <li key={conv.id}>
                 <button
@@ -202,7 +208,7 @@ export function ChatHistoryPage({
                   onClick={() => setSelectedId(conv.id)}
                 >
                   <span>{conv.title}</span>
-                  <small>{topic ? topic.title : "Topic"} • {new Date(conv.updated_at).toLocaleString()}</small>
+                  <small>{topicLabel} • {new Date(conv.updated_at).toLocaleString()}</small>
                 </button>
               </li>
             );
@@ -213,16 +219,30 @@ export function ChatHistoryPage({
       <div className="panel tutor-chat-thread">
         {activeConversation && (
           <div className="tutor-history-header">
-            <div>
-              <h3>{activeConversation.title}</h3>
+            <div style={{ flex: "1 1 320px" }}>
+              <ConversationHeaderExtras
+                apiBase={apiBase}
+                conversation={activeConversation}
+                onConversationUpdated={(updated) => {
+                  setConversations((prev) =>
+                    prev.map((c) => (c.id === updated.id ? updated : c)),
+                  );
+                  onConversationUpdated?.(updated);
+                }}
+              />
               <p className="muted">
-                Topic: <strong>{activeTopic ? activeTopic.title : activeConversation.topic_id}</strong> • Created{" "}
-                {new Date(activeConversation.created_at).toLocaleString()}
+                Source:{" "}
+                <strong>
+                  {activeTopic
+                    ? activeTopic.title
+                    : activeConversation.custom_topic_title ?? "Open Topic"}
+                </strong>{" "}
+                • Created {new Date(activeConversation.created_at).toLocaleString()}
               </p>
             </div>
             <button
               type="button"
-              className="btn-secondary"
+              className="workspace-mini-btn"
               onClick={() => void handleGenerateSummary()}
               disabled={summaryPending || messages.length === 0}
             >
@@ -290,9 +310,11 @@ export function ChatHistoryPage({
             )}
 
             <form onSubmit={(e) => void handleSendFollowUp(e)} className="tutor-form">
-              <label className="tutor-field">
+              <label htmlFor="chat-history-followup" className="tutor-field">
                 <span>Follow-up Message</span>
                 <textarea
+                  id="chat-history-followup"
+                  name="chat_history_followup"
                   rows={2}
                   value={messageInput}
                   onChange={(e) => {

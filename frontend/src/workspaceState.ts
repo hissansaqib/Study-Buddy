@@ -37,8 +37,10 @@ export interface WorkspaceState {
   isCompatibilityRoute: boolean;
   selectedLanguage: WorkspaceLanguage;
   selectedTopicSlug: string | null;
+  selectedCustomTopicTitle: string | null;
   selectedConceptSlug: string | null;
   selectedConversationId: string | null;
+  conversationRefreshToken: number;
   leftCollapsed: boolean;
   leftWidth: number;
   rightCollapsed: boolean;
@@ -61,8 +63,10 @@ export type WorkspaceAction =
   | { type: "NAVIGATE"; pathname: string }
   | { type: "SET_LANGUAGE"; language: WorkspaceLanguage }
   | { type: "SET_TOPIC_SLUG"; topicSlug: string | null }
+  | { type: "SET_CUSTOM_TOPIC_TITLE"; title: string | null }
   | { type: "SET_CONCEPT_SLUG"; conceptSlug: string | null }
   | { type: "SET_CONVERSATION_ID"; conversationId: string | null }
+  | { type: "BUMP_CONVERSATION_REFRESH" }
   | { type: "TOGGLE_LEFT_PANEL" }
   | { type: "SET_LEFT_COLLAPSED"; collapsed: boolean }
   | { type: "SET_LEFT_WIDTH"; width: number; viewportWidth?: number }
@@ -150,8 +154,10 @@ export function createInitialWorkspaceState(
     isCompatibilityRoute: resolved.isCompatibilityRoute,
     selectedLanguage,
     selectedTopicSlug: resolved.topicSlug,
+    selectedCustomTopicTitle: null,
     selectedConceptSlug: null,
     selectedConversationId: null,
+    conversationRefreshToken: 0,
     leftCollapsed,
     leftWidth,
     rightCollapsed,
@@ -201,10 +207,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       };
     case "SET_TOPIC_SLUG":
       return { ...state, selectedTopicSlug: action.topicSlug };
+    case "SET_CUSTOM_TOPIC_TITLE":
+      return { ...state, selectedCustomTopicTitle: action.title };
     case "SET_CONCEPT_SLUG":
       return { ...state, selectedConceptSlug: action.conceptSlug };
     case "SET_CONVERSATION_ID":
       return { ...state, selectedConversationId: action.conversationId };
+    case "BUMP_CONVERSATION_REFRESH":
+      return { ...state, conversationRefreshToken: state.conversationRefreshToken + 1 };
     case "TOGGLE_LEFT_PANEL": {
       if (state.viewport === "mobile") {
         const nextOpen = !state.mobileNavOpen;
