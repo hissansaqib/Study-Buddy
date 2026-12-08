@@ -8,6 +8,9 @@ import {
   createAssessmentSession,
   submitAssessmentAnswer,
   completeAssessmentSession,
+  listPracticalChallenges,
+  createChallengeSession,
+  submitChallengeSolution,
   ensureLocalStudentAndSettings,
   fetchLearningAnalyticsOverview,
   fetchPersonalizedRevisionQueue,
@@ -3528,4 +3531,137 @@ test("WS-04-T01: assessment helpers, /assessments route, and typed assessment cl
 
   const completed = await completeAssessmentSession("sess-1", "http://127.0.0.1:8000", mockFetch);
   assert.equal(completed.session.status, "completed");
+});
+
+test("WS-05-T01: challenge helpers, dirty-buffer guard, and typed challenge client", async () => {
+  const {
+    buildChallengeStarterHandoff,
+    formatChallengeTestSummary,
+    generateChallengeIdempotencyKey,
+    isChallengeBufferDirty,
+  } = await import("./challengeHelpers.ts");
+  const { CODING_STARTER_CODE } = await import("./workspaceState.ts");
+
+  assert.equal(isChallengeBufferDirty("", "python"), false);
+  assert.equal(isChallengeBufferDirty(CODING_STARTER_CODE.python, "python"), false);
+  assert.equal(isChallengeBufferDirty("print(42)", "python"), true);
+
+  const k1 = generateChallengeIdempotencyKey("sess-abcd");
+  const k2 = generateChallengeIdempotencyKey("sess-abcd");
+  assert.ok(k1.startsWith("chal-sess-abc-"));
+  assert.notEqual(k1, k2);
+
+  assert.equal(
+    formatChallengeTestSummary({
+      id: "a1",
+      status: "draft_unexecuted",
+      is_correct: false,
+      visible_results: [],
+      visible_passed: 0,
+      visible_total: 2,
+      hidden_passed: 0,
+      hidden_total: 2,
+      feedback_text: "Unavailable",
+      learning_event_id: null,
+      submitted_at: "2026-12-08T10:00:00Z",
+    }),
+    "Draft saved (sandbox unavailable — not executed)",
+  );
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("/api/challenges?") && (!init?.method || init.method === "GET")) {
+      return new Response(
+        JSON.stringify({
+          sandbox_available: false,
+          sandbox_reason: "No podman",
+          sandbox_limits: { network: "none" },
+          items: [
+            {
+              slug: "challenge-py-vars-sum",
+              title: "Challenge: Sum Two Integers (Python)",
+              topic_slug: "python-variables-and-types",
+              topic_title: "Variables & Types (Python)",
+              concept_slug: "concept-variables-and-data-types",
+              language_slug: "python",
+              difficulty_level: "beginner",
+              visible_test_count: 2,
+              hidden_test_count: 2,
+              latest_status: null,
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/challenges/sessions") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          session_id: "cs-1",
+          status: "in_progress",
+          challenge_slug: "challenge-py-vars-sum",
+          title: "Challenge: Sum Two Integers (Python)",
+          instructions: "Sum two ints.",
+          constraints: "int(input())",
+          starter_code: "a = int(input())\n",
+          language_slug: "python",
+          topic_slug: "python-variables-and-types",
+          concept_slug: "concept-variables-and-data-types",
+          difficulty_level: "beginner",
+          visible_tests: [],
+          hidden_test_count: 2,
+          sandbox_available: false,
+          sandbox_reason: "No podman",
+          sandbox_limits: { network: "none" },
+          attempts: [],
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.endsWith("/api/challenges/sessions/cs-1/submit") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          replayed: false,
+          session_status: "in_progress",
+          sandbox_unavailable: true,
+          attempt: {
+            id: "att-1",
+            status: "draft_unexecuted",
+            is_correct: false,
+            visible_results: [],
+            visible_passed: 0,
+            visible_total: 2,
+            hidden_passed: 0,
+            hidden_total: 2,
+            feedback_text: "Sandbox unavailable.",
+            learning_event_id: "ev-1",
+            submitted_at: "2026-12-08T10:01:00Z",
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const listRes = await listPracticalChallenges({ languageSlug: "python" }, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(listRes.items.length, 1);
+
+  const sessRes = await createChallengeSession(
+    { challenge_slug: "challenge-py-vars-sum" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  const handoff = buildChallengeStarterHandoff(sessRes);
+  assert.equal(handoff.language_slug, "python");
+  assert.equal(handoff.code, "a = int(input())\n");
+
+  const subRes = await submitChallengeSolution(
+    "cs-1",
+    { idempotency_key: "k1", code: "print(1)" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(subRes.sandbox_unavailable, true);
+  assert.equal(subRes.attempt.status, "draft_unexecuted");
 });

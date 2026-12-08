@@ -23,6 +23,7 @@ interface TopicsPageProps {
   preferredLanguage: string;
   onNavigateTopic: (slug: string | null) => void;
   onCheckUnderstanding?: (slug: string) => void;
+  onPracticeChallenge?: (slug: string, languageSlug: string | null) => void;
 }
 
 function renderContentBody(contentType: string, body: Record<string, unknown>) {
@@ -67,6 +68,7 @@ export function TopicsPage({
   preferredLanguage,
   onNavigateTopic,
   onCheckUnderstanding,
+  onPracticeChallenge,
 }: TopicsPageProps) {
   const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
   const [languages, setLanguages] = useState<LanguageSummary[]>([]);
@@ -205,15 +207,26 @@ export function TopicsPage({
           />
         )}
         <p>{detail.description}</p>
-        {onCheckUnderstanding && (
-          <div className="section-block">
-            <button
-              type="button"
-              className="workspace-mini-btn"
-              onClick={() => onCheckUnderstanding(detail.slug)}
-            >
-              Check Understanding
-            </button>
+        {(onCheckUnderstanding || onPracticeChallenge) && (
+          <div className="section-block" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+            {onCheckUnderstanding && (
+              <button
+                type="button"
+                className="workspace-mini-btn"
+                onClick={() => onCheckUnderstanding(detail.slug)}
+              >
+                Check Understanding
+              </button>
+            )}
+            {onPracticeChallenge && (detail.language_slug === "python" || detail.language_slug === "cpp") && (
+              <button
+                type="button"
+                className="workspace-mini-btn"
+                onClick={() => onPracticeChallenge(detail.slug, detail.language_slug)}
+              >
+                Practice Challenge
+              </button>
+            )}
           </div>
         )}
 

@@ -1,11 +1,23 @@
 import { useEffect, useId, useState } from "react";
 import {
+  createChallengeSession,
   createCodeLibraryEntry,
   executeCodingLab,
   fetchCodingLabStatus,
+  listPracticalChallenges,
+  submitChallengeSolution,
+  type ChallengeSessionDetailResponse,
+  type ChallengeSubmitResponse,
   type CodingLabExecuteResponse,
   type CodingLabStatusResponse,
+  type PracticalChallengeSummaryResponse,
 } from "../api/client.ts";
+import {
+  buildChallengeStarterHandoff,
+  formatChallengeTestSummary,
+  generateChallengeIdempotencyKey,
+  isChallengeBufferDirty,
+} from "../challengeHelpers.ts";
 import { CODING_STARTER_CODE, type CodingLanguage } from "../workspaceState.ts";
 import { type CodingLabHandoff } from "./CodeLibraryPage.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
@@ -14,6 +26,8 @@ import { StatusState } from "./StatusState.tsx";
 
 interface CodingLabPageProps {
   apiBase: string;
+  topicSlug?: string | null;
+  conversationId?: string | null;
   handoffCode?: CodingLabHandoff | null;
   onConsumeHandoff?: () => void;
   compact?: boolean;
@@ -38,6 +52,8 @@ function generateIdempotencyKey(): string {
 
 export function CodingLabPage({
   apiBase,
+  topicSlug = null,
+  conversationId = null,
   handoffCode = null,
   onConsumeHandoff,
   compact = false,
@@ -107,6 +123,16 @@ export function CodingLabPage({
   const [savingToLib, setSavingToLib] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveFormOpen, setSaveFormOpen] = useState<boolean>(false);
+
+  // WS-05: Practical Coding Challenges
+  const [challenges, setChallenges] = useState<PracticalChallengeSummaryResponse[]>([]);
+  const [selectedChallengeSlug, setSelectedChallengeSlug] = useState<string>("");
+  const [activeChallenge, setActiveChallenge] = useState<ChallengeSessionDetailResponse | null>(null);
+  const [challengeLoading, setChallengeLoading] = useState<boolean>(false);
+  const [challengeSubmitting, setChallengeSubmitting] = useState<boolean>(false);
+  const [challengeFeedback, setChallengeFeedback] = useState<ChallengeSubmitResponse | null>(null);
+  const [challengeError, setChallengeError] = useState<string | null>(null);
+  const [showChallengeDetails, setShowChallengeDetails] = useState<boolean>(false);
 
   const applyHandoffTarget = (handoff: CodingLabHandoff) => {
     if (onApplyHandoff) {
@@ -188,6 +214,96 @@ export function CodingLabPage({
   useEffect(() => {
     void loadStatus();
   }, [apiBase]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadChallenges = async () => {
+      try {
+        const res = await listPracticalChallenges(
+          { topicSlug: topicSlug || undefined, languageSlug },
+          apiBase,
+        );
+        if (cancelled) return;
+        let items = res.items;
+        if (items.length === 0 && topicSlug) {
+          const fallbackRes = await listPracticalChallenges({ languageSlug }, apiBase);
+          if (cancelled) return;
+          items = fallbackRes.items;
+        }
+        setChallenges(items);
+        setSelectedChallengeSlug((prev) =>
+          prev && items.some((c) => c.slug === prev) ? prev : (items[0]?.slug ?? ""),
+        );
+      } catch {
+        if (!cancelled) setChallenges([]);
+      }
+    };
+    void loadChallenges();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, topicSlug, languageSlug]);
+
+  const handleLoadChallenge = async () => {
+    if (!selectedChallengeSlug || challengeLoading) return;
+    setChallengeLoading(true);
+    setChallengeError(null);
+    setChallengeFeedback(null);
+    try {
+      const detail = await createChallengeSession(
+        {
+          challenge_slug: selectedChallengeSlug,
+          conversation_id: conversationId ?? null,
+        },
+        apiBase,
+      );
+      setActiveChallenge(detail);
+      const handoff = buildChallengeStarterHandoff(detail);
+      if (isChallengeBufferDirty(code, languageSlug)) {
+        setPendingConfirmHandoff(handoff);
+      } else {
+        applyHandoffTarget(handoff);
+      }
+    } catch (err) {
+      setChallengeError(err instanceof Error ? err.message : "Failed to load practical challenge.");
+    } finally {
+      setChallengeLoading(false);
+    }
+  };
+
+  const handleSubmitChallenge = async () => {
+    if (!activeChallenge || challengeSubmitting) return;
+    if (!code.trim()) {
+      setChallengeError("Source code must not be empty.");
+      return;
+    }
+    setChallengeSubmitting(true);
+    setChallengeError(null);
+    try {
+      const res = await submitChallengeSolution(
+        activeChallenge.session_id,
+        {
+          idempotency_key: generateChallengeIdempotencyKey(activeChallenge.session_id),
+          code,
+        },
+        apiBase,
+      );
+      setChallengeFeedback(res);
+      setActiveChallenge((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: res.session_status,
+              attempts: [...prev.attempts, res.attempt],
+            }
+          : prev,
+      );
+    } catch (err) {
+      setChallengeError(err instanceof Error ? err.message : "Failed to submit challenge.");
+    } finally {
+      setChallengeSubmitting(false);
+    }
+  };
 
   const handleLanguageChange = (nextLang: CodingLanguage) => {
     updateLanguage(nextLang);
@@ -326,7 +442,122 @@ export function CodingLabPage({
 
       {statusInfo && !statusInfo.available && (
         <div role="status" className="coding-lab-sandbox-banner">
-          <strong>Execution Sandbox Unavailable:</strong> {statusInfo.reason}
+          <strong>Non-Executing Draft Mode (Sandbox Unavailable):</strong> {statusInfo.reason} You
+          can still load challenges, edit starter code, save to Code Library, or request hints;
+          live test execution requires a local container runtime.
+        </div>
+      )}
+
+      {challenges.length > 0 && (
+        <div className="coding-challenge-panel" aria-label="Practical Coding Challenge">
+          <div className="coding-challenge-bar">
+            <label htmlFor={`challenge-select-${uid}`} className="coding-lab-inline-label">
+              <span>Challenge:</span>
+              <select
+                id={`challenge-select-${uid}`}
+                name="practical_challenge"
+                className="workspace-select"
+                value={selectedChallengeSlug}
+                onChange={(e) => setSelectedChallengeSlug(e.target.value)}
+                disabled={challengeLoading}
+              >
+                {challenges.map((ch) => (
+                  <option key={ch.slug} value={ch.slug}>
+                    {ch.title} ({ch.difficulty_level})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => void handleLoadChallenge()}
+              disabled={!selectedChallengeSlug || challengeLoading}
+            >
+              {challengeLoading ? "Loading..." : activeChallenge ? "Reload Challenge" : "Load Challenge"}
+            </button>
+            {activeChallenge && (
+              <>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  aria-expanded={showChallengeDetails}
+                  onClick={() => setShowChallengeDetails((prev) => !prev)}
+                >
+                  {showChallengeDetails ? "Hide Details" : "Challenge Details"}
+                </button>
+                <button
+                  type="button"
+                  className="workspace-primary-btn"
+                  onClick={() => void handleSubmitChallenge()}
+                  disabled={challengeSubmitting}
+                >
+                  {challengeSubmitting
+                    ? "Checking..."
+                    : statusInfo?.available
+                      ? "Submit Solution"
+                      : "Save Draft Attempt"}
+                </button>
+              </>
+            )}
+          </div>
+
+          {challengeError && (
+            <div role="alert" className="coding-challenge-error">
+              {challengeError}
+            </div>
+          )}
+
+          {activeChallenge && (
+            <div className="coding-challenge-body">
+              <div className="coding-challenge-meta">
+                <strong>{activeChallenge.title}</strong>
+                <span className="badge">{activeChallenge.status}</span>
+                <span className="badge">{activeChallenge.visible_tests.length} visible</span>
+                <span className="badge">{activeChallenge.hidden_test_count} hidden tests</span>
+              </div>
+              <p className="coding-challenge-instructions">{activeChallenge.instructions}</p>
+
+              {showChallengeDetails && (
+                <div className="coding-challenge-details">
+                  <p className="muted">
+                    <strong>Constraints:</strong> {activeChallenge.constraints}
+                  </p>
+                  <div className="coding-challenge-tests">
+                    <strong>Visible Test Cases</strong>
+                    <ul>
+                      {activeChallenge.visible_tests.map((tc) => (
+                        <li key={tc.id}>
+                          <code>{tc.description}</code> — stdin: <code>{JSON.stringify(tc.stdin)}</code> → expected:{" "}
+                          <code>{JSON.stringify(tc.expected_stdout)}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {challengeFeedback && (
+                <div className="coding-challenge-feedback" role="status">
+                  <div>
+                    <strong>{challengeFeedback.attempt.status}</strong> —{" "}
+                    {formatChallengeTestSummary(challengeFeedback.attempt)}
+                  </div>
+                  <p>{challengeFeedback.attempt.feedback_text}</p>
+                  {challengeFeedback.attempt.visible_results.length > 0 && (
+                    <ul className="coding-challenge-results">
+                      {challengeFeedback.attempt.visible_results.map((r) => (
+                        <li key={r.test_id}>
+                          <strong>{r.test_id}:</strong> {r.passed ? "Passed" : `Failed (${r.status})`} — expected{" "}
+                          <code>{r.expected_stdout}</code>, got <code>{r.actual_stdout || "(empty)"}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -394,7 +625,15 @@ export function CodingLabPage({
         </div>
       )}
 
-      {showHints && <HintPanel apiBase={apiBase} defaultLanguage={languageSlug} />}
+      {showHints && (
+        <HintPanel
+          apiBase={apiBase}
+          topicSlug={activeChallenge?.topic_slug ?? topicSlug}
+          conceptSlug={activeChallenge?.concept_slug ?? null}
+          defaultLanguage={languageSlug}
+          defaultCodeSnippet={code}
+        />
+      )}
     </section>
   );
 }

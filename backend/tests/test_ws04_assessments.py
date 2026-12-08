@@ -65,7 +65,7 @@ class WS04AssessmentsTests(unittest.TestCase):
         self.alembic_cfg = Config(str(backend_dir / "alembic.ini"))
         self.alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
         self.alembic_cfg.set_main_option("sqlalchemy.url", self.paths.database_url)
-        command.upgrade(self.alembic_cfg, "head")
+        command.upgrade(self.alembic_cfg, "0010_assessments")
 
         self.engine = create_sqlite_engine(self.paths.database_url)
         self.Session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)

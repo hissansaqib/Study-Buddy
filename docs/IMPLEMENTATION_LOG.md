@@ -1202,3 +1202,13 @@ Chronological, append-only record of implementation tasks.
   - Evidence Audit: Post-browser SQLite audit confirmed 5 graded attempts matched 5 `LearningEvent`s (zero events for unanswered items), theoretical/tracing skill dimensions only (zero `code_execution`/`code_construction`), and Python-only `ConceptMasteryRecord` separation.
   - Frontend Suite & Build: `npm test` (`52/52` passing, `319.8401ms`); `npm run build` (`tsc -b && vite build` in `4.56s`, `91` modules).
   - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+
+### WS-05-T01 — Implement Practical Coding Challenges
+- **Status**: Complete
+- **Changes**:
+  - Updated `backend/app/models/assessment.py` (`AssessmentItem` `item_type='practical'`, `AssessmentAttempt` `passed`/`failed`/`draft_unexecuted`, iterative multi-attempt relationship) and created `backend/alembic/versions/0011_practical_challenges.py` with fail-closed `downgrade()`.
+  - Updated `backend/tests/test_db_lifecycle.py` (`0011_practical_challenges`), `backend/tests/test_ws04_assessments.py`, and `backend/tests/test_curriculum_seed.py` (`28` seeded `ContentItem`/`ContentVersion` rows), and added 6 curated Python/C++ practical challenges (each with 2 visible + 2 hidden test cases) to `backend/app/services/curriculum_seed.py`.
+  - Created `backend/app/schemas/challenge.py`, `backend/app/services/practical_challenge_service.py` (fail-closed `ContainerExecutionAdapter` integration, hidden test non-exposure, `coding.execution.attempted` & `coding.debugging.attempted` emission, idempotency), and `backend/app/api/challenges.py` (`/api/challenges/*`), registered in `backend/app/main.py`.
+  - Fixed WS-04 topic/language mismatch in `backend/app/services/assessment_service.py` and `frontend/src/components/AssessmentsPage.tsx`.
+  - Updated `frontend/src/api/client.ts`, created `frontend/src/challengeHelpers.ts`, integrated Practical Coding Challenges into `CodingLabPage.tsx` (preserving dirty-buffer guard, Code Library workflow, `HintPanel`, and Non-Executing Draft Mode), `WorkspaceCodingDrawer.tsx`, `TopicsPage.tsx`, `App.tsx`, and `index.css`.
+  - Added `backend/tests/test_ws05_practical_challenges.py` (5 tests) and `WS-05-T01` tests in `frontend/src/shell.test.ts` (`53/53` passing).

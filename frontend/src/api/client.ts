@@ -2023,3 +2023,153 @@ export async function completeAssessmentSession(
     fetchFn,
   );
 }
+
+// --- WS-05: Practical Coding Challenges ---
+
+export interface VisibleTestCaseResponse {
+  id: string;
+  stdin: string;
+  expected_stdout: string;
+  description: string;
+}
+
+export interface PracticalChallengeSummaryResponse {
+  slug: string;
+  title: string;
+  topic_slug: string | null;
+  topic_title: string | null;
+  concept_slug: string | null;
+  language_slug: "python" | "cpp";
+  difficulty_level: string;
+  visible_test_count: number;
+  hidden_test_count: number;
+  latest_status: string | null;
+}
+
+export interface PracticalChallengeListResponse {
+  sandbox_available: boolean;
+  sandbox_reason: string;
+  sandbox_limits: Record<string, unknown>;
+  items: PracticalChallengeSummaryResponse[];
+}
+
+export interface ChallengeSessionCreateRequest {
+  challenge_slug?: string | null;
+  topic_slug?: string | null;
+  language_slug?: "python" | "cpp" | null;
+  conversation_id?: string | null;
+}
+
+export interface ChallengeSubmitRequest {
+  idempotency_key: string;
+  code: string;
+}
+
+export interface VisibleTestResultResponse {
+  test_id: string;
+  passed: boolean;
+  stdin: string;
+  expected_stdout: string;
+  actual_stdout: string;
+  stderr: string;
+  status: string;
+  duration_ms: number;
+}
+
+export interface ChallengeAttemptResponse {
+  id: string;
+  status: "passed" | "failed" | "draft_unexecuted";
+  is_correct: boolean;
+  visible_results: VisibleTestResultResponse[];
+  visible_passed: number;
+  visible_total: number;
+  hidden_passed: number;
+  hidden_total: number;
+  feedback_text: string;
+  learning_event_id: string | null;
+  submitted_at: string;
+}
+
+export interface ChallengeSessionDetailResponse {
+  session_id: string;
+  status: AssessmentStatus;
+  challenge_slug: string;
+  title: string;
+  instructions: string;
+  constraints: string;
+  starter_code: string;
+  language_slug: "python" | "cpp";
+  topic_slug: string | null;
+  concept_slug: string | null;
+  difficulty_level: string;
+  visible_tests: VisibleTestCaseResponse[];
+  hidden_test_count: number;
+  sandbox_available: boolean;
+  sandbox_reason: string;
+  sandbox_limits: Record<string, unknown>;
+  attempts: ChallengeAttemptResponse[];
+}
+
+export interface ChallengeSubmitResponse {
+  replayed: boolean;
+  session_status: AssessmentStatus;
+  sandbox_unavailable: boolean;
+  attempt: ChallengeAttemptResponse;
+}
+
+export async function listPracticalChallenges(
+  params: { topicSlug?: string | null; languageSlug?: "python" | "cpp" | null } = {},
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<PracticalChallengeListResponse> {
+  const qs = new URLSearchParams();
+  if (params.topicSlug) qs.set("topic_slug", params.topicSlug);
+  if (params.languageSlug) qs.set("language_slug", params.languageSlug);
+  const query = qs.toString();
+  return apiRequest<PracticalChallengeListResponse>(
+    `/api/challenges${query ? `?${query}` : ""}`,
+    { method: "GET" },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function createChallengeSession(
+  payload: ChallengeSessionCreateRequest,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ChallengeSessionDetailResponse> {
+  return apiRequest<ChallengeSessionDetailResponse>(
+    "/api/challenges/sessions",
+    { method: "POST", body: JSON.stringify(payload) },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function fetchChallengeSession(
+  sessionId: string,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ChallengeSessionDetailResponse> {
+  return apiRequest<ChallengeSessionDetailResponse>(
+    `/api/challenges/sessions/${encodeURIComponent(sessionId)}`,
+    { method: "GET" },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function submitChallengeSolution(
+  sessionId: string,
+  payload: ChallengeSubmitRequest,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<ChallengeSubmitResponse> {
+  return apiRequest<ChallengeSubmitResponse>(
+    `/api/challenges/sessions/${encodeURIComponent(sessionId)}/submit`,
+    { method: "POST", body: JSON.stringify(payload) },
+    baseUrl,
+    fetchFn,
+  );
+}

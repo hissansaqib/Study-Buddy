@@ -22,6 +22,7 @@ from app.api.ai import router as ai_router
 from app.api.tutor import router as tutor_router
 from app.api.temp_chat import router as temp_chat_router
 from app.api.assessments import router as assessments_router
+from app.api.challenges import router as challenges_router
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(tutor_router)
     app.include_router(temp_chat_router)
     app.include_router(assessments_router)
+    app.include_router(challenges_router)
     return app
 
 

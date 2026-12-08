@@ -64,8 +64,8 @@ class CurriculumSeedTests(unittest.TestCase):
             self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 5)
             self.assertEqual(db.execute(select(func.count(LearningObjective.id))).scalar_one(), 3)
             self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 4)
-            self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 22)
-            self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 22)
+            self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 28)
+            self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 28)
 
             # Verify language-neutral topic, unmapped topic, and published canonical versions
             neutral = db.execute(select(Topic).where(Topic.slug == "problem-decomposition")).scalar_one()

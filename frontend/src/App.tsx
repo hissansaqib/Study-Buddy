@@ -143,6 +143,13 @@ function AppWorkspaceContent({
               setTopicSlug(slug);
               navigate("/assessments");
             }}
+            onPracticeChallenge={(slug, lang) => {
+              setTopicSlug(slug);
+              if (lang === "python" || lang === "cpp") {
+                setCodingLanguage(lang);
+              }
+              setCodingDrawerOpen(true);
+            }}
           />
         ) : activeRoute.path === "/cross-language" ? (
           <CrossLanguagePage
@@ -182,6 +189,8 @@ function AppWorkspaceContent({
         ) : activeRoute.path === "/coding-lab" ? (
           <CodingLabPage
             apiBase={API_BASE}
+            topicSlug={selectedTopicSlug}
+            conversationId={selectedConversationId}
             handoffCode={pendingLabHandoff}
             onConsumeHandoff={onConsumeHandoff}
             language={codingLanguage}

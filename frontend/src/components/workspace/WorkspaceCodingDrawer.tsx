@@ -30,6 +30,7 @@ export function WorkspaceCodingDrawer({
   const {
     activeMode,
     selectedTopicSlug,
+    selectedConversationId,
     codingDrawerOpen,
     codingDrawerHeight,
     codingDrawerMaximized,
@@ -150,6 +151,8 @@ export function WorkspaceCodingDrawer({
       <div className="workspace-coding-drawer-body">
         <CodingLabPage
           apiBase={apiBase}
+          topicSlug={selectedTopicSlug}
+          conversationId={selectedConversationId}
           compact
           showHints={false}
           handoffCode={handoffCode}

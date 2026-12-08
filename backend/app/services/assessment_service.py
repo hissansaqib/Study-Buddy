@@ -503,7 +503,7 @@ def create_assessment_session(
         ).scalar_one_or_none()
         if topic is None:
             raise AssessmentNotFoundError("Topic not found.")
-        if language_slug is None and topic.language_id:
+        if topic.language_id:
             lang = db.execute(
                 select(ProgrammingLanguage).where(ProgrammingLanguage.id == topic.language_id)
             ).scalar_one_or_none()
@@ -672,7 +672,7 @@ def create_assessment_session(
 def _load_owned_session(db: Session, *, student_id: str, session_id: str) -> AssessmentSession:
     session_row = db.execute(
         select(AssessmentSession)
-        .options(selectinload(AssessmentSession.items).selectinload(AssessmentItem.attempt))
+        .options(selectinload(AssessmentSession.items).selectinload(AssessmentItem.attempts))
         .where(
             AssessmentSession.id == session_id,
             AssessmentSession.student_id == student_id,

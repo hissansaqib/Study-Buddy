@@ -37,6 +37,8 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     selectedLanguage,
     selectedConversationId,
     setTopicSlug,
+    setCodingLanguage,
+    setCodingDrawerOpen,
     openRightPanelTab,
     navigate,
   } = useWorkspace();
@@ -95,14 +97,20 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     try {
       const resolvedSlug = targetTopicSlug || null;
       const useOpenTopic = !resolvedSlug && Boolean(selectedCustomTopicTitle);
+      const selectedTopicObj = resolvedSlug ? topics.find((t) => t.slug === resolvedSlug) : undefined;
+      const effectiveLanguage =
+        selectedTopicObj?.language_slug === "python" || selectedTopicObj?.language_slug === "cpp"
+          ? selectedTopicObj.language_slug
+          : selectedLanguage === "python" || selectedLanguage === "cpp"
+            ? selectedLanguage
+            : null;
       const detail = await createAssessmentSession(
         {
           mode,
           topic_slug: resolvedSlug,
           custom_topic_title: useOpenTopic ? selectedCustomTopicTitle : null,
           conversation_id: selectedConversationId,
-          language_slug:
-            selectedLanguage === "python" || selectedLanguage === "cpp" ? selectedLanguage : null,
+          language_slug: effectiveLanguage,
           difficulty_level: defaultDifficulty,
           question_count: 3,
           allow_ai_fallback: true,
@@ -297,6 +305,24 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               onClick={() => void handleStart("output_prediction")}
             >
               {creatingMode === "output_prediction" ? "Starting Trace..." : "Start Output Prediction"}
+            </button>
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => {
+                const selectedTopicObj = targetTopicSlug
+                  ? topics.find((t) => t.slug === targetTopicSlug)
+                  : undefined;
+                if (
+                  selectedTopicObj?.language_slug === "python" ||
+                  selectedTopicObj?.language_slug === "cpp"
+                ) {
+                  setCodingLanguage(selectedTopicObj.language_slug);
+                }
+                setCodingDrawerOpen(true);
+              }}
+            >
+              Practice Coding Challenge
             </button>
           </div>
         </div>

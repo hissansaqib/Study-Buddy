@@ -92,7 +92,7 @@ class AssessmentItem(Base):
     __tablename__ = "assessment_items"
     __table_args__ = (
         CheckConstraint(
-            "item_type IN ('mcq', 'output_prediction')",
+            "item_type IN ('mcq', 'output_prediction', 'practical')",
             name="ck_assessment_items_type",
         ),
         CheckConstraint(
@@ -147,22 +147,25 @@ class AssessmentItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     session: Mapped["AssessmentSession"] = relationship(back_populates="items")
-    attempt: Mapped["AssessmentAttempt | None"] = relationship(
+    attempts: Mapped[list["AssessmentAttempt"]] = relationship(
         back_populates="item",
-        uselist=False,
         cascade="all, delete-orphan",
+        order_by="AssessmentAttempt.submitted_at",
     )
+
+    @property
+    def attempt(self) -> "AssessmentAttempt | None":
+        return self.attempts[-1] if self.attempts else None
 
 
 class AssessmentAttempt(Base):
     __tablename__ = "assessment_attempts"
     __table_args__ = (
         CheckConstraint(
-            "outcome_status IN ('correct', 'incorrect')",
+            "outcome_status IN ('correct', 'incorrect', 'passed', 'failed', 'draft_unexecuted')",
             name="ck_assessment_attempts_outcome",
         ),
         UniqueConstraint("student_id", "idempotency_key", name="uq_assessment_attempts_student_idemp"),
-        UniqueConstraint("session_id", "item_id", name="uq_assessment_attempts_session_item"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
@@ -198,4 +201,4 @@ class AssessmentAttempt(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     session: Mapped["AssessmentSession"] = relationship(back_populates="attempts")
-    item: Mapped["AssessmentItem"] = relationship(back_populates="attempt")
+    item: Mapped["AssessmentItem"] = relationship(back_populates="attempts")
