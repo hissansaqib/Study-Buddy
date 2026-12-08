@@ -1074,3 +1074,16 @@ Chronological, append-only record of implementation tasks.
   - Backend: `test_health_api` (`4/4`); full suite `Ran 183 tests in 61.242s — OK (skipped=1)`.
   - Frontend: `npm test` (`29/29`); `npm run build` (`tsc -b && vite build`, `3.98s`).
   - Database / Migrations: Untouched (`0008_code_library` head).
+
+### WS-01-T05 — Implement the Global AI Status Indicator
+- **Status**: Complete
+- **Changes**:
+  - Added typed `LLMAvailabilityResponse` and `fetchAiStatus()` (`GET /api/ai/status`) to `frontend/src/api/client.ts`.
+  - Created `frontend/src/aiStatus.ts` with pure status interpretation (`checking`, `available`, `degraded`, `unavailable`, `error`), `checkLocalAiStatus()`, and responsive/accessible `getAiStatusPresentation()` scoped strictly to the current frontend instance's local check (no backend-wide occupancy claims).
+  - Integrated shared `aiStatus` state into `frontend/src/workspaceState.ts` and `refreshAiStatus()` (single initial check + in-flight deduplication, zero polling, zero `localStorage`/`sessionStorage` persistence) into `frontend/src/workspaceContext.tsx`, passing `apiBase` from `frontend/src/App.tsx`.
+  - Created `frontend/src/components/workspace/GlobalAiStatusPill.tsx`, integrated it into `frontend/src/components/workspace/WorkspaceTopBar.tsx`, and added theme-consistent responsive styles in `frontend/src/index.css`.
+  - Added 4 automated tests in `frontend/src/shell.test.ts` covering initial checking state, non-blocking navigation, zero storage persistence, API status interpretation (`ready`, `model_missing`, `runtime_unavailable`, `status_error`, malformed), network/HTTP error recovery via manual refresh, accessible labeling, and desktop/tablet/mobile presentation.
+- **Verification**:
+  - Frontend tests: `npm test` — `42/42` passing (`226.8ms`).
+  - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.86s`).
+  - Backend / DB / Migrations: Untouched (frontend-only).

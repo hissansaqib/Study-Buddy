@@ -5,8 +5,10 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   type ReactNode,
 } from "react";
+import { checkLocalAiStatus, type AiStatusState } from "./aiStatus.ts";
 import {
   loadWorkspaceLayout,
   saveWorkspaceLayout,
@@ -47,16 +49,22 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setCodingSaveTitle: (title: string) => void;
   setMobileNavOpen: (open: boolean) => void;
   setMobileRightOpen: (open: boolean) => void;
+  refreshAiStatus: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 interface WorkspaceProviderProps {
+  apiBase?: string;
   preferredLanguage?: string | null;
   children: ReactNode;
 }
 
-export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProviderProps) {
+export function WorkspaceProvider({
+  apiBase = "http://127.0.0.1:8000",
+  preferredLanguage,
+  children,
+}: WorkspaceProviderProps) {
   const [state, dispatch] = useReducer(
     workspaceReducer,
     undefined,
@@ -238,6 +246,34 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
     dispatch({ type: "SET_MOBILE_RIGHT_OPEN", open });
   }, []);
 
+  const aiCheckPromiseRef = useRef<Promise<AiStatusState> | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const refreshAiStatus = useCallback(async () => {
+    if (aiCheckPromiseRef.current) {
+      return;
+    }
+    dispatch({ type: "SET_AI_STATUS_CHECKING" });
+    const pending = checkLocalAiStatus(apiBase);
+    aiCheckPromiseRef.current = pending;
+    const resolved = await pending;
+    aiCheckPromiseRef.current = null;
+    if (isMountedRef.current) {
+      dispatch({ type: "SET_AI_STATUS", status: resolved });
+    }
+  }, [apiBase]);
+
+  useEffect(() => {
+    void refreshAiStatus();
+  }, [refreshAiStatus]);
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       ...state,
@@ -266,6 +302,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setCodingSaveTitle,
       setMobileNavOpen,
       setMobileRightOpen,
+      refreshAiStatus,
     }),
     [
       state,
@@ -294,6 +331,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setCodingSaveTitle,
       setMobileNavOpen,
       setMobileRightOpen,
+      refreshAiStatus,
     ],
   );
 

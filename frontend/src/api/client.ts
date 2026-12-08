@@ -1586,6 +1586,13 @@ export interface RuntimeSettingsSummary {
   sandbox_isolation_enforced: true;
 }
 
+export interface LLMAvailabilityResponse {
+  status_code: string;
+  runtime_available: boolean;
+  model_available: boolean;
+  message: string;
+}
+
 export interface AIDiagnosticResponse {
   success: boolean;
   status_code: string;
@@ -1627,6 +1634,13 @@ export async function resetStudentSettings(
   fetchFn: typeof fetch = fetch
 ): Promise<StudentSettings> {
   return apiRequest<StudentSettings>("/api/settings/reset", { method: "POST" }, baseUrl, fetchFn);
+}
+
+export async function fetchAiStatus(
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch
+): Promise<LLMAvailabilityResponse> {
+  return apiRequest<LLMAvailabilityResponse>("/api/ai/status", { method: "GET" }, baseUrl, fetchFn);
 }
 
 export async function runAiDiagnosticTest(

@@ -257,7 +257,7 @@ export default function App() {
   };
 
   return (
-    <WorkspaceProvider preferredLanguage={settings?.preferred_language}>
+    <WorkspaceProvider apiBase={API_BASE} preferredLanguage={settings?.preferred_language}>
       <AppWorkspaceContent
         theme={theme}
         onToggleTheme={() => void toggleTheme()}

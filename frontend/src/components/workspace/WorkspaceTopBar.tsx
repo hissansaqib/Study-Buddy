@@ -3,6 +3,7 @@ import type { BackendState } from "../../healthState.ts";
 import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import type { WorkspaceLanguage } from "../../workspaceState.ts";
+import { GlobalAiStatusPill } from "./GlobalAiStatusPill.tsx";
 
 interface WorkspaceTopBarProps {
   theme: Theme;
@@ -96,6 +97,8 @@ export function WorkspaceTopBar({
             <option value="language-neutral">Language-Neutral</option>
           </select>
         </div>
+
+        <GlobalAiStatusPill />
 
         <section className="workspace-health-pill" aria-label="Backend Health Status">
           {backend.kind === "loading" && <span className="badge">Backend: Checking...</span>}

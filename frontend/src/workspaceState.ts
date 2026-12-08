@@ -1,4 +1,8 @@
 import {
+  checkingAiStatusState,
+  type AiStatusState,
+} from "./aiStatus.ts";
+import {
   resolveWorkspaceLocation,
   type AppRoute,
   type WorkspaceMode,
@@ -50,6 +54,7 @@ export interface WorkspaceState {
   mobileNavOpen: boolean;
   mobileRightOpen: boolean;
   viewport: ViewportClass;
+  aiStatus: AiStatusState;
 }
 
 export type WorkspaceAction =
@@ -78,7 +83,9 @@ export type WorkspaceAction =
   | { type: "SET_CODING_SAVE_TITLE"; title: string }
   | { type: "SET_MOBILE_NAV_OPEN"; open: boolean }
   | { type: "SET_MOBILE_RIGHT_OPEN"; open: boolean }
-  | { type: "SET_VIEWPORT"; width: number; height?: number };
+  | { type: "SET_VIEWPORT"; width: number; height?: number }
+  | { type: "SET_AI_STATUS_CHECKING" }
+  | { type: "SET_AI_STATUS"; status: AiStatusState };
 
 export function normalizeWorkspaceLanguage(lang?: string | null): WorkspaceLanguage {
   if (lang === "python" || lang === "cpp") {
@@ -164,6 +171,7 @@ export function createInitialWorkspaceState(
     mobileNavOpen: false,
     mobileRightOpen: false,
     viewport,
+    aiStatus: checkingAiStatusState(),
   };
 }
 
@@ -373,6 +381,16 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         codingDrawerHeight: clampCodingDrawerHeight(state.codingDrawerHeight, action.height),
       };
     }
+    case "SET_AI_STATUS_CHECKING":
+      return {
+        ...state,
+        aiStatus: checkingAiStatusState(state.aiStatus),
+      };
+    case "SET_AI_STATUS":
+      return {
+        ...state,
+        aiStatus: action.status,
+      };
     default:
       return state;
   }

@@ -182,10 +182,59 @@ body {
 }
 
 .workspace-health-pill,
-.workspace-health-offline {
+.workspace-health-offline,
+.workspace-ai-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  min-width: 0;
+}
+
+.workspace-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.workspace-ai-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background-color: var(--text-secondary);
+}
+
+.workspace-ai-dot-available {
+  background-color: var(--status-ok);
+}
+
+.workspace-ai-dot-degraded {
+  background-color: var(--status-warn);
+}
+
+.workspace-ai-dot-unavailable,
+.workspace-ai-dot-error {
+  background-color: var(--status-error);
+}
+
+.workspace-ai-dot-checking {
+  background-color: var(--text-secondary);
+}
+
+.workspace-ai-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.workspace-ai-pill-compact .workspace-ai-badge {
+  font-size: 0.74rem;
+  padding: 0.14rem 0.45rem;
+}
+
+.workspace-ai-pill-compact .workspace-ai-refresh-btn {
+  padding: 0.24rem 0.45rem;
+  font-size: 0.76rem;
 }
 
 .workspace-body {
@@ -736,6 +785,10 @@ body {
     height: auto;
     flex-wrap: wrap;
     padding: 0.5rem 0.75rem;
+  }
+  .workspace-topbar-right {
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
   .workspace-active-title {
     display: none;

@@ -2277,3 +2277,224 @@ test("resolveWorkspaceShortcut ignores Ctrl/Cmd+K, Ctrl+B, Ctrl+J, and Ctrl+. in
     }
   }
 });
+
+test("WS-01-T05: initial checking state, non-blocking navigation, and zero storage persistence", async () => {
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const { saveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } = await import("./workspaceLayout.ts");
+  const { getAiStatusPresentation } = await import("./aiStatus.ts");
+
+  let state = createInitialWorkspaceState("/", { viewportWidth: 1400 });
+  assert.equal(state.aiStatus.kind, "checking");
+  assert.equal(state.aiStatus.runtimeAvailable, null);
+  assert.equal(state.aiStatus.modelAvailable, null);
+
+  const checkingPres = getAiStatusPresentation(state.aiStatus, "desktop");
+  assert.equal(checkingPres.label, "Local AI: Checking...");
+  assert.equal(checkingPres.actionDisabled, true);
+  assert.match(checkingPres.ariaLabel, /Checking/i);
+
+  // Navigation and panel toggles are never blocked while AI status is checking
+  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/tutor" });
+  state = workspaceReducer(state, { type: "TOGGLE_RIGHT_PANEL" });
+  assert.equal(state.pathname, "/tutor");
+  assert.equal(state.aiStatus.kind, "checking");
+
+  // Layout persistence must never include runtime AI status
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+  saveWorkspaceLayout(
+    {
+      leftCollapsed: state.leftCollapsed,
+      leftWidth: state.leftWidth,
+      rightCollapsed: state.rightCollapsed,
+      rightWidth: state.rightWidth,
+      activeRightTab: state.activeRightTab,
+      codingDrawerOpen: state.codingDrawerOpen,
+      codingDrawerHeight: state.codingDrawerHeight,
+      codingDrawerMaximized: state.codingDrawerMaximized,
+    },
+    mockStorage,
+  );
+  const rawSaved = store.get(WORKSPACE_LAYOUT_STORAGE_KEY) ?? "";
+  assert.ok(!rawSaved.includes("aiStatus"));
+  assert.ok(!rawSaved.includes("runtimeAvailable"));
+});
+
+test("WS-01-T05: interprets available, degraded, unavailable, and status_error responses accurately", async () => {
+  const { interpretAiAvailabilityResponse, getAiStatusPresentation } = await import("./aiStatus.ts");
+
+  const available = interpretAiAvailabilityResponse(
+    {
+      status_code: "ready",
+      runtime_available: true,
+      model_available: true,
+      message: "Local AI runtime and configured model are available.",
+    },
+    "2026-12-08T09:00:00Z",
+  );
+  assert.equal(available.kind, "available");
+  assert.equal(available.runtimeAvailable, true);
+  assert.equal(available.modelAvailable, true);
+  const availPres = getAiStatusPresentation(available, "desktop");
+  assert.equal(availPres.label, "Local AI: Available");
+  assert.equal(availPres.badgeClass, "badge badge-ok");
+  assert.equal(availPres.actionLabel, "Refresh");
+  assert.equal(availPres.actionDisabled, false);
+  // Must not claim backend-wide idle or global availability
+  assert.ok(!/globally idle|globally available/i.test(availPres.label));
+  assert.ok(!/globally idle|globally available/i.test(availPres.tooltip));
+  assert.match(availPres.tooltip, /local status check only/i);
+
+  const degraded = interpretAiAvailabilityResponse({
+    status_code: "model_missing",
+    runtime_available: true,
+    model_available: false,
+    message: "Local AI runtime is reachable, but the configured model is not installed.",
+  });
+  assert.equal(degraded.kind, "degraded");
+  assert.equal(degraded.statusCode, "model_missing");
+  const degradedPres = getAiStatusPresentation(degraded, "desktop");
+  assert.equal(degradedPres.label, "Local AI: Model Missing");
+  assert.equal(degradedPres.badgeClass, "badge badge-warn");
+  assert.equal(degradedPres.actionLabel, "Retry");
+
+  const unavailable = interpretAiAvailabilityResponse({
+    status_code: "runtime_unavailable",
+    runtime_available: false,
+    model_available: false,
+    message: "Local AI runtime is unreachable.",
+  });
+  assert.equal(unavailable.kind, "unavailable");
+  assert.equal(unavailable.runtimeAvailable, false);
+  const unavailPres = getAiStatusPresentation(unavailable, "desktop");
+  assert.equal(unavailPres.label, "Local AI: Unavailable");
+  assert.equal(unavailPres.badgeClass, "badge badge-danger");
+  assert.equal(unavailPres.actionLabel, "Retry");
+
+  const statusErr = interpretAiAvailabilityResponse({
+    status_code: "status_error",
+    runtime_available: true,
+    model_available: false,
+    message: "Local AI runtime returned an unexpected status response.",
+  });
+  assert.equal(statusErr.kind, "error");
+  assert.equal(statusErr.statusCode, "status_error");
+
+  const malformed = interpretAiAvailabilityResponse({} as never);
+  assert.equal(malformed.kind, "error");
+  assert.equal(malformed.statusCode, "request_failed");
+});
+
+test("WS-01-T05: checkLocalAiStatus handles API/network errors and manual refresh recovery", async () => {
+  const { checkLocalAiStatus } = await import("./aiStatus.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  let callCount = 0;
+  const flakyFetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    assert.ok(url.endsWith("/api/ai/status"));
+    callCount += 1;
+    if (callCount === 1) {
+      throw new TypeError("Failed to fetch");
+    }
+    if (callCount === 2) {
+      return new Response(
+        JSON.stringify({ detail: { code: "ai_status_failed", message: "Backend temporarily unavailable" } }),
+        { status: 503 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        status_code: "ready",
+        runtime_available: true,
+        model_available: true,
+        message: "Local AI runtime and configured model are available.",
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  let state = createInitialWorkspaceState("/");
+  assert.equal(state.aiStatus.kind, "checking");
+
+  // 1) Transient network failure -> error state
+  const netErr = await checkLocalAiStatus("http://127.0.0.1:8000", flakyFetch);
+  state = workspaceReducer(state, { type: "SET_AI_STATUS", status: netErr });
+  assert.equal(state.aiStatus.kind, "error");
+  assert.match(state.aiStatus.message, /Failed to fetch/);
+
+  // 2) Manual refresh -> HTTP 503 error state
+  state = workspaceReducer(state, { type: "SET_AI_STATUS_CHECKING" });
+  assert.equal(state.aiStatus.kind, "checking");
+  const httpErr = await checkLocalAiStatus("http://127.0.0.1:8000", flakyFetch);
+  state = workspaceReducer(state, { type: "SET_AI_STATUS", status: httpErr });
+  assert.equal(state.aiStatus.kind, "error");
+  assert.match(state.aiStatus.message, /Backend temporarily unavailable/);
+
+  // 3) Manual refresh -> recovers to available
+  state = workspaceReducer(state, { type: "SET_AI_STATUS_CHECKING" });
+  assert.equal(state.aiStatus.kind, "checking");
+  const recovered = await checkLocalAiStatus("http://127.0.0.1:8000", flakyFetch);
+  state = workspaceReducer(state, { type: "SET_AI_STATUS", status: recovered });
+  assert.equal(state.aiStatus.kind, "available");
+  assert.equal(callCount, 3);
+});
+
+test("WS-01-T05: accessible labeling and responsive presentation across desktop, tablet, and mobile", async () => {
+  const {
+    checkingAiStatusState,
+    errorAiStatusState,
+    getAiStatusPresentation,
+    interpretAiAvailabilityResponse,
+  } = await import("./aiStatus.ts");
+
+  const states = [
+    checkingAiStatusState(),
+    interpretAiAvailabilityResponse({
+      status_code: "ready",
+      runtime_available: true,
+      model_available: true,
+      message: "Local AI runtime and configured model are available.",
+    }),
+    interpretAiAvailabilityResponse({
+      status_code: "model_missing",
+      runtime_available: true,
+      model_available: false,
+      message: "Configured model missing.",
+    }),
+    interpretAiAvailabilityResponse({
+      status_code: "runtime_unavailable",
+      runtime_available: false,
+      model_available: false,
+      message: "Local AI runtime is unreachable.",
+    }),
+    errorAiStatusState("Network timeout"),
+  ];
+
+  for (const st of states) {
+    const desktop = getAiStatusPresentation(st, "desktop");
+    const tablet = getAiStatusPresentation(st, "tablet");
+    const mobile = getAiStatusPresentation(st, "mobile");
+
+    assert.equal(desktop.compact, false);
+    assert.equal(tablet.compact, true);
+    assert.equal(mobile.compact, true);
+
+    assert.ok(desktop.label.startsWith("Local AI:"));
+    assert.ok(tablet.label.startsWith("AI:"));
+    assert.ok(mobile.label.startsWith("AI:"));
+
+    // Accessible labels and tooltips remain complete even in compact viewports
+    for (const pres of [desktop, tablet, mobile]) {
+      assert.ok(pres.ariaLabel.length > 15);
+      assert.ok(pres.tooltip.length > 15);
+      assert.ok(pres.actionAriaLabel.length > 10);
+      assert.equal(pres.actionDisabled, st.kind === "checking");
+    }
+  }
+});
