@@ -440,13 +440,6 @@ export function WorkspaceHomeView({
                         >
                           {target.label}
                         </button>
-                        <button
-                          type="button"
-                          className="workspace-mini-btn"
-                          onClick={() => navigate("/revision")}
-                        >
-                          Full Sheet
-                        </button>
                       </div>
                     </div>
                   </li>

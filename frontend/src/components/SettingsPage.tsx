@@ -235,9 +235,11 @@ export function SettingsPage({
 
         <form onSubmit={handleSubmit} style={{ display: "grid", gap: "1rem", marginTop: "1rem" }}>
           {student && (
-            <label>
+            <label htmlFor="settings-display-name">
               Display Name
               <input
+                id="settings-display-name"
+                name="display_name"
                 type="text"
                 aria-label="Display Name"
                 value={displayName}
@@ -255,9 +257,11 @@ export function SettingsPage({
               gap: "0.75rem",
             }}
           >
-            <label>
+            <label htmlFor="settings-theme">
               Theme
               <select
+                id="settings-theme"
+                name="theme"
                 aria-label="Theme"
                 value={theme}
                 onChange={(e) => setTheme(e.target.value as ThemePreference)}
@@ -269,9 +273,11 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label>
+            <label htmlFor="settings-style">
               Explanation Style
               <select
+                id="settings-style"
+                name="preferred_explanation_style"
                 aria-label="Explanation Style"
                 value={style}
                 onChange={(e) => setStyle(e.target.value as ExplanationStyle)}
@@ -283,9 +289,11 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label>
+            <label htmlFor="settings-difficulty">
               Preferred Difficulty
               <select
+                id="settings-difficulty"
+                name="preferred_difficulty"
                 aria-label="Preferred Difficulty"
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
@@ -297,9 +305,11 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label>
+            <label htmlFor="settings-language">
               Preferred Language
               <select
+                id="settings-language"
+                name="preferred_language"
                 aria-label="Preferred Language"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as ProgrammingLanguage)}
@@ -312,29 +322,40 @@ export function SettingsPage({
             </label>
           </div>
 
-          <label>
-            Workspace Directory (Preference Only)
-            <input
-              type="text"
-              aria-label="Workspace Directory"
-              value={workspaceDir}
-              onChange={(e) => setWorkspaceDir(e.target.value)}
-              placeholder="Default local workspace directory"
-              style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
-            />
-          </label>
+          <details open={Boolean(workspaceDir || backupDir)}>
+            <summary style={{ cursor: "pointer", fontWeight: 500 }}>
+              Advanced Storage Directories (Optional)
+            </summary>
+            <div style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }}>
+              <label htmlFor="settings-workspace-dir">
+                Workspace Directory (Preference Only)
+                <input
+                  id="settings-workspace-dir"
+                  name="workspace_dir"
+                  type="text"
+                  aria-label="Workspace Directory"
+                  value={workspaceDir}
+                  onChange={(e) => setWorkspaceDir(e.target.value)}
+                  placeholder="Default local workspace directory"
+                  style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
+                />
+              </label>
 
-          <label>
-            Backup Directory (Preference Only)
-            <input
-              type="text"
-              aria-label="Backup Directory"
-              value={backupDir}
-              onChange={(e) => setBackupDir(e.target.value)}
-              placeholder="Default local backup directory"
-              style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
-            />
-          </label>
+              <label htmlFor="settings-backup-dir">
+                Backup Directory (Preference Only)
+                <input
+                  id="settings-backup-dir"
+                  name="backup_dir"
+                  type="text"
+                  aria-label="Backup Directory"
+                  value={backupDir}
+                  onChange={(e) => setBackupDir(e.target.value)}
+                  placeholder="Default local backup directory"
+                  style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
+                />
+              </label>
+            </div>
+          </details>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
             <button type="submit" className="theme-toggle" disabled={saving}>

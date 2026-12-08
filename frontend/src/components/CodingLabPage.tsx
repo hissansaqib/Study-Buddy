@@ -359,7 +359,7 @@ export function CodingLabPage({
           <div>
             <h2 style={{ margin: 0 }}>Coding Lab</h2>
             <p style={{ margin: "0.25rem 0 0", opacity: 0.8 }}>
-              Isolated C++20 and Python 3.12 practice workspace.
+              Isolated Python 3.12, C++20, and Java 25 practice workspace.
             </p>
           </div>
         )}
