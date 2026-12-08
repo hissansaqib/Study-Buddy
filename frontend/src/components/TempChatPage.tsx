@@ -182,6 +182,8 @@ export function TempChatPage({
     }
   };
 
+  const idPrefix = compact ? "workspace-temp-chat" : "temp-chat";
+
   return (
     <div className={`tutor-workspace${compact ? " workspace-compact" : ""}`}>
       <section className="panel" aria-label="Temporary Chat Privacy Notice">
@@ -191,9 +193,11 @@ export function TempChatPage({
         </div>
 
         <div className="tutor-topic-controls">
-          <label className="tutor-field tutor-field-grow">
+          <label htmlFor={`${idPrefix}-topic`} className="tutor-field tutor-field-grow">
             <span>Optional Topic Context</span>
             <select
+              id={`${idPrefix}-topic`}
+              name="temp_chat_topic"
               value={selectedTopicSlug}
               onChange={(e) => setSelectedTopicSlug(e.target.value)}
               aria-label="Optional topic context"
@@ -261,9 +265,11 @@ export function TempChatPage({
         )}
 
         <form onSubmit={(e) => void handleSend(e)} className="tutor-form">
-          <label className="tutor-field">
+          <label htmlFor={`${idPrefix}-message`} className="tutor-field">
             <span>Message</span>
             <textarea
+              id={`${idPrefix}-message`}
+              name="temp_chat_message"
               rows={2}
               value={messageInput}
               onChange={(e) => {
@@ -301,8 +307,14 @@ export function TempChatPage({
           {candidateInsights.length > 0 && (
             <div className="tutor-form">
               {candidateInsights.map((insight, idx) => (
-                <label key={idx} style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <label
+                  key={idx}
+                  htmlFor={`${idPrefix}-insight-${idx}`}
+                  style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}
+                >
                   <input
+                    id={`${idPrefix}-insight-${idx}`}
+                    name={`temp_chat_insight_${idx}`}
                     type="checkbox"
                     checked={selectedInsights.includes(insight)}
                     onChange={() => setSelectedInsights((prev) => toggleInsightSelection(prev, insight))}

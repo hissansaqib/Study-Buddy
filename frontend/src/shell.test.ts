@@ -2880,3 +2880,67 @@ test("WS-01-T06: resolves direct navigation actions and remains non-blocking whe
   assert.equal(recLoaded.status, "ready");
   assert.equal(revLoaded.status, "empty");
 });
+
+test("WS-01-F1: filterCodeLibraryByQuery safely handles missing or malformed tags while preserving valid search", async () => {
+  const { filterCodeLibraryByQuery } = await import("./workspaceLeftHelpers.ts");
+
+  const entries = [
+    {
+      id: "e-valid",
+      student_id: "s1",
+      title: "Binary Search",
+      description: "Logarithmic lookup",
+      language_slug: "python" as const,
+      code: "def bs(): pass",
+      tags: ["algorithms", "search"],
+      topic_id: null,
+      concept_id: null,
+      created_at: "2026-12-08T00:00:00Z",
+      updated_at: "2026-12-08T00:00:00Z",
+    },
+    {
+      id: "e-missing-tags",
+      student_id: "s1",
+      title: "Pointer Basics",
+      description: "Raw pointer demo",
+      language_slug: "cpp" as const,
+      code: "int main(){return 0;}",
+      tags: undefined as unknown as string[],
+      topic_id: null,
+      concept_id: null,
+      created_at: "2026-12-08T00:00:00Z",
+      updated_at: "2026-12-08T00:00:00Z",
+    },
+    {
+      id: "e-malformed-tags",
+      student_id: "s1",
+      title: "Recursion Demo",
+      description: "",
+      language_slug: "python" as const,
+      code: "def f(n): return n",
+      tags: [null, 42, "recursion"] as unknown as string[],
+      topic_id: null,
+      concept_id: null,
+      created_at: "2026-12-08T00:00:00Z",
+      updated_at: "2026-12-08T00:00:00Z",
+    },
+  ];
+
+  // Missing/malformed tags must not throw when searching non-matching or matching queries
+  assert.deepEqual(
+    filterCodeLibraryByQuery(entries, "nonexistent").map((e) => e.id),
+    [],
+  );
+  assert.deepEqual(
+    filterCodeLibraryByQuery(entries, "algorithms").map((e) => e.id),
+    ["e-valid"],
+  );
+  assert.deepEqual(
+    filterCodeLibraryByQuery(entries, "recursion").map((e) => e.id),
+    ["e-malformed-tags"],
+  );
+  assert.deepEqual(
+    filterCodeLibraryByQuery(entries, "pointer", "cpp").map((e) => e.id),
+    ["e-missing-tags"],
+  );
+});

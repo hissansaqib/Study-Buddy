@@ -23,9 +23,21 @@ export function filterCodeLibraryByQuery(
       return false;
     }
     if (!normalized) return true;
-    if (entry.title.toLowerCase().includes(normalized)) return true;
-    if (entry.description && entry.description.toLowerCase().includes(normalized)) return true;
-    if (entry.tags.some((t) => t.toLowerCase().includes(normalized))) return true;
+    if (typeof entry.title === "string" && entry.title.toLowerCase().includes(normalized)) {
+      return true;
+    }
+    if (
+      typeof entry.description === "string" &&
+      entry.description.toLowerCase().includes(normalized)
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(entry.tags) &&
+      entry.tags.some((t) => typeof t === "string" && t.toLowerCase().includes(normalized))
+    ) {
+      return true;
+    }
     return false;
   });
 }

@@ -1100,3 +1100,14 @@ Chronological, append-only record of implementation tasks.
   - Frontend tests: `npm test` — `46/46` passing (`241.4ms`).
   - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.96s`).
   - Backend / DB / Migrations: Untouched (frontend-only).
+
+### WS-01-F1 — Minor Workspace Accessibility and Defensive Cleanup
+- **Status**: Complete
+- **Changes**:
+  - Identified the exact two form controls behind Chrome DevTools' `A form field element should have an id or name attribute (count: 2)` advisory on `/` inside `frontend/src/components/TempChatPage.tsx` (mounted in the default `temp-chat` Right Panel tab): the optional topic `<select>` and the message `<textarea>`. Added stable `id` (prefixed by `compact ? "workspace-temp-chat" : "temp-chat"` to avoid duplicate IDs when `/temp-chat` is open simultaneously), `name`, and explicit `<label htmlFor>` associations to both controls (and to the conditional insight selection checkboxes).
+  - Hardened `filterCodeLibraryByQuery()` in `frontend/src/workspaceLeftHelpers.ts` with `Array.isArray(entry.tags)` and string guards while preserving the `CodeLibraryEntry` contract and normal search behavior.
+  - Added a focused unit test in `frontend/src/shell.test.ts` verifying missing/malformed `tags` handling alongside normal title/tag/language filtering.
+- **Verification**:
+  - Frontend tests: `npm test` — `47/47` passing (`654.0ms`).
+  - Frontend build: `npm run build` (`tsc -b && vite build`) — succeeded (`9.23s`).
+  - Backend / DB / Migrations: Untouched.
