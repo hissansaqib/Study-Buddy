@@ -184,7 +184,9 @@ export function TempChatPage({
   return (
     <div className={`tutor-workspace${compact ? " workspace-compact temp-chat-compact-shell" : ""}`}>
       <div className="temp-chat-bar">
-        <span className="muted temp-chat-bar-label">Not saved · In-memory only</span>
+        <span className="muted temp-chat-bar-label">
+          {compact ? "In-memory only" : "Not saved · In-memory only"}
+        </span>
         <button
           type="button"
           className="workspace-mini-btn"

@@ -614,7 +614,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   return (
     <div className="assessments-page">
       <section className="panel assessment-launcher-card" aria-label="Assessment Launcher">
-        <h2>Assessments</h2>
+        <h2>New Assessment</h2>
 
         <div className="assessment-field">
           <label htmlFor="assessment-topic-input">Topic</label>

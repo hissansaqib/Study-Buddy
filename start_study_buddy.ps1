@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     One-click local launcher for Study Buddy (Ollama + Podman + Alembic + FastAPI + Vite).
 #>

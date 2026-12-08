@@ -29,6 +29,8 @@ class LearningProfileResponse(BaseModel):
 
 class ConceptMasteryResponse(BaseModel):
     concept_id: str
+    concept_slug: str | None = None
+    concept_title: str | None = None
     language_slug: str | None
     mastery_state: str
     mastery_score: float

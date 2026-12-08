@@ -115,9 +115,16 @@ def get_profile_concepts(
     if mastery_state is not None:
         stmt = stmt.where(ConceptMasteryRecord.mastery_state == mastery_state)
     rows = db.execute(stmt.order_by(ConceptMasteryRecord.updated_at.desc()).limit(limit).offset(offset)).scalars().all()
+    concept_ids = {r.concept_id for r in rows}
+    concept_map: dict[str, Concept] = {}
+    if concept_ids:
+        concepts = db.execute(select(Concept).where(Concept.id.in_(concept_ids))).scalars().all()
+        concept_map = {c.id: c for c in concepts}
     return [
         ConceptMasteryResponse(
             concept_id=r.concept_id,
+            concept_slug=concept_map[r.concept_id].slug if r.concept_id in concept_map else None,
+            concept_title=concept_map[r.concept_id].title if r.concept_id in concept_map else None,
             language_slug=r.language_slug,
             mastery_state=r.mastery_state,
             mastery_score=r.mastery_score,
@@ -162,6 +169,8 @@ def get_profile_concept_detail(concept_id: str, db: Session = Depends(get_db)) -
         records=[
             ConceptMasteryResponse(
                 concept_id=r.concept_id,
+                concept_slug=concept.slug,
+                concept_title=concept.title,
                 language_slug=r.language_slug,
                 mastery_state=r.mastery_state,
                 mastery_score=r.mastery_score,

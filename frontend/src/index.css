@@ -2681,3 +2681,239 @@ body {
   overflow-x: auto;
   max-height: 240px;
 }
+
+/* Merged Profile & Analytics */
+.analytics-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.analytics-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.analytics-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.analytics-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.analytics-metric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.analytics-metric-label {
+  font-size: 0.82rem;
+}
+
+.analytics-metric-value {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.analytics-metric-sub {
+  font-size: 0.8rem;
+}
+
+.analytics-tvp-values {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.92rem;
+}
+
+.analytics-section-title {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.analytics-lang-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.analytics-lang-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+  background: var(--bg-surface-muted);
+}
+
+.analytics-lang-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.analytics-lang-meta {
+  font-size: 0.8rem;
+  margin-top: 0.2rem;
+}
+
+.analytics-dim-list {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+}
+
+.analytics-dim-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-transform: capitalize;
+}
+
+.analytics-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.analytics-concept-list,
+.analytics-mistake-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.analytics-concept-row,
+.analytics-mistake-row {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+  background: var(--bg-surface-muted);
+}
+
+.analytics-concept-main,
+.analytics-mistake-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.analytics-concept-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+
+.analytics-lang-tags {
+  display: inline-flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.analytics-tvp-inline,
+.analytics-mistake-key,
+.analytics-empty-note {
+  font-size: 0.82rem;
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 1024px) {
+  .analytics-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analytics-lang-grid,
+  .analytics-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Settings Page */
+.settings-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.settings-section-title {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.settings-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.settings-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.settings-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.settings-input,
+.settings-select {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.settings-runtime-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.settings-privacy-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.88rem;
+}

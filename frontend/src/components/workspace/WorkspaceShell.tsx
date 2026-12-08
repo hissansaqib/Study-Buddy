@@ -77,7 +77,7 @@ export function WorkspaceShell({
 
         <div className="workspace-center-column">
           <main id="workspace-main" className="workspace-center" tabIndex={-1}>
-            {activeRoute && (
+            {activeRoute && activeRoute.path !== "/analytics" && (
               <div className="workspace-center-header">
                 <h1 className="workspace-page-title">
                   {activeRoute.navLabel ?? activeRoute.label}

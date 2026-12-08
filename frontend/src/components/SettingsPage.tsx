@@ -225,47 +225,37 @@ export function SettingsPage({
   };
 
   return (
-    <section aria-label="Settings and Preferences" style={{ display: "grid", gap: "1rem" }}>
+    <section aria-label="Settings and Preferences" className="settings-page">
       <div className="panel">
-        <h2>Settings &amp; Preferences</h2>
-        <p className="muted">
-          Configure your local student identity, learning preferences, appearance, storage paths,
-          and inspect read-only local AI &amp; sandbox runtime status.
-        </p>
+        <h2 className="settings-section-title">Preferences</h2>
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "1rem", marginTop: "1rem" }}>
+        <form onSubmit={handleSubmit} className="settings-form">
           {student && (
-            <label htmlFor="settings-display-name">
-              Display Name
+            <label htmlFor="settings-display-name" className="settings-field">
+              <span>Display Name</span>
               <input
                 id="settings-display-name"
                 name="display_name"
                 type="text"
                 aria-label="Display Name"
+                className="settings-input"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 maxLength={120}
-                style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
               />
             </label>
           )}
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-              gap: "0.75rem",
-            }}
-          >
-            <label htmlFor="settings-theme">
-              Theme
+          <div className="settings-form-grid">
+            <label htmlFor="settings-theme" className="settings-field">
+              <span>Theme</span>
               <select
                 id="settings-theme"
                 name="theme"
                 aria-label="Theme"
+                className="settings-select"
                 value={theme}
                 onChange={(e) => setTheme(e.target.value as ThemePreference)}
-                style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
               >
                 <option value="system">System</option>
                 <option value="light">Light</option>
@@ -273,15 +263,15 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label htmlFor="settings-style">
-              Explanation Style
+            <label htmlFor="settings-style" className="settings-field">
+              <span>Explanation Style</span>
               <select
                 id="settings-style"
                 name="preferred_explanation_style"
                 aria-label="Explanation Style"
+                className="settings-select"
                 value={style}
                 onChange={(e) => setStyle(e.target.value as ExplanationStyle)}
-                style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
               >
                 <option value="concise">Concise</option>
                 <option value="balanced">Balanced</option>
@@ -289,15 +279,15 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label htmlFor="settings-difficulty">
-              Preferred Difficulty
+            <label htmlFor="settings-difficulty" className="settings-field">
+              <span>Preferred Difficulty</span>
               <select
                 id="settings-difficulty"
                 name="preferred_difficulty"
                 aria-label="Preferred Difficulty"
+                className="settings-select"
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
               >
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
@@ -305,15 +295,15 @@ export function SettingsPage({
               </select>
             </label>
 
-            <label htmlFor="settings-language">
-              Preferred Language
+            <label htmlFor="settings-language" className="settings-field">
+              <span>Preferred Language</span>
               <select
                 id="settings-language"
                 name="preferred_language"
                 aria-label="Preferred Language"
+                className="settings-select"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as ProgrammingLanguage)}
-                style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
               >
                 <option value="python">Python 3.12</option>
                 <option value="cpp">C++20</option>
@@ -324,61 +314,70 @@ export function SettingsPage({
 
           <details open={Boolean(workspaceDir || backupDir)}>
             <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-              Advanced Storage Directories (Optional)
+              Storage Directories (Optional)
             </summary>
-            <div style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }}>
-              <label htmlFor="settings-workspace-dir">
-                Workspace Directory (Preference Only)
+            <div className="settings-form" style={{ marginTop: "0.75rem" }}>
+              <label htmlFor="settings-workspace-dir" className="settings-field">
+                <span>Workspace Directory</span>
                 <input
                   id="settings-workspace-dir"
                   name="workspace_dir"
                   type="text"
                   aria-label="Workspace Directory"
+                  className="settings-input"
                   value={workspaceDir}
                   onChange={(e) => setWorkspaceDir(e.target.value)}
                   placeholder="Default local workspace directory"
-                  style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
                 />
               </label>
 
-              <label htmlFor="settings-backup-dir">
-                Backup Directory (Preference Only)
+              <label htmlFor="settings-backup-dir" className="settings-field">
+                <span>Backup Directory</span>
                 <input
                   id="settings-backup-dir"
                   name="backup_dir"
                   type="text"
                   aria-label="Backup Directory"
+                  className="settings-input"
                   value={backupDir}
                   onChange={(e) => setBackupDir(e.target.value)}
                   placeholder="Default local backup directory"
-                  style={{ display: "block", marginTop: "0.25rem", width: "100%", padding: "0.4rem" }}
                 />
               </label>
             </div>
           </details>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
-            <button type="submit" className="theme-toggle" disabled={saving}>
+          <div className="settings-actions">
+            <button type="submit" className="workspace-primary-btn" disabled={saving}>
               {saving ? "Saving..." : "Save Settings"}
             </button>
 
             {!confirmReset ? (
               <button
                 type="button"
+                className="workspace-mini-btn"
                 onClick={() => setConfirmReset(true)}
                 disabled={resetting}
               >
                 Reset Preferences
               </button>
             ) : (
-              <span style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
-                <span className="muted">
-                  Reset preferences to defaults? (Learning history &amp; code library stay intact.)
-                </span>
-                <button type="button" onClick={() => void handleReset()} disabled={resetting}>
+              <span className="settings-actions">
+                <span className="muted">Reset preferences to defaults?</span>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  onClick={() => void handleReset()}
+                  disabled={resetting}
+                >
                   {resetting ? "Resetting..." : "Confirm Reset"}
                 </button>
-                <button type="button" onClick={() => setConfirmReset(false)} disabled={resetting}>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  onClick={() => setConfirmReset(false)}
+                  disabled={resetting}
+                >
                   Cancel
                 </button>
               </span>
@@ -387,7 +386,7 @@ export function SettingsPage({
 
           {saveMessage && <p role="status">{saveMessage}</p>}
           {saveError && (
-            <p role="alert" style={{ color: "var(--error, #e05252)" }}>
+            <p role="alert" style={{ color: "var(--status-error)" }}>
               {saveError}
             </p>
           )}
@@ -396,29 +395,29 @@ export function SettingsPage({
 
       {/* Local AI Runtime & Sandbox Status (Read-Only) */}
       <div className="panel">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "0.5rem",
-          }}
-        >
-          <h3>Local AI &amp; Sandbox Runtime (Read-Only)</h3>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button type="button" onClick={() => void loadRuntime()} disabled={runtimeLoading}>
+        <div className="settings-section-head">
+          <h2 className="settings-section-title" style={{ margin: 0 }}>
+            Local AI &amp; Sandbox Runtime
+          </h2>
+          <div className="settings-actions">
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => void loadRuntime()}
+              disabled={runtimeLoading}
+            >
               {runtimeLoading ? "Refreshing..." : "Refresh Status"}
             </button>
-            <button type="button" onClick={() => void handleRunAiTest()} disabled={aiTestRunning}>
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => void handleRunAiTest()}
+              disabled={aiTestRunning}
+            >
               {aiTestRunning ? "Testing..." : "Test Local AI"}
             </button>
           </div>
         </div>
-        <p className="muted" style={{ fontSize: "0.9rem" }}>
-          Environment-controlled via <code>STUDY_BUDDY_*</code>. Local AI only — zero cloud AI
-          fallback. Core learning modules work 100% offline.
-        </p>
 
         {runtimeLoading && !runtime ? (
           <StatusState
@@ -435,7 +434,7 @@ export function SettingsPage({
             onAction={() => void loadRuntime()}
           />
         ) : runtime ? (
-          <ul style={{ margin: "0.5rem 0 0", paddingLeft: "1.2rem" }}>
+          <ul className="settings-runtime-list">
             <li>
               <strong>Local AI Provider:</strong> {runtime.ai_provider} (Status:{" "}
               <code>{runtime.ai_status_code}</code>)
@@ -476,17 +475,16 @@ export function SettingsPage({
 
       {/* Storage, Backup & Privacy */}
       <div className="panel">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "0.5rem",
-          }}
-        >
-          <h3>Storage, Local Backup &amp; Privacy</h3>
-          <button type="button" onClick={() => void handleCreateBackup()} disabled={backupRunning}>
+        <div className="settings-section-head">
+          <h2 className="settings-section-title" style={{ margin: 0 }}>
+            Backup &amp; Privacy
+          </h2>
+          <button
+            type="button"
+            className="workspace-mini-btn"
+            onClick={() => void handleCreateBackup()}
+            disabled={backupRunning}
+          >
             {backupRunning ? "Creating Backup..." : "Create Local Backup"}
           </button>
         </div>
@@ -512,7 +510,7 @@ export function SettingsPage({
 
         <div style={{ marginTop: "0.75rem", fontSize: "0.9rem" }}>
           <strong>Persistent vs. Temporary Data:</strong>
-          <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.2rem" }}>
+          <ul className="settings-privacy-list">
             <li>
               <strong>Persisted Locally (SQLite):</strong> Student profile, preferences, curriculum
               progress, learning events, learning profile, code library snippets, and permanent topic

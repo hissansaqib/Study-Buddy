@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Cleanly stops Study Buddy FastAPI and Vite dev processes started by start_study_buddy.ps1.
 #>

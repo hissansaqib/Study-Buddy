@@ -4008,3 +4008,85 @@ test("Dynamic Assessments 3-input launcher, mixed MCQ + output_prediction helper
   assert.equal(lastBody.topic_text, "Recursion");
   assert.equal(lastBody.language_slug, "java");
 });
+
+
+test("merged Profile & Analytics helpers group concepts, separate theory/practice, and detect active languages", async () => {
+  const { formatMasteryStateLabel, getActiveLanguages, groupConceptMasteryRows } = await import(
+    "./analyticsHelpers.ts"
+  );
+
+  assert.equal(formatMasteryStateLabel("mastered"), "Mastered");
+  assert.equal(formatMasteryStateLabel("insufficient_evidence"), "Insufficient evidence");
+
+  const grouped = groupConceptMasteryRows([
+    {
+      concept_id: "c-loops",
+      concept_slug: "loops",
+      concept_title: "Loops",
+      language_slug: null,
+      mastery_state: "developing",
+      mastery_score: 0.6,
+      confidence_score: 0.5,
+      evidence_count: 3,
+      supporting_event_ids: ["e1"],
+      rule_version: "v1",
+      updated_at: "2026-12-09T00:00:00Z",
+    },
+    {
+      concept_id: "c-loops",
+      concept_slug: "loops",
+      concept_title: "Loops",
+      language_slug: "python",
+      mastery_state: "proficient",
+      mastery_score: 0.8,
+      confidence_score: 0.7,
+      evidence_count: 4,
+      supporting_event_ids: ["e2"],
+      rule_version: "v1",
+      updated_at: "2026-12-09T00:00:00Z",
+    },
+  ]);
+
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].conceptTitle, "Loops");
+  assert.equal(grouped[0].primaryState, "proficient");
+  assert.deepEqual(grouped[0].languages, ["Conceptual", "Python"]);
+  assert.equal(grouped[0].conceptualState, "Developing");
+  assert.deepEqual(grouped[0].practicalLanguages, ["Python: Proficient"]);
+
+  const active = getActiveLanguages([
+    {
+      language_scope: "conceptual",
+      assessed_concepts_count: 1,
+      mastered_count: 0,
+      developing_or_novice_count: 1,
+      unresolved_mistakes_count: 0,
+      dimensions: [],
+    },
+    {
+      language_scope: "python",
+      assessed_concepts_count: 2,
+      mastered_count: 1,
+      developing_or_novice_count: 1,
+      unresolved_mistakes_count: 0,
+      dimensions: [],
+    },
+    {
+      language_scope: "cpp",
+      assessed_concepts_count: 0,
+      mastered_count: 0,
+      developing_or_novice_count: 0,
+      unresolved_mistakes_count: 0,
+      dimensions: [],
+    },
+    {
+      language_scope: "java",
+      assessed_concepts_count: 1,
+      mastered_count: 0,
+      developing_or_novice_count: 1,
+      unresolved_mistakes_count: 0,
+      dimensions: [],
+    },
+  ]);
+  assert.deepEqual(active, ["Python", "Java"]);
+});

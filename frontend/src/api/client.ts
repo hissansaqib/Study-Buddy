@@ -811,6 +811,8 @@ export interface LearningProfileData {
 
 export interface ConceptMasteryItem {
   concept_id: string;
+  concept_slug?: string | null;
+  concept_title?: string | null;
   language_slug: string | null;
   mastery_state: string;
   mastery_score: number;
