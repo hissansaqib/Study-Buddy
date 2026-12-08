@@ -1,5 +1,5 @@
 import json
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import transaction_scope
@@ -9,6 +9,7 @@ from app.models.ai_tutor import (
     TopicConversationSummary,
     TopicMessage,
 )
+from app.models.assessment import AssessmentSession
 from app.models.curriculum import Concept, Topic
 from app.models.student import Student, utc_now
 from app.schemas.ai import AIProvenance
@@ -292,6 +293,29 @@ def list_recent_messages(
     rows = list(db.execute(stmt).scalars().all())
     rows.reverse()
     return rows
+
+
+def delete_conversation(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+) -> None:
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    with transaction_scope(db):
+        db.execute(
+            update(GeneratedLecture)
+            .where(GeneratedLecture.conversation_id == conv.id)
+            .values(conversation_id=None)
+        )
+        db.execute(
+            update(AssessmentSession)
+            .where(AssessmentSession.conversation_id == conv.id)
+            .values(conversation_id=None)
+        )
+        db.execute(delete(TopicMessage).where(TopicMessage.conversation_id == conv.id))
+        db.execute(delete(TopicConversationSummary).where(TopicConversationSummary.conversation_id == conv.id))
+        db.delete(conv)
 
 
 def add_summary(

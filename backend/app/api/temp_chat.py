@@ -195,7 +195,7 @@ def temp_chat_reply_stream(
         lease.release()
         raise
 
-    def event_stream():
+    async def event_stream():
         # Zero SQLite persistence and zero diagnostic logging for temporary chat.
         try:
             for token in provider.chat_stream(chat_req):
@@ -321,7 +321,7 @@ def temp_chat_reply_stream(
         lease.release()
         raise
 
-    def event_stream():
+    async def event_stream():
         # Zero SQLite persistence and zero diagnostic logging for temporary chat.
         try:
             for token in provider.chat_stream(chat_req):

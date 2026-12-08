@@ -13,10 +13,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.api.temp_chat import temp_chat_reply_stream
-from app.api.tutor import post_conversation, post_conversation_message_stream
+from app.api.tutor import post_conversation, post_conversation_message_stream, remove_conversation
 from app.db.session import create_sqlite_engine, transaction_scope
-from app.models.ai_tutor import TopicConversation, TopicMessage
+from app.models.ai_tutor import TopicConversation, TopicConversationSummary, TopicMessage
 from app.models.learning_event import LearningEvent
+from app.models.student import Student
 from app.repositories.student_repo import create_local_student
 from app.schemas.temp_chat import TempChatReplyRequest, TempChatTurn
 from app.schemas.tutor import ChatMessageCreateRequest, ConversationCreateRequest
@@ -257,6 +258,59 @@ class ChatStreamingTests(unittest.TestCase):
 
         self.assertFalse(any(secret in line for line in captured_logs))
         self.assertFalse(any("ai.temp_chat" in line for line in captured_logs))
+
+    def test_delete_conversation_ownership_and_cleanup(self) -> None:
+        provider = _MockStreamingProvider(chunks=["Reply"])
+        with self.Session() as db:
+            conv = post_conversation(
+                ConversationCreateRequest(custom_topic_title="Pointers", language_slug="cpp"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            with transaction_scope(db):
+                db.add(TopicMessage(conversation_id=conv.id, role="user", content="explain pointers"))
+                db.add(
+                    TopicConversationSummary(
+                        conversation_id=conv.id,
+                        summary_text="Summary",
+                        provenance_json="{}",
+                    )
+                )
+
+            # Deleting non-existent conversation returns 404
+            with self.assertRaises(HTTPException) as missing_ctx:
+                remove_conversation("non-existent-id", db=db)
+            self.assertEqual(missing_ctx.exception.status_code, 404)
+
+            # Deleting owned conversation removes conversation, messages, and summaries cleanly
+            res = remove_conversation(conv.id, db=db)
+            self.assertEqual(res, {"deleted": True})
+            self.assertEqual(db.execute(select(func.count()).select_from(TopicConversation)).scalar_one(), 0)
+            self.assertEqual(db.execute(select(func.count()).select_from(TopicMessage)).scalar_one(), 0)
+            self.assertEqual(db.execute(select(func.count()).select_from(TopicConversationSummary)).scalar_one(), 0)
+
+            # Second delete returns 404
+            with self.assertRaises(HTTPException) as deleted_ctx:
+                remove_conversation(conv.id, db=db)
+            self.assertEqual(deleted_ctx.exception.status_code, 404)
+
+            # Another student's conversation cannot be deleted by active student
+            with transaction_scope(db):
+                other = Student(display_name="Other", is_active=False)
+                db.add(other)
+                db.flush()
+                other_conv = TopicConversation(
+                    student_id=other.id,
+                    title="Other chat",
+                    custom_topic_title="Other",
+                    language_slug="python",
+                )
+                db.add(other_conv)
+                db.flush()
+                other_id = other_conv.id
+            with self.assertRaises(HTTPException) as other_ctx:
+                remove_conversation(other_id, db=db)
+            self.assertEqual(other_ctx.exception.status_code, 404)
 
 
 if __name__ == "__main__":

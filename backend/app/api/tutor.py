@@ -57,6 +57,7 @@ from app.services.tutor_persistence import (
     add_summary,
     confirm_conversation_concepts,
     create_conversation,
+    delete_conversation,
     get_conversation,
     list_conversations,
     list_generated_lectures,
@@ -513,6 +514,19 @@ def patch_conversation_title(
     return _to_conversation_response(db, conv)
 
 
+@router.delete("/conversations/{conversation_id}")
+def remove_conversation(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    student = _require_local_student(db)
+    try:
+        delete_conversation(db, student_id=student.id, conversation_id=conversation_id)
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"deleted": True}
+
+
 @router.post("/conversations/{conversation_id}/confirm-concepts", response_model=ConversationResponse)
 def post_confirm_conversation_concepts(
     conversation_id: str,
@@ -532,6 +546,19 @@ def post_confirm_conversation_concepts(
     except TutorValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return _to_conversation_response(db, conv)
+
+
+@router.delete("/conversations/{conversation_id}")
+def remove_conversation(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    student = _require_local_student(db)
+    try:
+        delete_conversation(db, student_id=student.id, conversation_id=conversation_id)
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"deleted": True}
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[ChatMessageResponse])
@@ -767,7 +794,7 @@ def post_conversation_message_stream(
         lease.release()
         raise
 
-    def event_stream():
+    async def event_stream():
         chunks: list[str] = []
         try:
             for token in provider.chat_stream(chat_req):

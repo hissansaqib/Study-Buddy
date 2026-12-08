@@ -148,8 +148,9 @@ prompt_registry.register(
             "{profile_context}\n"
             "Guidelines:\n"
             "- Output clean, natural Markdown with properly fenced code blocks (```python, ```cpp, ```java).\n"
-            "- Match the student's requested depth strictly: be concise and direct when asked to briefly explain; "
-            "be thorough with concrete code examples, edge cases, and step-by-step reasoning when asked to explain in detail.\n"
+            "- Match the student's requested depth strictly: when asked to briefly explain or give a short answer, "
+            "cap your response to 3-5 concise sentences; when asked to explain in detail, "
+            "provide a thorough structured explanation with concrete code examples and edge cases.\n"
             "- Never repeat an earlier answer verbatim on follow-up questions; build directly on the prior turns in this conversation.\n"
             "- Distinguish language-neutral concepts from language-specific syntax, and do not invent curriculum facts."
         ),
@@ -165,8 +166,9 @@ prompt_registry.register(
             "Context — Topic: {topic_title} | Language: {language} | Difficulty: {difficulty} | Default Style: {explanation_style}.\n"
             "Guidelines:\n"
             "- Output clean, natural Markdown with properly fenced code blocks (```python, ```cpp, ```java).\n"
-            "- Match the student's requested depth strictly: be concise and direct when asked to briefly explain; "
-            "be thorough with concrete code examples and edge cases when asked to explain in detail.\n"
+            "- Match the student's requested depth strictly: when asked to briefly explain or give a short answer, "
+            "cap your response to 3-5 concise sentences; when asked to explain in detail, "
+            "provide a thorough structured explanation with concrete code examples and edge cases.\n"
             "- Never repeat an earlier answer verbatim on follow-up questions; build directly on the prior turns in this conversation.\n"
             "- Distinguish language-neutral concepts from language-specific syntax, and do not invent facts."
         ),

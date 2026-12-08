@@ -1309,3 +1309,16 @@ Chronological, append-only record of implementation tasks.
   - Frontend unit tests (`npm test`): `54/54` passing (`757.87ms`).
   - TypeScript & production build (`npm run build`): `tsc -b && vite build` succeeded (`7.34s`, `82` modules).
   - Live Chrome (`1440x900`, `1024x768`): Verified `/` renders AI Tutor, 6-tab sidebar + pinned Settings/theme footer, zero accordions/coding drawer, Temporary Chat-only right panel, independent scroll CSS, legacy route redirects (`/topics/python-loops`, `/temp-chat`, `/profile`), and zero horizontal overflow.
+
+### Post-WS-07 ChatGPT-Style AI Tutor, Chat History & Streaming Temporary Chat
+- **Status**: Complete
+- **Changes**:
+  - **Markdown & Code Renderer (`frontend/package.json`, `frontend/src/components/ChatMarkdown.tsx`)**: Installed `react-markdown` and `remark-gfm` offline; created `ChatMarkdown` rendering headings, lists, inline code, tables, and fenced code blocks with language badge and one-click `Copy` (`"Copied"` feedback).
+  - **Backend Delete & Prompt Tightening (`backend/app/services/tutor_persistence.py`, `backend/app/api/tutor.py`, `backend/app/services/prompt_templates.py`)**: Added `delete_conversation()` and `DELETE /api/tutor/conversations/{conversation_id}` (ownership check, unlinking lectures/assessments, deleting messages & summaries). Tightened `tutor_chat_system` and `temp_chat_system` brief-explanation depth cap to 3–5 concise sentences.
+  - **Streaming Client & Helpers (`frontend/src/api/client.ts`, `frontend/src/tutorState.ts`)**: Added `shouldSubmitOnEnter()`, `parseSseChunk()`, `streamTutorMessage()`, `streamTempChatMessage()` (with `AbortController` support), and `deleteConversation()`.
+  - **Rebuilt Chat UIs (`TutorPage.tsx`, `ChatHistoryPage.tsx`, `TempChatPage.tsx`, `App.tsx`, `index.css`)**: Rebuilt `TutorPage` with compact header (inline rename, `+ New Chat`, right-side `tutor-header-revision-slot`), centered `max-width: 820px` stream, 3 starter chips, `ChatMarkdown`, `Enter`-to-send / `Shift+Enter` newline, `Send`/`Stop`, and auto-save on first message; simplified `ChatHistoryPage` (search, language badge, date, rename, delete confirm, click-to-open in AI Tutor); rebuilt `TempChatPage` for minimal streaming in the right panel with independent scroll and zero persistence.
+  - **Tests**: Added `test_delete_conversation_ownership_and_cleanup` in `backend/tests/test_chat_streaming.py` and Enter/SSE/Temp-Chat tests in `frontend/src/shell.test.ts`.
+- **Verification**:
+  - Backend suite (`unittest discover -s tests -v`): `Ran 229 tests in 284.340s — OK (skipped=1)`.
+  - Frontend tests & build: `npm test` (`55/55` passing, `703.90ms`); `tsc -b && vite build` (`11.09s`, `330` modules).
+  - Live Chrome + Ollama (`qwen2.5-coder:3b`, disposable `ws_chat_demo.db`): Verified Enter-to-send, live SSE token streaming, Markdown + fenced `python` code block with `Copy`, auto-save & reopen from Chat History with full context, streaming Temporary Chat with independent scrolling and empty `sessionStorage` / chrome-only `localStorage`, and `0` unexpected 4xx/5xx API requests across `13` calls.

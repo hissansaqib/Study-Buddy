@@ -102,6 +102,8 @@ function AppWorkspaceContent({
             apiBase={API_BASE}
             settings={settings}
             workspaceLanguage={selectedLanguage}
+            activeConversationId={selectedConversationId}
+            onSelectConversation={setConversationId}
             onTopicChange={setTopicSlug}
             onConversationCreated={(conv) => {
               setConversationId(conv.id);
@@ -121,6 +123,10 @@ function AppWorkspaceContent({
             apiBase={API_BASE}
             initialConversationId={selectedConversationId}
             onSelectConversation={setConversationId}
+            onOpenConversation={(id) => {
+              setConversationId(id);
+              navigate("/");
+            }}
             onConversationUpdated={(conv) => {
               setTopicSlug(conv.topic_slug ?? null);
               setCustomTopicTitle(conv.custom_topic_title ?? null);

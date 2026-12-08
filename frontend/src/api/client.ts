@@ -1,3 +1,5 @@
+import { parseSseChunk } from "../tutorState.ts";
+
 export type ThemePreference = "system" | "light" | "dark";
 export type ExplanationStyle = "concise" | "balanced" | "detailed";
 export type DifficultyLevel = "beginner" | "intermediate" | "advanced";
@@ -616,6 +618,142 @@ export async function tempChatReply(
     "/api/temp-chat/reply",
     { method: "POST", body: JSON.stringify(payload) },
     apiBase,
+    fetchFn,
+  );
+}
+
+export async function deleteConversation(
+  apiBase: string,
+  conversationId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}`,
+    { method: "DELETE" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export interface SseStreamCallbacks {
+  onToken: (text: string) => void;
+  onDone: (meta: { message_id?: string; conversation_id?: string }) => void;
+  onError: (err: { error_code?: string; message: string }) => void;
+}
+
+async function consumeSseResponse(
+  path: string,
+  body: unknown,
+  callbacks: SseStreamCallbacks,
+  apiBase = DEFAULT_API_BASE,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  const res = await fetchFn(`${apiBase}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!res.ok) {
+    const parsed = await parseApiErrorResponse(res);
+    callbacks.onError({
+      error_code: parsed.errorCode ?? undefined,
+      message: parsed.message,
+    });
+    return;
+  }
+
+  if (!res.body) {
+    callbacks.onError({ error_code: "stream_unavailable", message: "Streaming response body missing." });
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let doneCalled = false;
+
+  const dispatchEvent = (evt: Record<string, unknown>) => {
+    const type = evt.type;
+    if (type === "token" && typeof evt.text === "string") {
+      callbacks.onToken(evt.text);
+    } else if (type === "done") {
+      doneCalled = true;
+      callbacks.onDone({
+        message_id: typeof evt.message_id === "string" ? evt.message_id : undefined,
+        conversation_id: typeof evt.conversation_id === "string" ? evt.conversation_id : undefined,
+      });
+    } else if (type === "error") {
+      doneCalled = true;
+      callbacks.onError({
+        error_code: typeof evt.error_code === "string" ? evt.error_code : undefined,
+        message: typeof evt.message === "string" ? evt.message : "Local AI stream failed.",
+      });
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSseChunk(buffer);
+      buffer = parsed.remainder;
+      for (const evt of parsed.events) {
+        dispatchEvent(evt);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      const trailing = parseSseChunk(`${buffer}\n\n`);
+      for (const evt of trailing.events) {
+        dispatchEvent(evt);
+      }
+    }
+    if (!doneCalled) {
+      callbacks.onDone({});
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function streamTutorMessage(
+  apiBase: string,
+  conversationId: string,
+  message: string,
+  callbacks: SseStreamCallbacks,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  return consumeSseResponse(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
+    { content: message },
+    callbacks,
+    apiBase,
+    signal,
+    fetchFn,
+  );
+}
+
+export async function streamTempChatMessage(
+  apiBase: string,
+  payload: TempChatReplyRequest,
+  callbacks: SseStreamCallbacks,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  return consumeSseResponse(
+    "/api/temp-chat/reply/stream",
+    payload,
+    callbacks,
+    apiBase,
+    signal,
     fetchFn,
   );
 }

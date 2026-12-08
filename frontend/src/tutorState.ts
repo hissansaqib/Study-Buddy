@@ -135,3 +135,40 @@ export function toggleInsightSelection(selected: string[], insight: string): str
     ? selected.filter((item) => item !== insight)
     : [...selected, insight];
 }
+
+export function shouldSubmitOnEnter(event: {
+  key: string;
+  shiftKey: boolean;
+  isComposing?: boolean;
+}): boolean {
+  return event.key === "Enter" && !event.shiftKey && !event.isComposing;
+}
+
+export function parseSseChunk(buffer: string): {
+  events: Array<Record<string, unknown>>;
+  remainder: string;
+} {
+  const normalized = buffer.replace(/\r\n/g, "\n");
+  const blocks = normalized.split("\n\n");
+  const remainder = blocks.pop() ?? "";
+  const events: Array<Record<string, unknown>> = [];
+
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const jsonText = trimmed.slice(5).trim();
+      if (!jsonText) continue;
+      try {
+        const parsed = JSON.parse(jsonText);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          events.push(parsed as Record<string, unknown>);
+        }
+      } catch {
+        // Ignore malformed SSE event payloads
+      }
+    }
+  }
+  return { events, remainder };
+}

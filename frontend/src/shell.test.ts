@@ -3642,3 +3642,101 @@ test("WS-06 Java workspace state maintains independent Java buffer, starter code
   assert.equal(state.codingBuffers.python, CODING_STARTER_CODE.python);
   assert.ok(state.codingBuffers.java.includes("System.out.println(99)"));
 });
+
+test("Enter-to-send, SSE chunk parsing, streaming accumulation, deleteConversation, and Temp Chat zero storage", async () => {
+  const { parseSseChunk, shouldSubmitOnEnter } = await import("./tutorState.ts");
+  const { deleteConversation, streamTempChatMessage, streamTutorMessage } = await import("./api/client.ts");
+
+  // Enter-to-send behavior
+  assert.equal(shouldSubmitOnEnter({ key: "Enter", shiftKey: false }), true);
+  assert.equal(shouldSubmitOnEnter({ key: "Enter", shiftKey: true }), false);
+  assert.equal(shouldSubmitOnEnter({ key: "Enter", shiftKey: false, isComposing: true }), false);
+  assert.equal(shouldSubmitOnEnter({ key: "a", shiftKey: false }), false);
+
+  // Split SSE chunk parsing
+  const p1 = parseSseChunk('data: {"type":"token","text":"Hel"}\n\ndata: {"type":"tok');
+  assert.equal(p1.events.length, 1);
+  assert.equal(p1.events[0].text, "Hel");
+  const p2 = parseSseChunk(`${p1.remainder}en","text":"lo"}\n\ndata: {"type":"done","message_id":"m1"}\n\n`);
+  assert.equal(p2.events.length, 2);
+  assert.equal(p2.events[0].text, "lo");
+  assert.equal(p2.events[1].type, "done");
+
+  // Streaming helper accumulation + done callback
+  const encoder = new TextEncoder();
+  const makeStreamFetch = (chunks: string[]): typeof fetch =>
+    (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const c of chunks) {
+              controller.enqueue(encoder.encode(c));
+            }
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      )) as typeof fetch;
+
+  let acc = "";
+  let doneMeta: { message_id?: string; conversation_id?: string } | null = null;
+  await streamTutorMessage(
+    "http://127.0.0.1:8000",
+    "conv-1",
+    "explain loops",
+    {
+      onToken: (t) => {
+        acc += t;
+      },
+      onDone: (meta) => {
+        doneMeta = meta;
+      },
+      onError: (e) => {
+        assert.fail(`Unexpected error: ${e.message}`);
+      },
+    },
+    undefined,
+    makeStreamFetch([
+      'data: {"type":"token","text":"Loops "}\n\n',
+      'data: {"type":"token","text":"repeat."}\n\n',
+      'data: {"type":"done","message_id":"msg-9","conversation_id":"conv-1"}\n\n',
+    ]),
+  );
+  assert.equal(acc, "Loops repeat.");
+  assert.deepEqual(doneMeta, { message_id: "msg-9", conversation_id: "conv-1" });
+
+  // Temp chat streaming + zero browser storage
+  let tempAcc = "";
+  let tempDone = false;
+  await streamTempChatMessage(
+    "http://127.0.0.1:8000",
+    { message: "quick question", history: [], language_slug: "python" },
+    {
+      onToken: (t) => {
+        tempAcc += t;
+      },
+      onDone: () => {
+        tempDone = true;
+      },
+      onError: (e) => {
+        assert.fail(`Unexpected error: ${e.message}`);
+      },
+    },
+    undefined,
+    makeStreamFetch(['data: {"type":"token","text":"Quick answer."}\n\ndata: {"type":"done"}\n\n']),
+  );
+  assert.equal(tempAcc, "Quick answer.");
+  assert.equal(tempDone, true);
+
+  // deleteConversation calls DELETE /api/tutor/conversations/{id}
+  let deleteMethod = "";
+  let deleteUrl = "";
+  const delRes = await deleteConversation("http://127.0.0.1:8000", "conv-1", (async (url, init) => {
+    deleteUrl = String(url);
+    deleteMethod = init?.method ?? "";
+    return new Response(JSON.stringify({ deleted: true }), { status: 200 });
+  }) as typeof fetch);
+  assert.equal(deleteMethod, "DELETE");
+  assert.equal(deleteUrl, "http://127.0.0.1:8000/api/tutor/conversations/conv-1");
+  assert.deepEqual(delRes, { deleted: true });
+});

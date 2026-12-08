@@ -1,784 +1,463 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   createConversation,
-  explainConcept,
-  generateLecture,
   listConversationMessages,
   listConversations,
-  listCurriculumTopics,
-  listLectures,
-  sendConversationMessage,
-  type AITaskResponse,
+  renameConversation,
+  streamTutorMessage,
   type ChatMessageResponse,
   type ConversationResponse,
-  type DifficultyLevel,
-  type GeneratedLectureResponse,
+  type ProgrammingLanguage,
   type StudentSettings,
-  type TopicSummary,
 } from "../api/client.ts";
-import { buildOpenTopicConversationPayload } from "../openTopicHelpers.ts";
+import { validateConversationRename } from "../openTopicHelpers.ts";
 import {
   classifyTutorError,
-  extractLectureSections,
+  shouldSubmitOnEnter,
   sortMessagesChronologically,
   validateMessageInput,
-  validateQuestionInput,
-  type ClassifiedTutorError,
 } from "../tutorState.ts";
 import type { WorkspaceLanguage } from "../workspaceState.ts";
-import { ConversationHeaderExtras } from "./ConversationHeaderExtras.tsx";
-import { CrossLanguageTransferCard } from "./CrossLanguageTransferCard.tsx";
-import { PrerequisiteReadinessBanner } from "./PrerequisiteReadinessBanner.tsx";
+import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface TutorPageProps {
   apiBase: string;
   settings: StudentSettings | null;
   workspaceLanguage?: WorkspaceLanguage;
+  activeConversationId?: string | null;
+  onSelectConversation?: (conversationId: string | null) => void;
   onTopicChange?: (slug: string | null) => void;
   onConversationCreated?: (conv: ConversationResponse) => void;
   onConversationUpdated?: (conv: ConversationResponse) => void;
-  onReviewPrerequisite?: (topicSlug: string) => void;
-  onOpenCrossLanguage?: () => void;
   onCheckUnderstanding?: () => void;
 }
 
-type TutorTab = "chat" | "explain" | "lecture";
+interface UiChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  streaming?: boolean;
+}
 
-function renderErrorBanner(err: ClassifiedTutorError, onRetry?: () => void) {
-  const variant = err.kind === "offline" || err.kind === "unavailable" ? "offline" : "error";
-  const title =
-    err.kind === "busy"
-      ? "AI Tutor Busy"
-      : err.kind === "unavailable"
-        ? "Local AI Runtime Unavailable"
-        : err.kind === "validation"
-          ? "Invalid Request"
-          : err.kind === "offline"
-            ? "Backend Offline"
-            : "Request Failed";
-  return (
-    <StatusState
-      variant={variant}
-      title={title}
-      message={err.message}
-      actionLabel={onRetry ? "Retry" : undefined}
-      onAction={onRetry}
-    />
-  );
+const STARTER_PROMPTS = [
+  "Briefly explain loops in Python",
+  "Compare pointers and references in C++",
+  "Explain classes and objects in Java",
+];
+
+function toLangSlug(lang: WorkspaceLanguage): ProgrammingLanguage | undefined {
+  if (lang === "python" || lang === "cpp" || lang === "java") {
+    return lang;
+  }
+  return undefined;
+}
+
+function toUiMessages(rows: ChatMessageResponse[]): UiChatMessage[] {
+  return sortMessagesChronologically(rows).map((row) => ({
+    id: row.id,
+    role: row.role === "assistant" ? "assistant" : "user",
+    content: row.content,
+  }));
 }
 
 export function TutorPage({
   apiBase,
-  settings,
   workspaceLanguage = "python",
-  onTopicChange,
+  activeConversationId = null,
+  onSelectConversation,
   onConversationCreated,
   onConversationUpdated,
-  onReviewPrerequisite,
-  onOpenCrossLanguage,
-  onCheckUnderstanding,
 }: TutorPageProps) {
-  const [topics, setTopics] = useState<TopicSummary[]>([]);
-  const [showCurriculumPicker, setShowCurriculumPicker] = useState<boolean>(false);
-  const [selectedSlug, setSelectedSlug] = useState<string>("");
-  const [openTopicInput, setOpenTopicInput] = useState<string>("");
-  const [startValidation, setStartValidation] = useState<string | null>(null);
+  const [conversation, setConversation] = useState<ConversationResponse | null>(null);
+  const [messages, setMessages] = useState<UiChatMessage[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<TutorTab>("chat");
+  const [input, setInput] = useState<string>("");
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [streaming, setStreaming] = useState<boolean>(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
 
-  // Active conversation state (canonical or open-topic)
-  const [activeConversation, setActiveConversation] = useState<ConversationResponse | null>(null);
-  const [createChatPending, setCreateChatPending] = useState<boolean>(false);
-  const [createChatError, setCreateChatError] = useState<ClassifiedTutorError | null>(null);
+  const [renaming, setRenaming] = useState<boolean>(false);
+  const [renameDraft, setRenameDraft] = useState<string>("");
+  const [renameError, setRenameError] = useState<string | null>(null);
 
-  const [messages, setMessages] = useState<ChatMessageResponse[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState<boolean>(false);
-  const [messagesError, setMessagesError] = useState<ClassifiedTutorError | null>(null);
-  const [messageInput, setMessageInput] = useState<string>("");
-  const [messageValidation, setMessageValidation] = useState<string | null>(null);
-  const [sendPending, setSendPending] = useState<boolean>(false);
-  const [sendError, setSendError] = useState<ClassifiedTutorError | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const streamEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const skipNextLoadIdRef = useRef<string | null>(null);
 
-  // Concept Explanation state
-  const [question, setQuestion] = useState<string>("");
-  const [explainValidation, setExplainValidation] = useState<string | null>(null);
-  const [explainPending, setExplainPending] = useState<boolean>(false);
-  const [explainError, setExplainError] = useState<ClassifiedTutorError | null>(null);
-  const [explainResult, setExplainResult] = useState<AITaskResponse | null>(null);
-
-  // Lecture Generation state
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>(
-    settings?.preferred_difficulty ?? "beginner",
+  const loadConversation = useCallback(
+    async (convId: string) => {
+      setLoadingHistory(true);
+      setHistoryError(null);
+      try {
+        const [allConvs, msgs] = await Promise.all([
+          listConversations({ limit: 100 }, apiBase),
+          listConversationMessages(convId, apiBase),
+        ]);
+        const found = allConvs.find((c) => c.id === convId) ?? null;
+        setConversation(found);
+        setMessages(toUiMessages(msgs));
+      } catch (err) {
+        setHistoryError(classifyTutorError(err).message);
+      } finally {
+        setLoadingHistory(false);
+      }
+    },
+    [apiBase],
   );
-  const [lecturePending, setLecturePending] = useState<boolean>(false);
-  const [lectureError, setLectureError] = useState<ClassifiedTutorError | null>(null);
-  const [lecturesLoading, setLecturesLoading] = useState<boolean>(false);
-  const [lectures, setLectures] = useState<GeneratedLectureResponse[]>([]);
-  const [selectedLectureId, setSelectedLectureId] = useState<string>("");
-
-  const loadCurriculum = useCallback(async () => {
-    try {
-      const langParam =
-        workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
-          ? workspaceLanguage
-          : undefined;
-      const topicList = await listCurriculumTopics({ languageSlug: langParam }, apiBase);
-      setTopics(topicList);
-      setSelectedSlug((prev) => {
-        if (prev && topicList.some((t) => t.slug === prev)) return prev;
-        return topicList[0]?.slug ?? "";
-      });
-    } catch {
-      setTopics([]);
-    }
-  }, [apiBase, workspaceLanguage]);
 
   useEffect(() => {
-    void loadCurriculum();
-  }, [loadCurriculum]);
-
-  useEffect(() => {
-    if (activeConversation) {
-      onTopicChange?.(activeConversation.topic_slug ?? null);
-    } else if (showCurriculumPicker && selectedSlug) {
-      onTopicChange?.(selectedSlug);
-    }
-  }, [activeConversation, showCurriculumPicker, selectedSlug, onTopicChange]);
-
-  const selectedTopic = topics.find((t) => t.slug === selectedSlug) ?? null;
-
-  const loadMessages = useCallback(async () => {
-    if (!activeConversation) {
+    if (!activeConversationId) {
+      setConversation(null);
       setMessages([]);
+      setHistoryError(null);
       return;
     }
-    setMessagesLoading(true);
-    setMessagesError(null);
-    try {
-      const rows = await listConversationMessages(activeConversation.id, apiBase);
-      setMessages(sortMessagesChronologically(rows));
-    } catch (err) {
-      setMessagesError(classifyTutorError(err));
-    } finally {
-      setMessagesLoading(false);
+    if (skipNextLoadIdRef.current === activeConversationId) {
+      skipNextLoadIdRef.current = null;
+      return;
     }
-  }, [apiBase, activeConversation]);
+    void loadConversation(activeConversationId);
+  }, [activeConversationId, loadConversation]);
 
   useEffect(() => {
-    void loadMessages();
-  }, [loadMessages]);
-
-  const loadTopicLectures = useCallback(async () => {
-    if (!activeConversation && !selectedSlug) {
-      setLectures([]);
-      setSelectedLectureId("");
-      return;
-    }
-    setLecturesLoading(true);
-    setLectureError(null);
-    try {
-      const rows = activeConversation
-        ? await listLectures({ conversation_id: activeConversation.id }, apiBase)
-        : await listLectures(selectedSlug, apiBase);
-      setLectures(rows);
-      setSelectedLectureId((prev) =>
-        prev && rows.some((l) => l.id === prev) ? prev : rows[0]?.id ?? "",
-      );
-    } catch (err) {
-      setLectureError(classifyTutorError(err));
-    } finally {
-      setLecturesLoading(false);
-    }
-  }, [apiBase, activeConversation, selectedSlug]);
+    streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, streaming]);
 
   useEffect(() => {
-    if (activeTab === "lecture") {
-      void loadTopicLectures();
-    }
-  }, [activeTab, loadTopicLectures]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
-  const handleStartConversation = async (e: FormEvent) => {
-    e.preventDefault();
-    if (createChatPending) return;
-    const payload = buildOpenTopicConversationPayload({
-      topicSlug: showCurriculumPicker ? selectedSlug : null,
-      promptOrTopic: openTopicInput,
-      language: workspaceLanguage,
-    });
-    if (!payload) {
-      setStartValidation("Enter any programming topic or question to start.");
+  const handleTextareaChange = (val: string) => {
+    setInput(val);
+    if (inputError) setInputError(null);
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    }
+  };
+
+  const handleNewChat = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setStreamError(null);
+    setInputError(null);
+    setRenaming(false);
+    setRenameError(null);
+    setConversation(null);
+    setMessages([]);
+    onSelectConversation?.(null);
+    textareaRef.current?.focus();
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setMessages((prev) =>
+      prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)),
+    );
+  };
+
+  const sendText = async (rawText: string) => {
+    if (streaming) return;
+    const validationErr = validateMessageInput(rawText);
+    if (validationErr) {
+      setInputError(validationErr);
       return;
     }
+    const text = rawText.trim();
+    setInput("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    setInputError(null);
+    setStreamError(null);
 
-    setStartValidation(null);
-    setCreateChatPending(true);
-    setCreateChatError(null);
+    const userTempId = `u-${Date.now()}`;
+    const asstTempId = `a-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: userTempId, role: "user", content: text },
+      { id: asstTempId, role: "assistant", content: "", streaming: true },
+    ]);
+    setStreaming(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const created = await createConversation(payload, apiBase);
-      setActiveConversation(created);
-      onConversationCreated?.(created);
-      if (openTopicInput.trim() && !showCurriculumPicker) {
-        setMessageInput(openTopicInput.trim());
+      let targetConv = conversation;
+      if (!targetConv) {
+        const created = await createConversation(
+          {
+            prompt: text,
+            language_slug: toLangSlug(workspaceLanguage),
+          },
+          apiBase,
+        );
+        targetConv = created;
+        skipNextLoadIdRef.current = created.id;
+        setConversation(created);
+        onSelectConversation?.(created.id);
+        onConversationCreated?.(created);
       }
-      setOpenTopicInput("");
-    } catch (err) {
-      setCreateChatError(classifyTutorError(err));
-    } finally {
-      setCreateChatPending(false);
-    }
-  };
 
-  const handleResumeLatest = async () => {
-    if (createChatPending) return;
-    setCreateChatPending(true);
-    setCreateChatError(null);
-    try {
-      const rows = await listConversations({ limit: 1 }, apiBase);
-      if (rows.length > 0) {
-        setActiveConversation(rows[0]);
-      } else {
-        setStartValidation("No saved conversations found yet. Enter a topic above to begin.");
+      await streamTutorMessage(
+        apiBase,
+        targetConv.id,
+        text,
+        {
+          onToken: (chunk) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === asstTempId ? { ...m, content: m.content + chunk } : m)),
+            );
+          },
+          onDone: (meta) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === asstTempId
+                  ? { ...m, id: meta.message_id ?? m.id, streaming: false }
+                  : m,
+              ),
+            );
+          },
+          onError: (err) => {
+            setStreamError(err.message);
+            setMessages((prev) =>
+              prev.filter((m) => !(m.id === asstTempId && m.content.trim() === "")),
+            );
+          },
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setStreamError(classifyTutorError(err).message);
+        setMessages((prev) =>
+          prev.filter((m) => !(m.id === asstTempId && m.content.trim() === "")),
+        );
       }
-    } catch (err) {
-      setCreateChatError(classifyTutorError(err));
     } finally {
-      setCreateChatPending(false);
+      abortRef.current = null;
+      setStreaming(false);
+      setMessages((prev) => prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
     }
   };
 
-  const handleSendMessage = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (sendPending || !activeConversation) return;
-    const validationErr = validateMessageInput(messageInput);
-    setMessageValidation(validationErr);
-    if (validationErr) return;
+    void sendText(input);
+  };
 
-    setSendPending(true);
-    setSendError(null);
-    try {
-      const turn = await sendConversationMessage(
-        activeConversation.id,
-        { content: messageInput.trim() },
-        apiBase,
-      );
-      setMessages((prev) =>
-        sortMessagesChronologically([...prev, turn.user_message, turn.assistant_message]),
-      );
-      setMessageInput("");
-    } catch (err) {
-      setSendError(classifyTutorError(err));
-    } finally {
-      setSendPending(false);
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (shouldSubmitOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing })) {
+      e.preventDefault();
+      void sendText(input);
     }
   };
 
-  const handleExplainSubmit = async (e: FormEvent) => {
+  const startRename = () => {
+    if (!conversation) return;
+    setRenameDraft(conversation.title);
+    setRenameError(null);
+    setRenaming(true);
+  };
+
+  const submitRename = async (e: FormEvent) => {
     e.preventDefault();
-    if (explainPending) return;
-    const validationErr = validateQuestionInput(question);
-    setExplainValidation(validationErr);
-    if (validationErr) return;
-
-    const customTopic =
-      activeConversation?.custom_topic_title ??
-      (openTopicInput.trim() || null);
-    const topicSlug =
-      activeConversation?.topic_slug ??
-      (showCurriculumPicker && selectedSlug ? selectedSlug : null);
-
-    if (!topicSlug && !customTopic) {
-      setExplainValidation("Enter an open topic above or select a curriculum topic.");
+    if (!conversation) return;
+    const err = validateConversationRename(renameDraft);
+    if (err) {
+      setRenameError(err);
       return;
     }
-
-    setExplainPending(true);
-    setExplainError(null);
     try {
-      const res = await explainConcept(
-        {
-          ...(topicSlug ? { topic_slug: topicSlug } : { custom_topic_title: customTopic }),
-          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
-            ? { language_slug: workspaceLanguage }
-            : {}),
-          question: question.trim(),
-        },
-        apiBase,
-      );
-      setExplainResult(res);
-    } catch (err) {
-      setExplainError(classifyTutorError(err));
-    } finally {
-      setExplainPending(false);
+      const updated = await renameConversation(conversation.id, renameDraft.trim(), apiBase);
+      setConversation(updated);
+      setRenaming(false);
+      onConversationUpdated?.(updated);
+    } catch (apiErr) {
+      setRenameError(classifyTutorError(apiErr).message);
     }
   };
-
-  const handleGenerateLecture = async () => {
-    if (lecturePending) return;
-    const customTopic =
-      activeConversation?.custom_topic_title ??
-      (openTopicInput.trim() || null);
-    const topicSlug =
-      activeConversation?.topic_slug ??
-      (showCurriculumPicker && selectedSlug ? selectedSlug : null);
-
-    if (!activeConversation && !topicSlug && !customTopic) {
-      setLectureError({
-        kind: "validation",
-        message: "Start a conversation or select a topic before generating a lecture.",
-      });
-      return;
-    }
-
-    setLecturePending(true);
-    setLectureError(null);
-    try {
-      const created = await generateLecture(
-        {
-          ...(activeConversation ? { conversation_id: activeConversation.id } : {}),
-          ...(topicSlug ? { topic_slug: topicSlug } : customTopic ? { custom_topic_title: customTopic } : {}),
-          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
-            ? { language_slug: workspaceLanguage }
-            : {}),
-          difficulty_level: difficulty,
-        },
-        apiBase,
-      );
-      setLectures((prev) => [created, ...prev]);
-      setSelectedLectureId(created.id);
-    } catch (err) {
-      setLectureError(classifyTutorError(err));
-    } finally {
-      setLecturePending(false);
-    }
-  };
-
-  const activeLecture = lectures.find((l) => l.id === selectedLectureId) ?? null;
-  const activeLectureSections = activeLecture ? extractLectureSections(activeLecture) : null;
-  const contextualCanonicalSlug =
-    activeConversation?.topic_slug ??
-    (showCurriculumPicker && selectedSlug ? selectedSlug : null);
-  const transferTargetLang =
-    workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
-      ? workspaceLanguage
-      : null;
 
   return (
-    <div className="tutor-workspace">
-      <section className="panel" aria-label="Start or Switch Learning Topic">
-        <form onSubmit={(e) => void handleStartConversation(e)} className="tutor-form">
-          <div className="tutor-start-row">
-            <label htmlFor="tutor-open-topic-input" className="tutor-field tutor-field-grow">
-              <span>Study Any Topic or Question</span>
+    <div className="tutor-chat-shell" aria-label="AI Tutor Chat">
+      <header className="tutor-chat-header">
+        <div className="tutor-chat-header-left">
+          {renaming && conversation ? (
+            <form onSubmit={(e) => void submitRename(e)} className="tutor-rename-form">
+              <label htmlFor="tutor-rename-input" className="workspace-sr-label">
+                Rename conversation
+              </label>
               <input
-                id="tutor-open-topic-input"
-                name="tutor_open_topic"
+                id="tutor-rename-input"
+                name="conversation_title"
                 type="text"
-                value={openTopicInput}
-                onChange={(e) => {
-                  setOpenTopicInput(e.target.value);
-                  if (startValidation) setStartValidation(null);
-                }}
-                placeholder="e.g., Python asyncio event loops, C++ RAII smart pointers, or loops..."
-                disabled={createChatPending}
+                className="workspace-select tutor-rename-input"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                maxLength={200}
+                autoFocus
               />
-            </label>
-            <div className="tutor-start-actions">
-              <button type="submit" className="workspace-primary-btn" disabled={createChatPending}>
-                {createChatPending ? "Starting..." : "Start Learning Chat"}
+              <button type="submit" className="workspace-mini-btn">
+                Save
               </button>
               <button
                 type="button"
                 className="workspace-mini-btn"
-                aria-expanded={showCurriculumPicker}
-                onClick={() => setShowCurriculumPicker((prev) => !prev)}
+                onClick={() => setRenaming(false)}
               >
-                {showCurriculumPicker ? "Hide Curriculum Topic" : "Pick Curriculum Topic"}
+                Cancel
               </button>
-              {!activeConversation && (
+              {renameError && <span className="tutor-inline-error">{renameError}</span>}
+            </form>
+          ) : (
+            <div className="tutor-chat-title-row">
+              <h2 className="tutor-chat-title">{conversation ? conversation.title : "New Chat"}</h2>
+              {conversation && (
                 <button
                   type="button"
                   className="workspace-mini-btn"
-                  onClick={() => void handleResumeLatest()}
-                  disabled={createChatPending}
+                  onClick={startRename}
+                  aria-label="Rename conversation"
                 >
-                  Resume Latest
+                  Rename
                 </button>
               )}
             </div>
-          </div>
-
-          {showCurriculumPicker && (
-            <div className="tutor-topic-controls">
-              <label htmlFor="tutor-curriculum-select" className="tutor-field tutor-field-grow">
-                <span>Curriculum Topic</span>
-                <select
-                  id="tutor-curriculum-select"
-                  name="tutor_curriculum_topic"
-                  value={selectedSlug}
-                  onChange={(e) => setSelectedSlug(e.target.value)}
-                >
-                  {topics.map((topic) => (
-                    <option key={topic.slug} value={topic.slug}>
-                      {topic.title} ({topic.language_slug ?? "language-neutral"} •{" "}
-                      {topic.difficulty_level})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
           )}
-        </form>
+        </div>
 
-        {startValidation && (
-          <p className="field-error" role="alert">
-            {startValidation}
-          </p>
-        )}
-        {createChatError && renderErrorBanner(createChatError)}
-      </section>
-
-      <PrerequisiteReadinessBanner
-        apiBase={apiBase}
-        topicSlug={contextualCanonicalSlug}
-        onReviewPrerequisite={onReviewPrerequisite}
-        onStartPrerequisiteChat={(prereqSlug) => {
-          setShowCurriculumPicker(true);
-          setSelectedSlug(prereqSlug);
-          setOpenTopicInput("");
-        }}
-      />
-
-      <CrossLanguageTransferCard
-        apiBase={apiBase}
-        targetLanguage={transferTargetLang}
-        topicSlug={contextualCanonicalSlug}
-        onOpenCrossLanguage={onOpenCrossLanguage}
-      />
-
-      <div className="tutor-tabs" role="tablist" aria-label="AI Tutor Modes">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "chat"}
-          className={`tutor-tab ${activeTab === "chat" ? "active" : ""}`}
-          onClick={() => setActiveTab("chat")}
-        >
-          Learning Chat
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "explain"}
-          className={`tutor-tab ${activeTab === "explain" ? "active" : ""}`}
-          onClick={() => setActiveTab("explain")}
-        >
-          Quick Explain
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "lecture"}
-          className={`tutor-tab ${activeTab === "lecture" ? "active" : ""}`}
-          onClick={() => setActiveTab("lecture")}
-        >
-          Saved Lectures
-        </button>
-        {onCheckUnderstanding && (
+        <div className="tutor-chat-header-right">
+          <div className="tutor-header-revision-slot" />
           <button
             type="button"
             className="workspace-mini-btn"
-            onClick={onCheckUnderstanding}
+            onClick={handleNewChat}
           >
-            Check Understanding
+            + New Chat
           </button>
-        )}
+        </div>
+      </header>
+
+      <div className="tutor-chat-stream" aria-live="polite">
+        <div className="tutor-chat-stream-inner">
+          {loadingHistory && (
+            <StatusState variant="loading" title="Loading conversation..." message="Fetching saved messages." />
+          )}
+
+          {historyError && (
+            <StatusState
+              variant="error"
+              title="Could not load conversation"
+              message={historyError}
+              actionLabel="Retry"
+              onAction={() => activeConversationId && void loadConversation(activeConversationId)}
+            />
+          )}
+
+          {!loadingHistory && !historyError && messages.length === 0 && (
+            <div className="tutor-empty-state">
+              <h3 className="tutor-empty-heading">What would you like to learn?</h3>
+              <div className="tutor-starter-chips">
+                {STARTER_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="tutor-starter-chip"
+                    onClick={() => void sendText(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg) => (
+            <article
+              key={msg.id}
+              className={`chat-turn chat-turn-${msg.role}`}
+              aria-label={msg.role === "user" ? "Your message" : "AI Tutor reply"}
+            >
+              <div className="chat-turn-role">
+                {msg.role === "user" ? "You" : "Study Buddy"}
+              </div>
+              <div className="chat-turn-body">
+                {msg.role === "assistant" ? (
+                  msg.content ? (
+                    <ChatMarkdown content={msg.content} />
+                  ) : msg.streaming ? (
+                    <span className="muted">Thinking...</span>
+                  ) : null
+                ) : (
+                  <div className="chat-user-text">{msg.content}</div>
+                )}
+              </div>
+            </article>
+          ))}
+
+          {streamError && (
+            <StatusState variant="error" title="AI Tutor Error" message={streamError} />
+          )}
+          <div ref={streamEndRef} />
+        </div>
       </div>
 
-      {activeTab === "chat" && (
-        <section className="panel" aria-label="Learning Conversation">
-          {!activeConversation ? (
-            <StatusState
-              variant="empty"
-              title="Ready to Learn"
-              message="Enter any programming topic above to start an auto-titled conversation, or select a saved chat from the Left Panel."
-            />
+      <form onSubmit={handleSubmit} className="tutor-composer">
+        <div className="tutor-composer-inner">
+          <label htmlFor="tutor-chat-input" className="workspace-sr-label">
+            Message AI Tutor
+          </label>
+          <textarea
+            ref={textareaRef}
+            id="tutor-chat-input"
+            name="tutor_message"
+            className="tutor-composer-textarea"
+            rows={1}
+            value={input}
+            onChange={(e) => handleTextareaChange(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask a programming question... (Enter to send, Shift+Enter for new line)"
+            maxLength={2000}
+            disabled={streaming}
+          />
+          {streaming ? (
+            <button
+              type="button"
+              className="workspace-icon-btn tutor-stop-btn"
+              onClick={handleStop}
+            >
+              Stop
+            </button>
           ) : (
-            <>
-              <ConversationHeaderExtras
-                apiBase={apiBase}
-                conversation={activeConversation}
-                difficultyLevel={settings?.preferred_difficulty ?? "beginner"}
-                onConversationUpdated={(updated) => {
-                  setActiveConversation(updated);
-                  onConversationUpdated?.(updated);
-                }}
-              />
-
-              {messagesLoading ? (
-                <StatusState
-                  variant="loading"
-                  title="Loading Messages"
-                  message="Fetching conversation history..."
-                />
-              ) : messagesError ? (
-                renderErrorBanner(messagesError, () => void loadMessages())
-              ) : (
-                <>
-                  <div className="tutor-messages" aria-live="polite">
-                    {messages.length === 0 ? (
-                      <p className="muted">
-                        No messages yet. Ask your first question below.
-                      </p>
-                    ) : (
-                      messages.map((msg) => (
-                        <div key={msg.id} className={`tutor-message tutor-message-${msg.role}`}>
-                          <div className="tutor-message-meta">
-                            <strong>{msg.role === "user" ? "You" : "AI Tutor"}</strong>
-                            <small>{new Date(msg.created_at).toLocaleString()}</small>
-                          </div>
-                          <p>{msg.content}</p>
-                          {msg.provenance && (
-                            <small className="muted tutor-provenance">
-                              {msg.provenance.model} ({msg.provenance.template_id} v
-                              {msg.provenance.template_version})
-                            </small>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {sendError && renderErrorBanner(sendError)}
-
-                  <form onSubmit={(e) => void handleSendMessage(e)} className="tutor-form">
-                    <label htmlFor="tutor-chat-message" className="tutor-field">
-                      <span>Message</span>
-                      <textarea
-                        id="tutor-chat-message"
-                        name="tutor_chat_message"
-                        rows={2}
-                        value={messageInput}
-                        onChange={(e) => {
-                          setMessageInput(e.target.value);
-                          if (messageValidation) setMessageValidation(null);
-                        }}
-                        placeholder="Ask a question or follow up..."
-                        disabled={sendPending}
-                      />
-                    </label>
-                    {messageValidation && (
-                      <p className="field-error" role="alert">
-                        {messageValidation}
-                      </p>
-                    )}
-                    <div>
-                      <button type="submit" className="workspace-primary-btn" disabled={sendPending}>
-                        {sendPending ? "Sending..." : "Send Message"}
-                      </button>
-                    </div>
-                  </form>
-                </>
-              )}
-            </>
+            <button
+              type="submit"
+              className="workspace-primary-btn"
+              disabled={!input.trim()}
+            >
+              Send
+            </button>
           )}
-        </section>
-      )}
-
-      {activeTab === "explain" && (
-        <section className="panel" aria-label="AI Concept Explanation">
-          <h3>Quick Concept Explanation</h3>
-          <form onSubmit={(e) => void handleExplainSubmit(e)} className="tutor-form">
-            <label htmlFor="tutor-explain-question" className="tutor-field">
-              <span>
-                Your Question
-                {activeConversation?.custom_topic_title
-                  ? ` (${activeConversation.custom_topic_title})`
-                  : selectedTopic
-                    ? ` (${selectedTopic.title})`
-                    : ""}
-              </span>
-              <textarea
-                id="tutor-explain-question"
-                name="tutor_explain_question"
-                rows={3}
-                value={question}
-                onChange={(e) => {
-                  setQuestion(e.target.value);
-                  if (explainValidation) setExplainValidation(null);
-                }}
-                placeholder="e.g., Why do we need this concept and how does it work?"
-                disabled={explainPending}
-              />
-            </label>
-            {explainValidation && (
-              <p className="field-error" role="alert">
-                {explainValidation}
-              </p>
-            )}
-            <div>
-              <button type="submit" className="workspace-primary-btn" disabled={explainPending}>
-                {explainPending ? "Generating Explanation..." : "Explain Concept"}
-              </button>
-            </div>
-          </form>
-
-          {explainPending && (
-            <StatusState
-              variant="loading"
-              title="Thinking..."
-              message="Requesting explanation from local AI..."
-            />
-          )}
-          {explainError && renderErrorBanner(explainError)}
-
-          {explainResult && !explainPending && (
-            <div className="tutor-result-card">
-              {explainResult.validation_status !== "valid" && explainResult.error_message && (
-                <p className="field-error" role="alert">
-                  {explainResult.error_message}
-                </p>
-              )}
-              {explainResult.summary_text && (
-                <div className="tutor-prose">
-                  <h4>Explanation</h4>
-                  <p>{explainResult.summary_text}</p>
-                </div>
-              )}
-              {explainResult.structured_items.length > 0 && (
-                <div className="tutor-prose">
-                  <h4>Key Points</h4>
-                  <ul>
-                    {explainResult.structured_items.map((item, idx) => (
-                      <li key={idx}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <p className="muted tutor-provenance">
-                Generated by {explainResult.provenance.model} ({explainResult.provenance.template_id}{" "}
-                v{explainResult.provenance.template_version})
-              </p>
-            </div>
-          )}
-        </section>
-      )}
-
-      {activeTab === "lecture" && (
-        <section className="panel" aria-label="AI Lecture Generation">
-          <div className="tutor-lecture-header">
-            <div>
-              <h3>AI-Generated Lectures</h3>
-              <p className="muted">
-                Supplemental study aids linked to your active conversation or selected topic.
-              </p>
-            </div>
-            <div className="tutor-lecture-controls">
-              <label htmlFor="tutor-lecture-difficulty" className="tutor-field">
-                <span>Difficulty</span>
-                <select
-                  id="tutor-lecture-difficulty"
-                  name="tutor_lecture_difficulty"
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                  disabled={lecturePending}
-                >
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                className="workspace-primary-btn"
-                onClick={() => void handleGenerateLecture()}
-                disabled={lecturePending}
-              >
-                {lecturePending ? "Generating Lecture..." : "Generate Lecture"}
-              </button>
-            </div>
-          </div>
-
-          {lecturePending && (
-            <StatusState
-              variant="loading"
-              title="Generating Lecture"
-              message="Building structured lecture..."
-            />
-          )}
-          {lectureError && renderErrorBanner(lectureError)}
-
-          {lecturesLoading ? (
-            <StatusState
-              variant="loading"
-              title="Loading Lectures"
-              message="Fetching saved lectures..."
-            />
-          ) : lectures.length === 0 ? (
-            <StatusState
-              variant="empty"
-              title="No Saved Lectures Yet"
-              message="Click Generate Lecture to create a structured study aid."
-            />
-          ) : (
-            <div className="tutor-lecture-layout">
-              <div className="tutor-lecture-list">
-                <h4>Saved Lectures ({lectures.length})</h4>
-                <ul>
-                  {lectures.map((lec) => (
-                    <li key={lec.id}>
-                      <button
-                        type="button"
-                        className={`tutor-list-btn ${lec.id === selectedLectureId ? "active" : ""}`}
-                        onClick={() => setSelectedLectureId(lec.id)}
-                      >
-                        <span>
-                          {lec.difficulty_level.toUpperCase()} —{" "}
-                          {lec.custom_topic_title ?? "Topic Lecture"}
-                        </span>
-                        <small>{new Date(lec.created_at).toLocaleString()}</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {activeLecture && activeLectureSections && (
-                <div className="tutor-result-card">
-                  <div className="tutor-badges">
-                    <span className="badge">{activeLecture.difficulty_level}</span>
-                    <span className="badge">{activeLecture.provenance.model}</span>
-                  </div>
-                  {activeLectureSections.explanation && (
-                    <div className="tutor-prose">
-                      <h4>Explanation</h4>
-                      <p>{activeLectureSections.explanation}</p>
-                    </div>
-                  )}
-                  {activeLectureSections.examples && (
-                    <div className="tutor-prose">
-                      <h4>Examples</h4>
-                      <p>{activeLectureSections.examples}</p>
-                    </div>
-                  )}
-                  {activeLectureSections.commonMistakes && (
-                    <div className="tutor-prose">
-                      <h4>Common Mistakes</h4>
-                      <p>{activeLectureSections.commonMistakes}</p>
-                    </div>
-                  )}
-                  {activeLectureSections.summary && (
-                    <div className="tutor-prose">
-                      <h4>Summary</h4>
-                      <p>{activeLectureSections.summary}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-      )}
+        </div>
+        {inputError && <div className="tutor-composer-error">{inputError}</div>}
+      </form>
     </div>
   );
 }
