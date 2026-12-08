@@ -79,6 +79,7 @@ function AppWorkspaceContent({
     setCodingDrawerOpen,
     setCodingLanguage,
     setCodingCode,
+    applyCodingHandoff,
     setCodingStdin,
     setCodingSaveTitle,
     navigate,
@@ -148,7 +149,8 @@ function AppWorkspaceContent({
             language={codingLanguage}
             onLanguageChange={setCodingLanguage}
             code={codingBuffers[codingLanguage]}
-            onCodeChange={(next) => setCodingCode(codingLanguage, next)}
+            onCodeChange={(next, lang) => setCodingCode(lang ?? codingLanguage, next)}
+            onApplyHandoff={applyCodingHandoff}
             stdin={codingStdin}
             onStdinChange={setCodingStdin}
             saveTitle={codingSaveTitle}

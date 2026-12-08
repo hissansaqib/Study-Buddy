@@ -43,6 +43,7 @@ export function WorkspaceCodingDrawer({
     toggleCodingDrawerMaximized,
     setCodingLanguage,
     setCodingCode,
+    applyCodingHandoff,
     setCodingStdin,
     setCodingSaveTitle,
   } = useWorkspace();
@@ -156,7 +157,8 @@ export function WorkspaceCodingDrawer({
           language={codingLanguage}
           onLanguageChange={setCodingLanguage}
           code={codingBuffers[codingLanguage]}
-          onCodeChange={(next) => setCodingCode(codingLanguage, next)}
+          onCodeChange={(next, lang) => setCodingCode(lang ?? codingLanguage, next)}
+          onApplyHandoff={applyCodingHandoff}
           stdin={codingStdin}
           onStdinChange={setCodingStdin}
           saveTitle={codingSaveTitle}

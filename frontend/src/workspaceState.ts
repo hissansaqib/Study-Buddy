@@ -71,6 +71,7 @@ export type WorkspaceAction =
   | { type: "SET_CODING_DRAWER_MAXIMIZED"; maximized: boolean }
   | { type: "SET_CODING_LANGUAGE"; language: CodingLanguage }
   | { type: "SET_CODING_CODE"; language: CodingLanguage; code: string }
+  | { type: "APPLY_CODING_HANDOFF"; language: CodingLanguage; code: string; title: string }
   | { type: "SET_CODING_STDIN"; stdin: string }
   | { type: "SET_CODING_SAVE_TITLE"; title: string }
   | { type: "SET_MOBILE_NAV_OPEN"; open: boolean }
@@ -313,6 +314,16 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.codingBuffers,
           [action.language]: action.code,
         },
+      };
+    case "APPLY_CODING_HANDOFF":
+      return {
+        ...state,
+        codingLanguage: action.language,
+        codingBuffers: {
+          ...state.codingBuffers,
+          [action.language]: action.code,
+        },
+        codingSaveTitle: action.title,
       };
     case "SET_CODING_STDIN":
       return {

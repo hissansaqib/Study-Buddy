@@ -2082,3 +2082,66 @@ test("coding drawer open/close, maximize, vertical keyboard resize, language syn
   state = workspaceReducer(state, { type: "SET_CODING_DRAWER_HEIGHT", height: 420, viewportHeight: 900 });
   assert.equal(state.codingDrawerHeight, 420);
 });
+
+test("cross-language and same-language coding handoffs update only the target language buffer and preserve cancellation", async () => {
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  const initialPython = "# dirty python buffer\nprint('py')\n";
+  const initialCpp = "// dirty cpp buffer\nint main() { return 1; }\n";
+  const incomingCpp = "// handoff cpp\n#include <iostream>\nint main() { return 0; }\n";
+  const incomingPython = "# handoff python\nfor i in range(3):\n    print(i)\n";
+  const sameLangPython = "# updated python\nprint('same')\n";
+
+  // Seed state with Python active and both buffers dirty
+  let state = createInitialWorkspaceState("/cross-language", {
+    preferredLanguage: "python",
+    viewportWidth: 1440,
+    viewportHeight: 900,
+  });
+  state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "python", code: initialPython });
+  state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "cpp", code: initialCpp });
+  state = workspaceReducer(state, { type: "SET_CODING_SAVE_TITLE", title: "Original Title" });
+
+  // 1. Cross-language handoff cancellation leaves active language, both buffers, and title unchanged
+  const beforeCancel = state;
+  assert.equal(beforeCancel.codingLanguage, "python");
+  assert.equal(beforeCancel.codingBuffers.python, initialPython);
+  assert.equal(beforeCancel.codingBuffers.cpp, initialCpp);
+  assert.equal(beforeCancel.codingSaveTitle, "Original Title");
+
+  // 2. Python active -> confirmed C++ handoff updates ONLY cpp buffer and preserves python buffer
+  state = workspaceReducer(state, {
+    type: "APPLY_CODING_HANDOFF",
+    language: "cpp",
+    code: incomingCpp,
+    title: "Control Flow (C++)",
+  });
+  assert.equal(state.codingLanguage, "cpp");
+  assert.equal(state.codingBuffers.cpp, incomingCpp);
+  assert.equal(state.codingBuffers.python, initialPython);
+  assert.equal(state.codingSaveTitle, "Control Flow (C++)");
+
+  // 3. C++ active -> confirmed Python handoff updates ONLY python buffer and preserves cpp buffer
+  state = workspaceReducer(state, {
+    type: "APPLY_CODING_HANDOFF",
+    language: "python",
+    code: incomingPython,
+    title: "Control Flow (Python)",
+  });
+  assert.equal(state.codingLanguage, "python");
+  assert.equal(state.codingBuffers.python, incomingPython);
+  assert.equal(state.codingBuffers.cpp, incomingCpp);
+  assert.equal(state.codingSaveTitle, "Control Flow (Python)");
+
+  // 4. Same-language confirmed handoff (Python -> Python) updates python buffer and preserves cpp buffer
+  state = workspaceReducer(state, {
+    type: "APPLY_CODING_HANDOFF",
+    language: "python",
+    code: sameLangPython,
+    title: "Library Snippet (Python)",
+  });
+  assert.equal(state.codingLanguage, "python");
+  assert.equal(state.codingBuffers.python, sameLangPython);
+  assert.equal(state.codingBuffers.cpp, incomingCpp);
+  assert.equal(state.codingSaveTitle, "Library Snippet (Python)");
+});

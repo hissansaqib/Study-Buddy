@@ -41,6 +41,7 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setCodingDrawerMaximized: (maximized: boolean) => void;
   setCodingLanguage: (language: CodingLanguage) => void;
   setCodingCode: (language: CodingLanguage, code: string) => void;
+  applyCodingHandoff: (handoff: { language_slug: CodingLanguage; code: string; title: string }) => void;
   setCodingStdin: (stdin: string) => void;
   setCodingSaveTitle: (title: string) => void;
   setMobileNavOpen: (open: boolean) => void;
@@ -204,6 +205,18 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
     dispatch({ type: "SET_CODING_CODE", language, code });
   }, []);
 
+  const applyCodingHandoff = useCallback(
+    (handoff: { language_slug: CodingLanguage; code: string; title: string }) => {
+      dispatch({
+        type: "APPLY_CODING_HANDOFF",
+        language: handoff.language_slug,
+        code: handoff.code,
+        title: handoff.title,
+      });
+    },
+    [],
+  );
+
   const setCodingStdin = useCallback((stdin: string) => {
     dispatch({ type: "SET_CODING_STDIN", stdin });
   }, []);
@@ -242,6 +255,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setCodingDrawerMaximized,
       setCodingLanguage,
       setCodingCode,
+      applyCodingHandoff,
       setCodingStdin,
       setCodingSaveTitle,
       setMobileNavOpen,
@@ -268,6 +282,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setCodingDrawerMaximized,
       setCodingLanguage,
       setCodingCode,
+      applyCodingHandoff,
       setCodingStdin,
       setCodingSaveTitle,
       setMobileNavOpen,

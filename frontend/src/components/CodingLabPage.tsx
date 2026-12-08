@@ -21,7 +21,8 @@ interface CodingLabPageProps {
   language?: CodingLanguage;
   onLanguageChange?: (language: CodingLanguage) => void;
   code?: string;
-  onCodeChange?: (code: string) => void;
+  onCodeChange?: (code: string, language?: CodingLanguage) => void;
+  onApplyHandoff?: (handoff: CodingLabHandoff) => void;
   stdin?: string;
   onStdinChange?: (stdin: string) => void;
   saveTitle?: string;
@@ -45,6 +46,7 @@ export function CodingLabPage({
   onLanguageChange,
   code: controlledCode,
   onCodeChange,
+  onApplyHandoff,
   stdin: controlledStdin,
   onStdinChange,
   saveTitle: controlledSaveTitle,
@@ -76,11 +78,10 @@ export function CodingLabPage({
 
   const updateCode = (nextCode: string, targetLang: CodingLanguage = languageSlug) => {
     if (onCodeChange) {
-      onCodeChange(nextCode);
+      onCodeChange(nextCode, targetLang);
     } else {
       setInternalCode(nextCode);
     }
-    void targetLang;
   };
 
   const updateStdin = (nextStdin: string) => {
@@ -106,36 +107,36 @@ export function CodingLabPage({
   const [savingToLib, setSavingToLib] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
+  const applyHandoffTarget = (handoff: CodingLabHandoff) => {
+    if (onApplyHandoff) {
+      onApplyHandoff(handoff);
+    } else {
+      if (onLanguageChange) {
+        onLanguageChange(handoff.language_slug);
+      } else {
+        setInternalLanguage(handoff.language_slug);
+      }
+      updateCode(handoff.code, handoff.language_slug);
+      updateSaveTitle(handoff.title);
+    }
+    setResult(null);
+    setExecError(null);
+  };
+
   useEffect(() => {
     if (!handoffCode) return;
     const isDirty = code.trim().length > 0 && code !== CODING_STARTER_CODE[languageSlug];
     if (isDirty) {
       setPendingConfirmHandoff(handoffCode);
     } else {
-      if (onLanguageChange) {
-        onLanguageChange(handoffCode.language_slug);
-      } else {
-        setInternalLanguage(handoffCode.language_slug);
-      }
-      updateCode(handoffCode.code, handoffCode.language_slug);
-      updateSaveTitle(handoffCode.title);
-      setResult(null);
-      setExecError(null);
+      applyHandoffTarget(handoffCode);
       onConsumeHandoff?.();
     }
   }, [handoffCode]);
 
   const confirmReplaceWithHandoff = () => {
     if (!pendingConfirmHandoff) return;
-    if (onLanguageChange) {
-      onLanguageChange(pendingConfirmHandoff.language_slug);
-    } else {
-      setInternalLanguage(pendingConfirmHandoff.language_slug);
-    }
-    updateCode(pendingConfirmHandoff.code, pendingConfirmHandoff.language_slug);
-    updateSaveTitle(pendingConfirmHandoff.title);
-    setResult(null);
-    setExecError(null);
+    applyHandoffTarget(pendingConfirmHandoff);
     setPendingConfirmHandoff(null);
     onConsumeHandoff?.();
   };
