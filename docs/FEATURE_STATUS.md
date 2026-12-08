@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-06` Complete — Hardened Podman Sandbox & Java 25 LTS Integration)  
-**Last Updated:** `2026-12-08` (`WS-06-T03`)
+**Current Phase:** `WS-07` Complete — Final Integration, Regression & Release Hardening (MVP Release Baseline)  
+**Last Updated:** `2026-12-08` (`WS-07`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -138,24 +138,25 @@
 | `WS-06-T01` | Sandbox infrastructure assessment & Java integration plan | **Verified** | Read-only host inspection, `ContainerExecutionAdapter` audit (8 gaps), WSL2+Podman recommendation, and Java 25 LTS plan (`docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/WS06_JAVA_INTEGRATION_PLAN.md`) |
 | `WS-06-T02` | Install & configure WSL2 + Podman sandbox on `D:` | **Verified** | WSL `3.0.5.0`, Podman `5.8.10` (`rootful` VM on `D:\Podman\wsldist\podman-machine-default`, `.wslconfig` `2GB`/`2 CPU`), digest-pinned `python:3.12-slim`/`gcc:14`/`eclipse-temurin:25-jdk`, cgroup v2/network/non-root/DrvFs & Ollama coexistence verified |
 | `WS-06-T03` | Harden sandbox execution & integrate Java 25 LTS | **PASS** | Hardened `ContainerExecutionAdapter` (`Semaphore(1)`, `rm -f -t 0`, single-compile `execute_batch`, digest pinning in `config.py`), `0012_java_language_support`, Java curriculum/challenges, 3-language cross-language/analytics/revision/profile isolation, `@codemirror/lang-java` + unified workspace UI; `216` backend (`1` skipped), `54/54` frontend, `tsc -b && vite build`, live Podman (Py/C++/Java), & live Chrome verified; **WS-06 — CLOSED** |
+| `WS-07` | Final Integration, Regression & Release Hardening | **PASS (MVP Release Baseline)** | Fixed sandbox `BaseException` cancellation cleanup, Coding Lab `language_slug`/`execution_result` attribution, & partial-image practical challenge handling; added `test_ws07_final_hardening.py` (`5/5`); polished `CodingLabPage`, `SettingsPage` (`id`/`name`/`htmlFor` + `<details>`), & `WorkspaceHomeView`; `221` backend (`220` passed, `1` skipped), `54/54` frontend, `tsc -b && vite build`, active DB backup/disposable restore, live Podman (Py/C++/Java) + Ollama coexistence, & live Chrome populated-data verification passed |
 
-## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
+## Learning Modules (17 Consolidated Modules — WS-07 MVP Release Audit)
 | # | Module | Status | Notes |
 |---|---|---|---|
-| 1 | Dashboard (`/`) | **Deferred / Placeholder** | Shell route `/` only; consolidated Dashboard (Phase 19) not yet implemented |
-| 2 | Local AI Engine (`/api/ai/*`) | **Implemented (Live Ollama Unverified)** | `OllamaProvider`, `ai_admission`, `PromptTemplateRegistry`, provenance & diagnostics; verified via mocked provider & deterministic fallbacks |
-| 3 | AI Concept Tutor (`/tutor`) | **Implemented (Live Ollama Unverified)** | Concept explanation & lecture generation; automated unit/API/frontend tests passing |
-| 4 | Permanent Topic Chats (`/chat-history`) | **Implemented (Live Ollama Unverified)** | Persistent conversations & summaries; automated tests passing |
-| 5 | Temporary AI Chat (`/temp-chat`) | **Implemented (Live Ollama Unverified)** | Ephemeral in-memory chat + explicit insight extraction; automated tests passing |
-| 6 | Learning Profile (`/profile`) | **Implemented & Automated-Tested** | Deterministic derivation, 8 skill dimensions, concept mastery, recurring mistakes, snapshots |
-| 7 | Personalization Engine (`/recommendations`) | **Implemented & Automated-Tested** | 5-tier deterministic recommendations + optional local AI explanation |
-| 8 | Assessment Center (`/assessments`) | **Implemented & Live-Verified (WS-04 / WS-05)** | Canonical-first MCQs, curated-only Output Prediction, & Practical Coding Challenges in Coding Lab Drawer |
-| 9 | Hint System (`/tutor`, `/coding-lab`) | **Implemented (Live Ollama Unverified)** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
-| 10 | Coding Lab (`/coding-lab`) | **Implemented & Live-Verified (Sandbox + Java 25)** | CodeMirror 6 (`Python`, `C++20`, `Java 25`) + hardened `ContainerExecutionAdapter` (WSL2/Podman on `D:`) + Practical Challenges |
-| 11 | AI Code Analyzer | **Deferred / Post-MVP** | Not yet implemented |
-| 12 | Personal Code Library (`/code-library`) | **Implemented & Automated-Tested** | SQLite `code_library_entries`, CRUD API, Coding Lab save/load handoff |
-| 13 | Cross-Language Learning (`/cross-language`) | **Implemented & Live-Verified** | Pairwise Python 3.12 ↔ C++20 ↔ Java 25 comparison, separated mastery, Coding Lab handoff |
-| 14 | Quick Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | Canonical sheets, separated mastery, neutral activity logging, deterministic fallback |
-| 15 | Personalized Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | 5-tier queue, 24h cooldown, progressive refresh, optional local AI explain |
-| 16 | Learning Analytics (`/analytics`) | **Implemented & Automated-Tested** | Read-only windowed activity, separated Python/C++, theory vs. practice, trends |
-| 17 | Settings and Preferences (`/settings`) | **Implemented & Automated-Tested** | Student identity/preferences, read-only runtime status, AI test, backup, reset |
+| 1 | Today's Focus / Workspace Home (`/`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Unified 3-pane workspace landing view (`WorkspaceHomeView`) with server-computed recommendations, due revision queue, & non-blocking AI status; redundant per-card button removed in `WS-07` |
+| 2 | Local AI Engine (`/api/ai/*`) | **Implemented · Automated-Tested · Live-Runtime Verified (Ollama)** | `OllamaProvider` (`qwen2.5-coder:7b`), `AIAdmissionController(max_active=1)`, `PromptTemplateRegistry`, provenance & privacy-safe diagnostics; live Ollama verified |
+| 3 | AI Concept Tutor (`/tutor`) | **Implemented · Automated-Tested · Live-Runtime & Browser Verified** | Concept explanation, lecture generation, open-topic & canonical workflows, prerequisite readiness banner; verified in live Chrome |
+| 4 | Permanent Topic Chats (`/chat-history`, Left Panel) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Persistent conversations, search/language filters, inline rename, explicit concept confirmation & summaries |
+| 5 | Temporary AI Chat (`/temp-chat`, Right Panel) | **Implemented · Automated-Tested · Live-Runtime & Browser Verified** | Ephemeral in-memory chat + explicit insight approval; verified zero SQLite/log/browser-storage leakage in live Chrome |
+| 6 | Learning Profile (`/profile`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Deterministic derivation, 8 skill dimensions, separated Conceptual/Python/C++/Java mastery, recurring mistakes, snapshots |
+| 7 | Personalization Engine (`/recommendations`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | 5-tier deterministic recommendations + optional local AI explanation & deterministic fallback |
+| 8 | Assessment Center (`/assessments`) | **Implemented · Automated-Tested · Live-Runtime & Browser Verified** | Canonical-first MCQs, curated-only Output Prediction, Practical Coding Challenges, pre-submission key hiding |
+| 9 | Hint System (`/tutor`, `/coding-lab`, Right Panel) | **Implemented · Automated-Tested · Browser Verified** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
+| 10 | Coding Lab (`/coding-lab`, Coding Drawer) | **Implemented · Automated-Tested · Live-Runtime & Browser Verified (Podman)** | CodeMirror 6 (`Python 3.12`, `C++20`, `Java 25`) + hardened `ContainerExecutionAdapter` (WSL2/Podman on `D:`) + Practical Challenges; `WS-07` fixed `language_slug` attribution |
+| 11 | AI Code Analyzer | **Deferred / Post-MVP** | Explicitly deferred per `WS-07` scope; not implemented |
+| 12 | Personal Code Library (`/code-library`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | SQLite `code_library_entries`, CRUD API (Python/C++/Java), Coding Lab save/load handoff |
+| 13 | Cross-Language Learning (`/cross-language`) | **Implemented · Automated-Tested · Live-Runtime & Browser Verified** | Pairwise Python 3.12 ↔ C++20 ↔ Java 25 comparison, separated mastery, deterministic fallback, Coding Lab handoff |
+| 14 | Quick Revision (`/revision`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Canonical sheets, separated mastery, neutral activity logging, deterministic fallback |
+| 15 | Personalized Revision (`/revision`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | 5-tier queue, 24h cooldown, progressive refresh, optional local AI explain |
+| 16 | Learning Analytics (`/analytics`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Read-only windowed activity, separated Conceptual/Python/C++/Java, theory vs. practice, trends |
+| 17 | Settings and Preferences (`/settings`) | **Implemented · Automated-Tested · Browser Verified (Populated Data)** | Student identity/preferences (reload-persisted), collapsible optional storage directories, read-only runtime status, AI test, backup, reset |

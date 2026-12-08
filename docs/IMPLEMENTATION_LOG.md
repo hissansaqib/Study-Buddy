@@ -1258,3 +1258,17 @@ Chronological, append-only record of implementation tasks.
   - Frontend suite & build: `54/54` passing; `tsc -b && vite build` (`94` modules, `9.51s`).
   - Live Podman (`ContainerExecutionAdapter`): Python, C++20, and Java 25 pass/compile_error/runtime_error/timeout + `0` orphan cleanup + single-compile batch + Ollama coexistence passed.
   - Live Chrome: Verified unified workspace, independent Java buffer, Java challenges & hidden-test privacy, pairwise Cross-Language, Assessments, Code Library, Analytics, responsive viewports, and keyboard accessibility.
+
+### WS-07 — Final Integration, Regression & Release Hardening
+- **Status**: Complete (**WS-07 — PASS; MVP Release Baseline Established**)
+- **Changes**:
+  - **Sandbox & Backend Hardening**: Updated `ContainerExecutionAdapter._run_subprocess()` (`backend/app/services/execution_adapter.py`) to catch `BaseException` so `asyncio.CancelledError`/`KeyboardInterrupt` trigger `proc.kill()`, `podman rm -f -t 0`, thread joins, and semaphore release. Fixed `execute_coding_lab()` (`backend/app/services/coding_lab_service.py`) to pass `language_slug=req.language_slug`, `evidence_origin="execution_result"`, and a language-safe `topic_id` guard. Updated `submit_challenge_solution()` (`backend/app/services/practical_challenge_service.py`) to fail closed with `draft_unexecuted` when a requested language image is missing from `sandbox.supported_languages`.
+  - **Hardening & Regression Tests**: Created `backend/tests/test_ws07_final_hardening.py` (`5/5` passing) covering `base -> 0012` / `0012 -> 0008 -> 0012` migrations, seeding idempotency, fail-closed `0012` guard, populated backup/restore + tamper/overwrite rejection, `BaseException` cancellation & orphan cleanup, Coding Lab language attribution, partial-image challenge handling, Temporary Chat privacy, open-topic/revision mastery non-inflation, and hidden-answer protection.
+  - **Frontend Usability & Accessibility**: Updated `CodingLabPage.tsx` subtitle to include Python 3.12, C++20, and Java 25; added `id`/`name`/`htmlFor` associations and collapsible `<details>` for optional storage directories in `SettingsPage.tsx`; removed the redundant per-card `"Full Sheet"` button in `WorkspaceHomeView.tsx`.
+  - **Documentation**: Reconciled `docs/FEATURE_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+- **Verification**:
+  - Active DB (`study_buddy.db`, `0012_java_language_support`) backed up (`study_buddy_backup_20261208T133914Z.zip`, `50128` bytes), SHA-256 verified, restored into disposable dir, and confirmed unmodified post-verification.
+  - Full backend suite: `Ran 221 tests in 224.433s — OK (skipped=1)`.
+  - Frontend suite & build: `54/54` passing (`808.21ms`); `tsc -b && vite build` (`94` modules, `8.38s`).
+  - Live Podman + Ollama: Python (`953ms`), C++ (`766ms`), Java (`984ms`), errors, timeout (`0` orphans), `--network=none`, `--read-only`, `execute_batch()`, and Ollama `qwen2.5-coder:7b` (`ready`, `12.76s`) passed.
+  - Live Chrome (populated disposable `ws07_demo.db`): Verified all 16 implemented modules, live Podman execution in all 3 languages, live Ollama temp chat, reload-persisted Settings, responsive viewports (`1440x900`, `1024x768`, `390x844`), keyboard focus, and `0` unexpected 4xx/5xx API requests across `102` calls.
