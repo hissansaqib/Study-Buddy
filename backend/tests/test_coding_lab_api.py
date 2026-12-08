@@ -99,7 +99,7 @@ class CodingLabApiTests(unittest.TestCase):
     def test_validation_mocked_execution_idempotency_and_language_separation(self) -> None:
         self._create_student()
         with self.assertRaises(ValidationError):
-            CodingLabExecuteRequest(language_slug="java", code="class X {}")  # type: ignore[arg-type]
+            CodingLabExecuteRequest(language_slug="ruby", code="puts 1")  # type: ignore[arg-type]
 
         with self.SessionLocal() as db:
             with patch(

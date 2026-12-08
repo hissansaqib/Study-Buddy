@@ -23,7 +23,7 @@ RevisionFallbackReason = Literal[
 class RevisionMasterySlot(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scope: Literal["conceptual", "python", "cpp"]
+    scope: Literal["conceptual", "python", "cpp", "java"]
     language_slug: LanguageSlug | None = None
     mastery_state: str = "insufficient_evidence"
     mastery_score: float | None = None
@@ -48,9 +48,11 @@ class RevisionPersonalizationContext(BaseModel):
     conceptual_mastery: RevisionMasterySlot
     python_mastery: RevisionMasterySlot
     cpp_mastery: RevisionMasterySlot
+    java_mastery: RevisionMasterySlot | None = None
     recurring_mistakes_conceptual: list[RevisionRecurringMistake] = Field(default_factory=list)
     recurring_mistakes_python: list[RevisionRecurringMistake] = Field(default_factory=list)
     recurring_mistakes_cpp: list[RevisionRecurringMistake] = Field(default_factory=list)
+    recurring_mistakes_java: list[RevisionRecurringMistake] = Field(default_factory=list)
 
 
 class RevisionCatalogItem(BaseModel):
@@ -71,6 +73,7 @@ class RevisionCatalogItem(BaseModel):
     conceptual_mastery: RevisionMasterySlot
     python_mastery: RevisionMasterySlot
     cpp_mastery: RevisionMasterySlot
+    java_mastery: RevisionMasterySlot | None = None
 
 
 class RevisionCatalogResponse(BaseModel):

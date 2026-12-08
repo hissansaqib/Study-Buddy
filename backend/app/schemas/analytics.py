@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 AnalyticsWindow = Literal["7d", "30d", "90d", "all"]
-AnalyticsLanguageScope = Literal["conceptual", "python", "cpp"]
+AnalyticsLanguageScope = Literal["conceptual", "python", "cpp", "java"]
 TrendStatus = Literal["available", "insufficient_history"]
 EvidenceTrendStatus = Literal["improving", "declining", "stable", "insufficient_evidence"]
 

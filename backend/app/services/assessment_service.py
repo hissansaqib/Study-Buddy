@@ -394,7 +394,9 @@ def _generate_ai_mcq(
 ) -> tuple[GeneratedMCQCandidate, dict[str, Any]]:
     provider = llm_provider or OllamaProvider()
     tmpl = prompt_registry.get("assessment_mcq_generate", version=1)
-    lang_label = {"python": "Python 3.12", "cpp": "C++20"}.get(language_slug or "", "language-neutral programming")
+    lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}.get(
+        language_slug or "", "language-neutral programming"
+    )
     prompt = tmpl.render(
         topic_title=topic_title,
         language=lang_label,
@@ -493,7 +495,7 @@ def create_assessment_session(
             raise AssessmentNotFoundError("Conversation not found.")
         if conversation.topic_id and not req.topic_slug:
             topic = db.execute(select(Topic).where(Topic.id == conversation.topic_id)).scalar_one_or_none()
-        if language_slug is None and conversation.language_slug in {"python", "cpp"}:
+        if language_slug is None and conversation.language_slug in {"python", "cpp", "java"}:
             language_slug = conversation.language_slug  # type: ignore[assignment]
         if custom_topic_title is None and conversation.topic_id is None:
             custom_topic_title = conversation.custom_topic_title or conversation.title
@@ -508,7 +510,7 @@ def create_assessment_session(
             lang = db.execute(
                 select(ProgrammingLanguage).where(ProgrammingLanguage.id == topic.language_id)
             ).scalar_one_or_none()
-            if lang and lang.slug in {"python", "cpp"}:
+            if lang and lang.slug in {"python", "cpp", "java"}:
                 language_slug = lang.slug  # type: ignore[assignment]
 
     if req.concept_slug:

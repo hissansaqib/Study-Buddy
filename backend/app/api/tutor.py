@@ -342,7 +342,7 @@ def generate_lecture(
         topic_id=topic.id if topic else None,
         conversation_id=conv.id if conv else None,
         custom_topic_title=None if topic else cleaned_custom,
-        language_slug=effective_lang if effective_lang in ("python", "cpp") else None,
+        language_slug=effective_lang if effective_lang in ("python", "cpp", "java") else None,
         confirmed_concept_slugs=confirmed_concepts,
         custom_concept_labels=custom_labels,
         difficulty_level=payload.difficulty_level,
@@ -387,7 +387,7 @@ def get_saved_lectures(
 def get_conversations(
     topic_slug: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
-    language_slug: Annotated[Literal["python", "cpp"] | None, Query()] = None,
+    language_slug: Annotated[Literal["python", "cpp", "java"] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),

@@ -97,9 +97,9 @@ class CodeLibraryModelsAndMigrationTests(unittest.TestCase):
 
             bad_lang = CodeLibraryEntry(
                 student_id=student.id,
-                title="Java",
-                language_slug="java",
-                code="class A {}",
+                title="Ruby",
+                language_slug="ruby",
+                code="puts 1",
             )
             db.add(bad_lang)
             with self.assertRaises(IntegrityError):

@@ -12,7 +12,7 @@ class CodingLabStatusResponse(BaseModel):
 
 
 class CodingLabExecuteRequest(BaseModel):
-    language_slug: Literal["python", "cpp"]
+    language_slug: Literal["python", "cpp", "java"]
     code: str = Field(min_length=1, max_length=32768)
     stdin: str = Field(default="", max_length=4096)
     topic_slug: str | None = Field(default=None, max_length=120)

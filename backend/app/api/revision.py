@@ -36,7 +36,7 @@ from app.services.revision_service import (
 
 router = APIRouter(prefix="/api/revision", tags=["revision"])
 
-CatalogLanguageFilter = Literal["conceptual", "python", "cpp"]
+CatalogLanguageFilter = Literal["conceptual", "python", "cpp", "java"]
 
 
 def _require_student(db: Session):

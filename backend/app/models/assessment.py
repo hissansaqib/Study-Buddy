@@ -29,7 +29,7 @@ class AssessmentSession(Base):
             name="ck_assessment_sessions_status",
         ),
         CheckConstraint(
-            "language_slug IS NULL OR language_slug IN ('python', 'cpp')",
+            "language_slug IS NULL OR language_slug IN ('python', 'cpp', 'java')",
             name="ck_assessment_sessions_language_slug",
         ),
         CheckConstraint(
@@ -100,7 +100,7 @@ class AssessmentItem(Base):
             name="ck_assessment_items_source_type",
         ),
         CheckConstraint(
-            "language_slug IS NULL OR language_slug IN ('python', 'cpp')",
+            "language_slug IS NULL OR language_slug IN ('python', 'cpp', 'java')",
             name="ck_assessment_items_language_slug",
         ),
         UniqueConstraint("session_id", "item_index", name="uq_assessment_items_session_index"),

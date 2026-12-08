@@ -12,7 +12,7 @@ FallbackReason = Literal[
     "ai_timeout",
     "ai_invalid_output",
 ]
-MasteryScope = Literal["conceptual", "python", "cpp"]
+MasteryScope = Literal["conceptual", "python", "cpp", "java"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
 ExplanationStyle = Literal["concise", "step_by_step", "example_first", "analogy_rich"]
 
@@ -91,8 +91,9 @@ class DifferenceItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     aspect: str = Field(min_length=1, max_length=120)
-    python: str = Field(min_length=1, max_length=1000)
-    cpp: str = Field(min_length=1, max_length=1000)
+    python: str = Field(default="", max_length=1000)
+    cpp: str = Field(default="", max_length=1000)
+    java: str = Field(default="", max_length=1000)
 
 
 class LanguageComparisonPanel(BaseModel):
@@ -122,34 +123,6 @@ class CrossLanguageAIOutput(BaseModel):
     cpp_common_mistakes: list[CommonMistakeItem] = Field(default_factory=list, max_length=10)
     syntax_differences: list[DifferenceItem] = Field(default_factory=list, max_length=15)
     semantic_differences: list[DifferenceItem] = Field(default_factory=list, max_length=15)
-
-
-class CrossLanguageTransferItem(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    concept_slug: str = Field(min_length=1, max_length=120)
-    concept_title: str = Field(min_length=1, max_length=200)
-    mapping_status: MappingStatus
-    transfer_eligible: bool
-    source_language: LanguageSlug
-    target_language: LanguageSlug
-    source_topic_slug: str | None = None
-    target_topic_slug: str | None = None
-    conceptual_mastery: LanguageMasterySummary
-    source_language_mastery: LanguageMasterySummary
-    target_language_mastery: LanguageMasterySummary
-    already_understood_summary: str
-    target_practice_focus: str
-    key_differences: list[str] = Field(default_factory=list)
-
-
-class CrossLanguageTransferResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    source_language: LanguageSlug
-    target_language: LanguageSlug
-    topic_slug: str | None = None
-    items: list[CrossLanguageTransferItem] = Field(default_factory=list)
 
 
 class PersonalizationContextSummary(BaseModel):

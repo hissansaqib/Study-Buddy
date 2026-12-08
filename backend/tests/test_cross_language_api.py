@@ -160,7 +160,7 @@ class TestCrossLanguageAPI(unittest.TestCase):
             CrossLanguageCompareRequest.model_validate(
                 {
                     "concept_slug": "concept-variables-and-data-types",
-                    "source_language": "java",
+                    "source_language": "ruby",
                     "target_language": "cpp",
                 }
             )

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.ai import AIProvenance
 from app.schemas.revision import RevisionAISource, RevisionFallbackReason, RevisionTargetType
 
-LanguageScope = Literal["conceptual", "python", "cpp"]
+LanguageScope = Literal["conceptual", "python", "cpp", "java"]
 PersonalizedFocusMode = Literal[
     "mistake_remediation",
     "conceptual_review",

@@ -17,7 +17,7 @@ class CodeLibraryEntry(Base):
     __tablename__ = "code_library_entries"
     __table_args__ = (
         CheckConstraint(
-            "language_slug IN ('python', 'cpp')",
+            "language_slug IN ('python', 'cpp', 'java')",
             name="ck_code_library_language_slug",
         ),
         CheckConstraint(

@@ -18,7 +18,9 @@ AITaskFamily = Literal[
 ]
 
 ValidationStatus = Literal["valid", "invalid", "error"]
-LanguageSlug = Literal["cpp", "python"]
+LanguageSlug = Literal["python", "cpp", "java"]
+MasteryScope = Literal["conceptual", "python", "cpp", "java"]
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("python", "cpp", "java")
 
 
 class AIProvenance(BaseModel):

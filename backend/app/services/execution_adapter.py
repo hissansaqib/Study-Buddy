@@ -7,19 +7,32 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from typing import Literal, Protocol
+
+from app.config import settings
 
 MAX_CODE_BYTES = 32_768
 MAX_STDIN_BYTES = 4_096
 MAX_OUTPUT_CHARS = 65_536
 COMPILE_TIMEOUT_SECONDS = 10.0
 RUN_TIMEOUT_SECONDS = 5.0
+JAVA_COMPILE_TIMEOUT_SECONDS = 15.0
+JAVA_RUN_TIMEOUT_SECONDS = 6.0
 CONTAINER_MEMORY = "256m"
+JAVA_CONTAINER_MEMORY = "384m"
 CONTAINER_CPUS = "1.0"
 CONTAINER_PIDS_LIMIT = "64"
+JAVA_CONTAINER_PIDS_LIMIT = "128"
+NON_ROOT_USER = "65534:65534"
+CONTAINER_LABEL = "study_buddy.exec=true"
+RUNTIME_PROBE_TIMEOUT_SECONDS = 5.0
+WINDOWS_PODMAN_FALLBACK = Path(r"C:\Program Files\RedHat\Podman\podman.exe")
 
-CPP_IMAGE = "gcc:14"
-PYTHON_IMAGE = "python:3.12-slim"
+SUPPORTED_EXECUTION_LANGUAGES: tuple[str, ...] = ("python", "cpp", "java")
+
+# Module-level sequential execution gate (1 container execution at a time on 15.70 GiB host).
+_EXECUTION_SEMAPHORE = threading.Semaphore(1)
 
 ExecutionStatus = Literal[
     "passed",
@@ -69,7 +82,7 @@ class ExecutionAdapter(Protocol):
 
 
 def validate_execution_request(req: ExecutionRequest) -> None:
-    if req.language_slug not in ("python", "cpp"):
+    if req.language_slug not in SUPPORTED_EXECUTION_LANGUAGES:
         raise ExecutionValidationError(f"Unsupported language: {req.language_slug}")
     if not req.code or not req.code.strip():
         raise ExecutionValidationError("Source code must not be empty.")
@@ -90,116 +103,424 @@ def _truncate_output(text: str | bytes | None) -> str:
 class ContainerExecutionAdapter:
     """Out-of-process container execution adapter (Podman preferred, Docker alternative)."""
 
-    def __init__(self, *, runtime_override: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        runtime_override: str | None = None,
+        semaphore: threading.Semaphore | None = None,
+    ) -> None:
         self._runtime_override = runtime_override
+        self._semaphore = semaphore or _EXECUTION_SEMAPHORE
 
     def _detect_runtime(self) -> str | None:
         if self._runtime_override is not None:
             return self._runtime_override or None
-        for candidate in ("podman", "docker"):
-            if shutil.which(candidate):
-                return candidate
+        if settings.sandbox_runtime:
+            return settings.sandbox_runtime
+        podman_path = shutil.which("podman")
+        if podman_path:
+            return podman_path
+        if WINDOWS_PODMAN_FALLBACK.exists():
+            return str(WINDOWS_PODMAN_FALLBACK)
+        docker_path = shutil.which("docker")
+        if docker_path:
+            return docker_path
         return None
 
-    def check_status(self) -> SandboxStatus:
-        runtime = self._detect_runtime()
-        limits = {
+    def _image_for_language(self, language_slug: str) -> str:
+        if language_slug == "python":
+            return settings.sandbox_python_image
+        if language_slug == "cpp":
+            return settings.sandbox_cpp_image
+        if language_slug == "java":
+            return settings.sandbox_java_image
+        raise ExecutionValidationError(f"Unsupported language: {language_slug}")
+
+    def _limits_summary(self) -> dict[str, object]:
+        return {
             "max_code_bytes": MAX_CODE_BYTES,
             "max_stdin_bytes": MAX_STDIN_BYTES,
             "compile_timeout_seconds": COMPILE_TIMEOUT_SECONDS,
             "run_timeout_seconds": RUN_TIMEOUT_SECONDS,
+            "java_compile_timeout_seconds": JAVA_COMPILE_TIMEOUT_SECONDS,
+            "java_run_timeout_seconds": JAVA_RUN_TIMEOUT_SECONDS,
             "memory": CONTAINER_MEMORY,
+            "java_memory": JAVA_CONTAINER_MEMORY,
             "cpus": CONTAINER_CPUS,
             "pids_limit": int(CONTAINER_PIDS_LIMIT),
+            "java_pids_limit": int(JAVA_CONTAINER_PIDS_LIMIT),
             "network": "none",
+            "read_only": True,
+            "non_root_user": NON_ROOT_USER,
         }
+
+    def _probe_runtime_ready(self, runtime: str) -> tuple[bool, str]:
+        try:
+            proc = subprocess.run(
+                [runtime, "info", "--format", "{{.Host.OCIRuntime.Name}}"],
+                capture_output=True,
+                text=True,
+                timeout=RUNTIME_PROBE_TIMEOUT_SECONDS,
+                shell=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return False, f"Container runtime '{runtime}' is not responsive ({type(exc).__name__})."
+        if proc.returncode != 0:
+            return False, f"Container runtime '{runtime}' daemon/machine is not running."
+        return True, "ok"
+
+    def _probe_image_exists(self, runtime: str, image: str) -> bool:
+        try:
+            proc = subprocess.run(
+                [runtime, "image", "exists", image],
+                capture_output=True,
+                text=True,
+                timeout=RUNTIME_PROBE_TIMEOUT_SECONDS,
+                shell=False,
+            )
+            return proc.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+    def check_status(self) -> SandboxStatus:
+        runtime = self._detect_runtime()
+        limits = self._limits_summary()
         if runtime is None:
             return SandboxStatus(
                 available=False,
                 runtime=None,
                 reason="No hardened container runtime (podman/docker) is installed on this host.",
-                supported_languages=("python", "cpp"),
+                supported_languages=(),
                 limits=limits,
             )
+
+        ready, reason = self._probe_runtime_ready(runtime)
+        if not ready:
+            return SandboxStatus(
+                available=False,
+                runtime=runtime,
+                reason=reason,
+                supported_languages=(),
+                limits=limits,
+            )
+
+        available_langs = tuple(
+            lang
+            for lang in SUPPORTED_EXECUTION_LANGUAGES
+            if self._probe_image_exists(runtime, self._image_for_language(lang))
+        )
+        if not available_langs:
+            return SandboxStatus(
+                available=False,
+                runtime=runtime,
+                reason="Required digest-pinned sandbox runtime images are not cached locally.",
+                supported_languages=(),
+                limits=limits,
+            )
+
         return SandboxStatus(
             available=True,
             runtime=runtime,
-            reason=f"Container runtime '{runtime}' detected.",
-            supported_languages=("python", "cpp"),
+            reason=f"Hardened container runtime '{runtime}' ready ({', '.join(available_langs)}).",
+            supported_languages=available_langs,
             limits=limits,
         )
 
-    def _base_container_cmd(self, runtime: str, workspace_dir: Path, image: str) -> list[str]:
-        return [
+    def _new_container_name(self) -> str:
+        return f"sb_exec_{uuid.uuid4().hex[:12]}"
+
+    def _base_container_cmd(
+        self,
+        runtime: str,
+        container_name: str,
+        image: str,
+        *,
+        mounts: list[str],
+        memory: str = CONTAINER_MEMORY,
+        pids_limit: str = CONTAINER_PIDS_LIMIT,
+    ) -> list[str]:
+        cmd = [
             runtime,
             "run",
             "--rm",
             "-i",
+            "--name",
+            container_name,
+            "--label",
+            CONTAINER_LABEL,
             "--network=none",
             "--read-only",
             "--cap-drop=ALL",
-            f"--memory={CONTAINER_MEMORY}",
+            "--security-opt=no-new-privileges:true",
+            f"--memory={memory}",
+            f"--memory-swap={memory}",
             f"--cpus={CONTAINER_CPUS}",
-            f"--pids-limit={CONTAINER_PIDS_LIMIT}",
-            "--user=65534:65534",
+            f"--pids-limit={pids_limit}",
+            f"--user={NON_ROOT_USER}",
             "--tmpfs",
-            "/tmp:rw,exec,nosuid,size=64m",
-            "-v",
-            f"{workspace_dir.resolve()}:/workspace:ro",
-            image,
+            "/tmp:rw,noexec,nosuid,size=64m",
         ]
+        for mount in mounts:
+            cmd.extend(["-v", mount])
+        cmd.append(image)
+        return cmd
+
+    def _force_remove_container(self, runtime: str, container_name: str) -> None:
+        try:
+            subprocess.run(
+                [runtime, "rm", "-f", "-t", "0", container_name],
+                capture_output=True,
+                text=True,
+                timeout=RUNTIME_PROBE_TIMEOUT_SECONDS,
+                shell=False,
+            )
+        except Exception:
+            pass
+
+    def cleanup_orphan_containers(self) -> int:
+        runtime = self._detect_runtime()
+        if runtime is None:
+            return 0
+        try:
+            listed = subprocess.run(
+                [runtime, "ps", "-a", "--filter", f"label={CONTAINER_LABEL}", "--format", "{{.Names}}"],
+                capture_output=True,
+                text=True,
+                timeout=RUNTIME_PROBE_TIMEOUT_SECONDS,
+                shell=False,
+            )
+        except Exception:
+            return 0
+        if listed.returncode != 0:
+            return 0
+        names = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+        for name in names:
+            self._force_remove_container(runtime, name)
+        return len(names)
 
     def execute(self, req: ExecutionRequest) -> ExecutionResult:
         validate_execution_request(req)
-        runtime = self._detect_runtime()
-        if runtime is None:
-            return ExecutionResult(
-                status="sandbox_unavailable",
-                stdout="",
-                stderr="",
-                exit_code=None,
-                duration_ms=0,
-                error_message="Execution sandbox is unavailable (WSL2/Podman/Docker not installed).",
-            )
+        return self.execute_batch(req.language_slug, req.code, [req.stdin])[0]
 
-        start = time.monotonic()
-        with tempfile.TemporaryDirectory(prefix="sb_exec_") as tmp_dir:
-            workspace = Path(tmp_dir)
-            if req.language_slug == "python":
-                (workspace / "main.py").write_text(req.code, encoding="utf-8")
-                cmd = self._base_container_cmd(runtime, workspace, PYTHON_IMAGE) + [
-                    "python3",
-                    "-I",
-                    "/workspace/main.py",
+    def execute_batch(
+        self,
+        language_slug: str,
+        code: str,
+        stdins: list[str],
+    ) -> list[ExecutionResult]:
+        if not stdins:
+            stdins = [""]
+        for stdin_val in stdins:
+            validate_execution_request(ExecutionRequest(language_slug=language_slug, code=code, stdin=stdin_val))
+
+        with self._semaphore:
+            runtime = self._detect_runtime()
+            if runtime is None:
+                return [
+                    ExecutionResult(
+                        status="sandbox_unavailable",
+                        stdout="",
+                        stderr="",
+                        exit_code=None,
+                        duration_ms=0,
+                        error_message="Execution sandbox is unavailable (WSL2/Podman/Docker not installed).",
+                    )
+                    for _ in stdins
                 ]
-                return self._run_subprocess(cmd, req.stdin, RUN_TIMEOUT_SECONDS, start, stage="run")
 
-            # C++20: compile then run in single ephemeral container invocation
-            (workspace / "main.cpp").write_text(req.code, encoding="utf-8")
-            compile_cmd = self._base_container_cmd(runtime, workspace, CPP_IMAGE) + [
-                "sh",
-                "-c",
-                "g++ -std=c++20 -O2 /workspace/main.cpp -o /tmp/main",
-            ]
-            compile_res = self._run_subprocess(
-                compile_cmd,
-                "",
-                COMPILE_TIMEOUT_SECONDS,
-                start,
-                stage="compile",
-            )
-            if compile_res.status != "passed":
-                return compile_res
+            ready, reason = self._probe_runtime_ready(runtime)
+            if not ready:
+                return [
+                    ExecutionResult(
+                        status="sandbox_unavailable",
+                        stdout="",
+                        stderr="",
+                        exit_code=None,
+                        duration_ms=0,
+                        error_message=reason,
+                    )
+                    for _ in stdins
+                ]
 
-            # Note: In production container execution with a persistent volume/single-container
-            # session, /tmp/main would live inside that container; here we run a combined command
-            # for statelessness while keeping compile and run bounded.
-            run_cmd = self._base_container_cmd(runtime, workspace, CPP_IMAGE) + [
-                "sh",
-                "-c",
-                "g++ -std=c++20 -O2 /workspace/main.cpp -o /tmp/main && /tmp/main",
-            ]
-            return self._run_subprocess(run_cmd, req.stdin, RUN_TIMEOUT_SECONDS, start, stage="run")
+            image = self._image_for_language(language_slug)
+            if not self._probe_image_exists(runtime, image):
+                return [
+                    ExecutionResult(
+                        status="sandbox_unavailable",
+                        stdout="",
+                        stderr="",
+                        exit_code=None,
+                        duration_ms=0,
+                        error_message=f"Required sandbox image for '{language_slug}' is not available locally.",
+                    )
+                    for _ in stdins
+                ]
+
+            temp_kwargs: dict[str, object] = {"prefix": "sb_exec_"}
+            if settings.sandbox_temp_root:
+                Path(settings.sandbox_temp_root).mkdir(parents=True, exist_ok=True)
+                temp_kwargs["dir"] = settings.sandbox_temp_root
+
+            with tempfile.TemporaryDirectory(**temp_kwargs) as tmp_dir:  # type: ignore[arg-type]
+                root = Path(tmp_dir)
+                src_dir = root / "src"
+                build_dir = root / "build"
+                src_dir.mkdir(parents=True, exist_ok=True)
+                build_dir.mkdir(parents=True, exist_ok=True)
+
+                if language_slug == "python":
+                    (src_dir / "main.py").write_text(code, encoding="utf-8")
+                    results: list[ExecutionResult] = []
+                    for stdin_val in stdins:
+                        cname = self._new_container_name()
+                        cmd = self._base_container_cmd(
+                            runtime,
+                            cname,
+                            image,
+                            mounts=[f"{src_dir.resolve()}:/workspace:ro"],
+                            memory=CONTAINER_MEMORY,
+                            pids_limit=CONTAINER_PIDS_LIMIT,
+                        ) + ["python3", "-I", "/workspace/main.py"]
+                        results.append(
+                            self._run_subprocess(
+                                runtime,
+                                cname,
+                                cmd,
+                                stdin_val,
+                                RUN_TIMEOUT_SECONDS,
+                                time.monotonic(),
+                                stage="run",
+                            )
+                        )
+                    return results
+
+                if language_slug == "cpp":
+                    (src_dir / "main.cpp").write_text(code, encoding="utf-8")
+                    compile_name = self._new_container_name()
+                    compile_cmd = self._base_container_cmd(
+                        runtime,
+                        compile_name,
+                        image,
+                        mounts=[
+                            f"{src_dir.resolve()}:/workspace:ro",
+                            f"{build_dir.resolve()}:/build:rw",
+                        ],
+                        memory=CONTAINER_MEMORY,
+                        pids_limit=CONTAINER_PIDS_LIMIT,
+                    ) + [
+                        "g++",
+                        "-std=c++20",
+                        "-O2",
+                        "-Wall",
+                        "-Wextra",
+                        "/workspace/main.cpp",
+                        "-o",
+                        "/build/main",
+                    ]
+                    compile_res = self._run_subprocess(
+                        runtime,
+                        compile_name,
+                        compile_cmd,
+                        "",
+                        COMPILE_TIMEOUT_SECONDS,
+                        time.monotonic(),
+                        stage="compile",
+                    )
+                    if compile_res.status != "passed":
+                        return [compile_res for _ in stdins]
+
+                    results = []
+                    for stdin_val in stdins:
+                        run_name = self._new_container_name()
+                        run_cmd = self._base_container_cmd(
+                            runtime,
+                            run_name,
+                            image,
+                            mounts=[f"{build_dir.resolve()}:/build:ro"],
+                            memory=CONTAINER_MEMORY,
+                            pids_limit=CONTAINER_PIDS_LIMIT,
+                        ) + ["/build/main"]
+                        results.append(
+                            self._run_subprocess(
+                                runtime,
+                                run_name,
+                                run_cmd,
+                                stdin_val,
+                                RUN_TIMEOUT_SECONDS,
+                                time.monotonic(),
+                                stage="run",
+                            )
+                        )
+                    return results
+
+                # Java 25 LTS: compile Main.java once, then run each test case in a fresh container
+                (src_dir / "Main.java").write_text(code, encoding="utf-8")
+                compile_name = self._new_container_name()
+                compile_cmd = self._base_container_cmd(
+                    runtime,
+                    compile_name,
+                    image,
+                    mounts=[
+                        f"{src_dir.resolve()}:/workspace:ro",
+                        f"{build_dir.resolve()}:/build:rw",
+                    ],
+                    memory=JAVA_CONTAINER_MEMORY,
+                    pids_limit=JAVA_CONTAINER_PIDS_LIMIT,
+                ) + [
+                    "javac",
+                    "-J-Xmx256m",
+                    "-J-XX:ActiveProcessorCount=1",
+                    "-J-XX:+UseSerialGC",
+                    "-d",
+                    "/build",
+                    "/workspace/Main.java",
+                ]
+                compile_res = self._run_subprocess(
+                    runtime,
+                    compile_name,
+                    compile_cmd,
+                    "",
+                    JAVA_COMPILE_TIMEOUT_SECONDS,
+                    time.monotonic(),
+                    stage="compile",
+                )
+                if compile_res.status != "passed":
+                    return [compile_res for _ in stdins]
+
+                results = []
+                for stdin_val in stdins:
+                    run_name = self._new_container_name()
+                    run_cmd = self._base_container_cmd(
+                        runtime,
+                        run_name,
+                        image,
+                        mounts=[f"{build_dir.resolve()}:/build:ro"],
+                        memory=JAVA_CONTAINER_MEMORY,
+                        pids_limit=JAVA_CONTAINER_PIDS_LIMIT,
+                    ) + [
+                        "java",
+                        "-Xmx192m",
+                        "-Xms32m",
+                        "-XX:ActiveProcessorCount=1",
+                        "-XX:+UseSerialGC",
+                        "-XX:MaxMetaspaceSize=64m",
+                        "-Djava.io.tmpdir=/tmp",
+                        "-cp",
+                        "/build",
+                        "Main",
+                    ]
+                    results.append(
+                        self._run_subprocess(
+                            runtime,
+                            run_name,
+                            run_cmd,
+                            stdin_val,
+                            JAVA_RUN_TIMEOUT_SECONDS,
+                            time.monotonic(),
+                            stage="run",
+                        )
+                    )
+                return results
 
     def _read_bounded_stream(self, stream, bucket: list[str]) -> None:
         if stream is None:
@@ -225,6 +546,8 @@ class ContainerExecutionAdapter:
 
     def _run_subprocess(
         self,
+        runtime: str,
+        container_name: str,
         cmd: list[str],
         stdin_data: str,
         timeout_seconds: float,
@@ -241,6 +564,7 @@ class ContainerExecutionAdapter:
                 shell=False,
             )
         except OSError as exc:
+            self._force_remove_container(runtime, container_name)
             elapsed = int((time.monotonic() - start_time) * 1000)
             return ExecutionResult(
                 status="sandbox_unavailable",
@@ -269,6 +593,7 @@ class ContainerExecutionAdapter:
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+            self._force_remove_container(runtime, container_name)
             t_out.join(timeout=1.0)
             t_err.join(timeout=1.0)
             elapsed = int((time.monotonic() - start_time) * 1000)
@@ -280,6 +605,11 @@ class ContainerExecutionAdapter:
                 duration_ms=elapsed,
                 error_message=f"Execution timed out during {stage} ({timeout_seconds:.1f}s limit).",
             )
+        except Exception:
+            proc.kill()
+            proc.wait()
+            self._force_remove_container(runtime, container_name)
+            raise
 
         t_out.join(timeout=1.0)
         t_err.join(timeout=1.0)

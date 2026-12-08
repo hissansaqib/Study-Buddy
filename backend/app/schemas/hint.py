@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 class HintRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
     concept_slug: str | None = Field(default=None, max_length=120)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     category: Literal["conceptual", "algorithm", "syntax", "debugging"]
     requested_level: int = Field(ge=1, le=4)
     confirm_solution_reveal: bool = False

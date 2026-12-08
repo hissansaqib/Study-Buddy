@@ -48,7 +48,7 @@ MIN_EVIDENCE_FOR_RATIO = 3
 MAX_INSIGHTS = 5
 MAX_MISTAKES = 10
 MAX_SNAPSHOTS = 50
-SUPPORTED_SCOPES: tuple[AnalyticsLanguageScope, ...] = ("conceptual", "python", "cpp")
+SUPPORTED_SCOPES: tuple[AnalyticsLanguageScope, ...] = ("conceptual", "python", "cpp", "java")
 
 _PASSED_OUTCOMES = frozenset({"passed", "correct", "success", "completed", "resolved"})
 _FAILED_OUTCOMES = frozenset({"failed", "incorrect", "error", "compile_error", "runtime_error"})
@@ -65,6 +65,8 @@ def _lang_to_scope(language_slug: str | None) -> AnalyticsLanguageScope:
         return "python"
     if language_slug == "cpp":
         return "cpp"
+    if language_slug == "java":
+        return "java"
     return "conceptual"
 
 

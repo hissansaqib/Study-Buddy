@@ -122,7 +122,7 @@ class TestCrossLanguageService(unittest.TestCase):
         with self.assertRaises(ValidationError):
             CrossLanguageCompareRequest(
                 concept_slug="concept-variables-and-data-types",
-                source_language="java",  # type: ignore[arg-type]
+                source_language="ruby",  # type: ignore[arg-type]
                 target_language="cpp",
             )
         with self.assertRaises(ValidationError):

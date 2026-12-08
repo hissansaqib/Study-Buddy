@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 AssessmentMode = Literal["mcq", "output_prediction"]
 AssessmentStatus = Literal["in_progress", "completed", "abandoned", "expired"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
-LanguageSlug = Literal["python", "cpp"]
+LanguageSlug = Literal["python", "cpp", "java"]
 ItemSourceType = Literal["canonical", "ai_generated"]
 
 

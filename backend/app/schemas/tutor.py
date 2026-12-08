@@ -9,7 +9,7 @@ class TopicDetectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(min_length=1, max_length=2000)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     use_ai: bool = False
 
 
@@ -18,7 +18,7 @@ class TopicDetectResponse(BaseModel):
     matched_topic_slug: str | None = None
     matched_topic_title: str | None = None
     custom_topic_title: str | None = None
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     suggested_concept_slugs: list[str] = Field(default_factory=list)
     custom_concept_labels: list[str] = Field(default_factory=list)
     auto_title: str
@@ -28,7 +28,7 @@ class TopicDetectResponse(BaseModel):
 class TutorExplainRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
     custom_topic_title: str | None = Field(default=None, max_length=200)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     concept_slug: str | None = Field(default=None, max_length=120)
     question: str = Field(min_length=1, max_length=2000)
 
@@ -37,7 +37,7 @@ class LectureGenerateRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
     custom_topic_title: str | None = Field(default=None, max_length=200)
     conversation_id: str | None = Field(default=None, max_length=36)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     difficulty_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
 
 
@@ -60,7 +60,7 @@ class ConversationCreateRequest(BaseModel):
     custom_topic_title: str | None = Field(default=None, max_length=200)
     prompt: str | None = Field(default=None, max_length=2000)
     title: str | None = Field(default=None, max_length=200)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     confirmed_concept_slugs: list[str] = Field(default_factory=list, max_length=20)
     custom_concept_labels: list[str] = Field(default_factory=list, max_length=20)
     use_ai_detection: bool = False

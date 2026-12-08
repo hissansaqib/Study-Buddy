@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 ThemeOption = Literal["system", "light", "dark"]
 ExplanationStyleOption = Literal["concise", "balanced", "detailed"]
 DifficultyOption = Literal["beginner", "intermediate", "advanced"]
-LanguageOption = Literal["cpp", "python"]
+LanguageOption = Literal["cpp", "python", "java"]
 
 
 def _validate_safe_dir_preference(value: str | None) -> str | None:

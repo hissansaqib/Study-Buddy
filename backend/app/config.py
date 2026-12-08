@@ -13,6 +13,17 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5-coder:7b"
     ollama_timeout_seconds: float = 30.0
+    sandbox_runtime: str | None = None
+    sandbox_python_image: str = (
+        "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+    )
+    sandbox_cpp_image: str = (
+        "docker.io/library/gcc@sha256:6c530332472c90f01c645c37b849518d5d26e450ff7812d49ace44fade708727"
+    )
+    sandbox_java_image: str = (
+        "docker.io/library/eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec"
+    )
+    sandbox_temp_root: str | None = None
 
     @property
     def storage_paths(self) -> StoragePaths:

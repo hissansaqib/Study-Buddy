@@ -362,8 +362,8 @@ class OpenTopicMigrationAndPersistenceTests(unittest.TestCase):
                         db,
                         student_id=s1.id,
                         title="Bad lang",
-                        custom_topic_title="Java Streams",
-                        language_slug="java",
+                        custom_topic_title="Ruby Blocks",
+                        language_slug="ruby",
                     )
 
                 # Messages & summaries on open-topic conversation

@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-LanguageSlug = Literal["python", "cpp"]
+LanguageSlug = Literal["python", "cpp", "java"]
 ChallengeSessionStatus = Literal["in_progress", "completed", "abandoned", "expired"]
 ChallengeAttemptStatus = Literal["passed", "failed", "draft_unexecuted"]
 

@@ -64,7 +64,7 @@ from app.services.llm_provider import (
 from app.services.prompt_templates import prompt_registry
 
 STALE_CONCEPT_DAYS = 14
-SUPPORTED_LANGUAGES: tuple[LanguageSlug, ...] = ("python", "cpp")
+SUPPORTED_LANGUAGES: tuple[LanguageSlug, ...] = ("python", "cpp", "java")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n([\s\S]*?)\n```$", re.IGNORECASE)
 _SECTION_BY_CONTENT_TYPE: dict[str, RevisionSectionKey] = {
     "revision_asset": "recap",
@@ -136,6 +136,7 @@ def _load_personalization_for_concepts(
             conceptual_mastery=_empty_mastery_slot("conceptual"),
             python_mastery=_empty_mastery_slot("python"),
             cpp_mastery=_empty_mastery_slot("cpp"),
+            java_mastery=_empty_mastery_slot("java"),
         )
 
     mastery_rows = list(
@@ -161,6 +162,7 @@ def _load_personalization_for_concepts(
     m_conceptual: list[RevisionRecurringMistake] = []
     m_python: list[RevisionRecurringMistake] = []
     m_cpp: list[RevisionRecurringMistake] = []
+    m_java: list[RevisionRecurringMistake] = []
     for row in mistake_rows:
         item = RevisionRecurringMistake(
             mistake_key=row.mistake_key,
@@ -173,6 +175,8 @@ def _load_personalization_for_concepts(
             m_python.append(item)
         elif row.language_slug == "cpp":
             m_cpp.append(item)
+        elif row.language_slug == "java":
+            m_java.append(item)
         else:
             m_conceptual.append(item)
 
@@ -180,9 +184,11 @@ def _load_personalization_for_concepts(
         conceptual_mastery=_mastery_slot_from_records(mastery_rows, "conceptual"),
         python_mastery=_mastery_slot_from_records(mastery_rows, "python"),
         cpp_mastery=_mastery_slot_from_records(mastery_rows, "cpp"),
+        java_mastery=_mastery_slot_from_records(mastery_rows, "java"),
         recurring_mistakes_conceptual=m_conceptual,
         recurring_mistakes_python=m_python,
         recurring_mistakes_cpp=m_cpp,
+        recurring_mistakes_java=m_java,
     )
 
 

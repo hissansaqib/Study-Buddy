@@ -71,7 +71,7 @@ class PersonalizedRevisionAPITests(unittest.TestCase):
         self.assertEqual(queue_params["include_suppressed"]["default"], False)
         lang_schema = queue_params["language_slug"]
         any_of_enums = [s.get("enum") for s in lang_schema.get("anyOf", []) if "enum" in s]
-        self.assertEqual(any_of_enums, [["conceptual", "python", "cpp"]])
+        self.assertEqual(any_of_enums, [["conceptual", "python", "cpp", "java"]])
 
     def test_requires_active_student_on_both_endpoints(self) -> None:
         with self.assertRaises(HTTPException) as ctx1:
@@ -293,7 +293,7 @@ class PersonalizedRevisionAPITests(unittest.TestCase):
                 {
                     "target_type": "topic",
                     "slug": "python-variables-and-types",
-                    "language_scope": "java",
+                    "language_scope": "ruby",
                 }
             )
 

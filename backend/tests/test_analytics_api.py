@@ -54,7 +54,7 @@ class AnalyticsAPITests(unittest.TestCase):
         self.assertEqual(params["window"]["enum"], ["7d", "30d", "90d", "all"])
         self.assertEqual(params["window"]["default"], "30d")
         lang_enums = [s.get("enum") for s in params["language_slug"].get("anyOf", []) if "enum" in s]
-        self.assertEqual(lang_enums, [["conceptual", "python", "cpp"]])
+        self.assertEqual(lang_enums, [["conceptual", "python", "cpp", "java"]])
 
     def test_requires_active_student(self) -> None:
         with self.assertRaises(HTTPException) as ctx:

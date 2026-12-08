@@ -51,7 +51,7 @@ from app.services.llm_provider import (
 )
 from app.services.prompt_templates import prompt_registry
 
-SUPPORTED_LANGUAGES: tuple[LanguageSlug, ...] = ("python", "cpp")
+SUPPORTED_LANGUAGES: tuple[LanguageSlug, ...] = ("python", "cpp", "java")
 ELIGIBLE_CANONICAL_SOURCES: tuple[str, ...] = ("curated", "imported", "ai_reviewed")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n([\s\S]*?)\n```$", re.IGNORECASE)
 
@@ -96,16 +96,33 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 }
             ],
         },
+        "java": {
+            "explanation": (
+                "Java 25 uses static typing: every variable has a declared type (or local `var` inference) "
+                "and primitive types are distinct from reference types (`String`, boxed types)."
+            ),
+            "code_example": "int count = 5;\nfinal double pi = 3.14;\nint quotient = 5 / 2; // 2 (integer truncation)",
+            "example_notes": "Use `final` for immutable bindings and `double` (`5.0 / 2`) for floating-point division.",
+            "common_mistakes": [
+                {
+                    "title": "Comparing Strings with `==` Instead of `.equals()`",
+                    "mistake": "if (name == \"Ada\") { ... }",
+                    "correction": "if (\"Ada\".equals(name)) { ... }",
+                }
+            ],
+        },
         "syntax_differences": [
             {
                 "aspect": "Type Declaration",
                 "python": "Dynamic binding (`x = 5`) with optional hints (`x: int = 5`)",
                 "cpp": "Explicit static type (`int x = 5;`) or `auto x = 5;`",
+                "java": "Explicit static type (`int x = 5;`) or local `var x = 5;`",
             },
             {
                 "aspect": "Constants",
                 "python": "Convention (`UPPER_CASE`) or `typing.Final` (not runtime-enforced)",
                 "cpp": "Compile-time enforced via `const` or `constexpr`",
+                "java": "Compile-time enforced via `final`",
             },
         ],
         "semantic_differences": [
@@ -113,11 +130,13 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 "aspect": "Division Operator (`/`)",
                 "python": "`5 / 2` returns `2.5` (`float`); use `5 // 2` for integer floor division",
                 "cpp": "`5 / 2` performs integer truncation and returns `2`",
+                "java": "`5 / 2` performs integer truncation and returns `2`",
             },
             {
                 "aspect": "Uninitialized Variables",
                 "python": "Unbound names raise `NameError` at runtime",
                 "cpp": "Reading an uninitialized local primitive is undefined behavior",
+                "java": "Compiler rejects reading an uninitialized local variable (definite assignment)",
             },
         ],
     },
@@ -156,16 +175,33 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 }
             ],
         },
+        "java": {
+            "explanation": (
+                "Java 25 uses braces `{}` for blocks, strictly `boolean` conditions in `if / else if / else`, "
+                "and `for`, enhanced `for-each`, and `while` loops."
+            ),
+            "code_example": "for (int i = 0; i < 3; i++) {\n    if (i % 2 == 0) {\n        System.out.println(i + \" even\");\n    } else {\n        System.out.println(i + \" odd\");\n    }\n}",
+            "example_notes": "Java `if (...)` requires a `boolean` expression—integers cannot be used as truthy conditions.",
+            "common_mistakes": [
+                {
+                    "title": "Using an Integer as a Boolean Condition",
+                    "mistake": "if (count) { ... } // compile error in Java",
+                    "correction": "if (count > 0) { ... }",
+                }
+            ],
+        },
         "syntax_differences": [
             {
                 "aspect": "Block Delimiters",
                 "python": "Colon `:` and indentation",
                 "cpp": "Curly braces `{ ... }` and semicolons `;`",
+                "java": "Curly braces `{ ... }` and semicolons `;`",
             },
             {
                 "aspect": "Chained Conditionals",
                 "python": "`elif`",
                 "cpp": "`else if`",
+                "java": "`else if`",
             },
         ],
         "semantic_differences": [
@@ -173,11 +209,13 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 "aspect": "Loop Variable Scope",
                 "python": "Loop variables remain bound in the enclosing function scope after the loop",
                 "cpp": "Variables declared in `for (int i = 0; ...)` are scoped strictly to the loop",
+                "java": "Variables declared in `for (int i = 0; ...)` are scoped strictly to the loop",
             },
             {
                 "aspect": "Truthiness",
                 "python": "Empty collections (`[]`, `''`, `{}`) are falsy",
                 "cpp": "Conditions convert to `bool`; containers are not implicitly truthy (use `.empty()`)",
+                "java": "Only `boolean` expressions are valid in `if`/`while` (no implicit int/object truthiness)",
             },
         ],
     },
@@ -216,11 +254,27 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 }
             ],
         },
+        "java": {
+            "explanation": (
+                "Java 25 allocates objects on the managed JVM heap and reclaims unreachable objects "
+                "automatically via garbage collection—there are no raw pointers or manual `delete`."
+            ),
+            "code_example": "var list = new java.util.ArrayList<Integer>();\nlist.add(42); // GC-managed heap object",
+            "example_notes": "Use `try-with-resources` (`AutoCloseable`) for deterministic cleanup of files/streams.",
+            "common_mistakes": [
+                {
+                    "title": "Forgetting to Close I/O Resources",
+                    "mistake": "var sc = new Scanner(System.in); // left open",
+                    "correction": "Use `try (var sc = new Scanner(...)) { ... }` for files/streams.",
+                }
+            ],
+        },
         "syntax_differences": [
             {
                 "aspect": "Allocation & Cleanup",
                 "python": "Automatic allocation and garbage collection",
                 "cpp": "Stack allocation, RAII smart pointers (`std::make_unique`), or manual `new`/`delete`",
+                "java": "Heap allocation via `new` with automatic JVM garbage collection",
             }
         ],
         "semantic_differences": [
@@ -228,6 +282,7 @@ _CURATED_FALLBACKS: dict[str, dict[str, Any]] = {
                 "aspect": "Lifetime Determinism",
                 "python": "Reclamation timing for cycles is non-deterministic (GC-driven)",
                 "cpp": "Destructors run deterministically at scope exit (RAII)",
+                "java": "Garbage collection timing is non-deterministic; use `try-with-resources` for I/O",
             }
         ],
     },
@@ -243,6 +298,8 @@ def _strip_optional_json_fence(raw_text: str) -> str:
 def _resolve_mapped_topics(
     db: Session,
     concept_id: str,
+    source_language: LanguageSlug = "python",
+    target_language: LanguageSlug = "cpp",
 ) -> tuple[dict[LanguageSlug, Topic | None], MappingStatus, str | None]:
     rows = db.execute(
         select(Topic, ProgrammingLanguage.slug)
@@ -257,17 +314,17 @@ def _resolve_mapped_topics(
         .order_by(Topic.sort_order, Topic.slug)
     ).all()
 
-    mapped: dict[LanguageSlug, Topic | None] = {"python": None, "cpp": None}
+    mapped: dict[LanguageSlug, Topic | None] = {"python": None, "cpp": None, "java": None}
     for topic, lang_slug in rows:
         if lang_slug in mapped and mapped[lang_slug] is None:  # type: ignore[index]
             mapped[lang_slug] = topic  # type: ignore[index]
 
-    has_py = mapped["python"] is not None
-    has_cpp = mapped["cpp"] is not None
-    if has_py and has_cpp:
+    has_src = mapped[source_language] is not None
+    has_tgt = mapped[target_language] is not None
+    if has_src and has_tgt:
         return mapped, "complete", None
-    if has_py or has_cpp:
-        missing_lang = "C++" if has_py else "Python"
+    if has_src or has_tgt:
+        missing_lang = target_language if has_src else source_language
         note = (
             f"No dedicated {missing_lang} curriculum topic is currently mapped to this concept; "
             f"showing cross-language context for comparison without fabricating a curriculum topic."
@@ -276,7 +333,7 @@ def _resolve_mapped_topics(
     return (
         mapped,
         "unmapped",
-        "No Python or C++ curriculum topics are currently mapped to this concept; showing general comparison.",
+        f"No {source_language} or {target_language} curriculum topics are currently mapped to this concept; showing general comparison.",
     )
 
 
@@ -289,6 +346,7 @@ def _load_mastery_by_language(
         "conceptual": LanguageMasterySummary(),
         "python": LanguageMasterySummary(),
         "cpp": LanguageMasterySummary(),
+        "java": LanguageMasterySummary(),
     }
     if student_id is None:
         return result
@@ -308,6 +366,8 @@ def _load_mastery_by_language(
             scope = "python"
         elif rec.language_slug == "cpp":
             scope = "cpp"
+        elif rec.language_slug == "java":
+            scope = "java"
         if scope is not None:
             result[scope] = LanguageMasterySummary(
                 mastery_state=rec.mastery_state,
@@ -322,7 +382,7 @@ def _load_recurring_mistakes_by_language(
     student_id: str | None,
     concept_id: str,
 ) -> dict[LanguageSlug, list[str]]:
-    mistakes: dict[LanguageSlug, list[str]] = {"python": [], "cpp": []}
+    mistakes: dict[LanguageSlug, list[str]] = {"python": [], "cpp": [], "java": []}
     if student_id is None:
         return mistakes
 
@@ -372,7 +432,7 @@ def _load_canonical_content(
     ).all()
 
     neutral_items: list[dict[str, Any]] = []
-    lang_items: dict[LanguageSlug, list[dict[str, Any]]] = {"python": [], "cpp": []}
+    lang_items: dict[LanguageSlug, list[dict[str, Any]]] = {"python": [], "cpp": [], "java": []}
 
     for item, ver in rows:
         try:
@@ -398,20 +458,20 @@ def _build_personalization(
     source_language: LanguageSlug,
     target_language: LanguageSlug,
 ) -> PersonalizationContextSummary:
-    py_m = mastery["python"]
-    cpp_m = mastery["cpp"]
+    src_m = mastery[source_language]
+    tgt_m = mastery[target_language]
 
-    if py_m.evidence_count > 0 and (cpp_m.evidence_count == 0 or py_m.mastery_score > cpp_m.mastery_score):
-        anchor: LanguageSlug = "python"
+    if src_m.evidence_count > 0 and (tgt_m.evidence_count == 0 or src_m.mastery_score >= tgt_m.mastery_score):
+        anchor: LanguageSlug = source_language
         note = (
-            f"Bridging from your Python progress ({py_m.mastery_state}) to C++ "
-            f"({cpp_m.mastery_state}); Python and C++ mastery remain tracked separately."
+            f"Bridging from your {source_language} progress ({src_m.mastery_state}) to {target_language} "
+            f"({tgt_m.mastery_state}); {source_language} and {target_language} mastery remain tracked separately."
         )
-    elif cpp_m.evidence_count > 0 and (py_m.evidence_count == 0 or cpp_m.mastery_score > py_m.mastery_score):
-        anchor = "cpp"
+    elif tgt_m.evidence_count > 0:
+        anchor = target_language
         note = (
-            f"Bridging from your C++ progress ({cpp_m.mastery_state}) to Python "
-            f"({py_m.mastery_state}); Python and C++ mastery remain tracked separately."
+            f"Bridging from your {target_language} progress ({tgt_m.mastery_state}) to {source_language} "
+            f"({src_m.mastery_state}); {source_language} and {target_language} mastery remain tracked separately."
         )
     else:
         anchor = source_language
@@ -562,6 +622,7 @@ def _format_profile_context(personalization: PersonalizationContextSummary) -> s
         f"conceptual_mastery={m['conceptual'].mastery_state} (evidence={m['conceptual'].evidence_count})",
         f"python_mastery={m['python'].mastery_state} (score={m['python'].mastery_score:.2f}, evidence={m['python'].evidence_count})",
         f"cpp_mastery={m['cpp'].mastery_state} (score={m['cpp'].mastery_score:.2f}, evidence={m['cpp'].evidence_count})",
+        f"java_mastery={m['java'].mastery_state} (score={m['java'].mastery_score:.2f}, evidence={m['java'].evidence_count})",
     ]
     for lang in SUPPORTED_LANGUAGES:
         if personalization.recurring_mistakes_by_language[lang]:
@@ -632,7 +693,9 @@ def compare_cross_language_concept(
         student.settings.preferred_explanation_style if student and student.settings else "step_by_step"
     )
 
-    mapped_topics, mapping_status, mapping_notes = _resolve_mapped_topics(db, concept.id)
+    mapped_topics, mapping_status, mapping_notes = _resolve_mapped_topics(
+        db, concept.id, req.source_language, req.target_language
+    )
     mastery = _load_mastery_by_language(db, student_id, concept.id)
     mistakes_by_lang = _load_recurring_mistakes_by_language(db, student_id, concept.id)
     neutral_items, lang_items = _load_canonical_content(db, concept.id, mapped_topics)
@@ -646,7 +709,7 @@ def compare_cross_language_concept(
     )
 
     fallback_reason: FallbackReason | None = None
-    if not req.use_ai:
+    if not req.use_ai or "java" in (req.source_language, req.target_language):
         fallback_reason = "ai_disabled"
     else:
         template = prompt_registry.get("cross_language_compare", 1)

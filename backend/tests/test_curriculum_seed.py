@@ -57,15 +57,15 @@ class CurriculumSeedTests(unittest.TestCase):
             seed_representative_curriculum(db)
 
             self.assertEqual(db.execute(select(func.count(Subject.id))).scalar_one(), 1)
-            self.assertEqual(db.execute(select(func.count(ProgrammingLanguage.id))).scalar_one(), 2)
-            self.assertEqual(db.execute(select(func.count(Topic.id))).scalar_one(), 7)
-            self.assertEqual(db.execute(select(func.count(Subtopic.id))).scalar_one(), 7)
+            self.assertEqual(db.execute(select(func.count(ProgrammingLanguage.id))).scalar_one(), 3)
+            self.assertEqual(db.execute(select(func.count(Topic.id))).scalar_one(), 10)
+            self.assertEqual(db.execute(select(func.count(Subtopic.id))).scalar_one(), 10)
             self.assertEqual(db.execute(select(func.count(Concept.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 5)
+            self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 7)
             self.assertEqual(db.execute(select(func.count(LearningObjective.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 4)
-            self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 28)
-            self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 28)
+            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 7)
+            self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 36)
+            self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 36)
 
             # Verify language-neutral topic, unmapped topic, and published canonical versions
             neutral = db.execute(select(Topic).where(Topic.slug == "problem-decomposition")).scalar_one()

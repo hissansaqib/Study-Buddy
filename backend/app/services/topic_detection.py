@@ -88,6 +88,17 @@ _PYTHON_MARKERS = (
     "fastapi",
 )
 
+_JAVA_MARKERS = (
+    "java",
+    "public class",
+    "system.out",
+    "arraylist",
+    "scanner",
+    "jvm",
+    "javac",
+    "static void main",
+)
+
 
 class _AITopicEnrichmentOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -120,15 +131,18 @@ def _tokenize(text: str) -> set[str]:
 
 
 def infer_language_slug(text: str, explicit_language: str | None = None) -> str | None:
-    if explicit_language in ("python", "cpp"):
+    if explicit_language in ("python", "cpp", "java"):
         return explicit_language
     lowered = f" {text.lower()} "
     cpp_hits = sum(1 for marker in _CPP_MARKERS if marker in lowered)
     py_hits = sum(1 for marker in _PYTHON_MARKERS if marker in lowered)
-    if cpp_hits > 0 and py_hits == 0:
+    java_hits = sum(1 for marker in _JAVA_MARKERS if marker in lowered)
+    if cpp_hits > 0 and py_hits == 0 and java_hits == 0:
         return "cpp"
-    if py_hits > 0 and cpp_hits == 0:
+    if py_hits > 0 and cpp_hits == 0 and java_hits == 0:
         return "python"
+    if java_hits > 0 and cpp_hits == 0 and py_hits == 0:
+        return "java"
     return None
 
 
@@ -158,6 +172,8 @@ def generate_auto_title(
         candidate = f"Python: {base}"
     elif language_slug == "cpp" and "c++" not in lowered and "cpp" not in lowered:
         candidate = f"C++: {base}"
+    elif language_slug == "java" and "java" not in lowered:
+        candidate = f"Java: {base}"
     else:
         candidate = base
 

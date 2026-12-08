@@ -176,7 +176,7 @@ def assemble_ai_context(
                     Concept.is_active.is_(True),
                 )
             )
-            if effective_lang in ("python", "cpp"):
+            if effective_lang in ("python", "cpp", "java"):
                 mastery_stmt = mastery_stmt.where(
                     or_(
                         ConceptMasteryRecord.language_slug == effective_lang,
@@ -212,7 +212,7 @@ def assemble_ai_context(
                 RecurringMistakeRecord.student_id == student.id,
                 RecurringMistakeRecord.resolved_at.is_(None),
             )
-            if effective_lang in ("python", "cpp"):
+            if effective_lang in ("python", "cpp", "java"):
                 mistake_stmt = mistake_stmt.where(
                     or_(
                         RecurringMistakeRecord.language_slug == effective_lang,
@@ -234,8 +234,8 @@ def assemble_ai_context(
             )
 
             transfer_notes_list: list[str] = []
-            if effective_lang in ("python", "cpp") and topic_concept_ids:
-                other_lang = "cpp" if effective_lang == "python" else "python"
+            if effective_lang in ("python", "cpp", "java") and topic_concept_ids:
+                other_langs = [l for l in ("python", "cpp", "java") if l != effective_lang]
                 other_rows = list(
                     db.execute(
                         select(ConceptMasteryRecord, Concept)
@@ -243,15 +243,16 @@ def assemble_ai_context(
                         .where(
                             ConceptMasteryRecord.student_id == student.id,
                             ConceptMasteryRecord.concept_id.in_(topic_concept_ids),
-                            ConceptMasteryRecord.language_slug == other_lang,
+                            ConceptMasteryRecord.language_slug.in_(other_langs),
                             ConceptMasteryRecord.mastery_state.in_(("proficient", "mastered")),
                             Concept.is_active.is_(True),
                         )
-                        .order_by(Concept.slug)
-                        .limit(3)
+                        .order_by(Concept.slug, ConceptMasteryRecord.language_slug)
+                        .limit(4)
                     ).all()
                 )
                 for rec, concept in other_rows:
+                    other_lang = rec.language_slug
                     transfer_notes_list.append(
                         f"Prior {other_lang} familiarity on {concept.slug} ({rec.mastery_state}); "
                         f"focus on {effective_lang} syntax/practical differences without assuming {effective_lang} proficiency"

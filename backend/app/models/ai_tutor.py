@@ -9,7 +9,7 @@ class TopicConversation(Base):
     __tablename__ = "topic_conversations"
     __table_args__ = (
         CheckConstraint(
-            "language_slug IS NULL OR language_slug IN ('python', 'cpp')",
+            "language_slug IS NULL OR language_slug IN ('python', 'cpp', 'java')",
             name="ck_topic_conversations_language_slug",
         ),
         CheckConstraint(
@@ -74,7 +74,7 @@ class GeneratedLecture(Base):
             name="ck_generated_lectures_difficulty",
         ),
         CheckConstraint(
-            "language_slug IS NULL OR language_slug IN ('python', 'cpp')",
+            "language_slug IS NULL OR language_slug IN ('python', 'cpp', 'java')",
             name="ck_generated_lectures_language_slug",
         ),
         CheckConstraint(

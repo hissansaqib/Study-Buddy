@@ -189,6 +189,7 @@ def seed_representative_curriculum(db: Session) -> None:
         )
         cpp = _get_or_create_language(db, "cpp", "C++", 1)
         py = _get_or_create_language(db, "python", "Python", 2)
+        java = _get_or_create_language(db, "java", "Java", 3)
 
         t_decomp = _get_or_create_topic(
             db,
@@ -272,6 +273,39 @@ def seed_representative_curriculum(db: Session) -> None:
             difficulty_level="intermediate",
             sort_order=3,
         )
+        t_java_vars = _get_or_create_topic(
+            db,
+            subject_id=subj.id,
+            language_id=java.id,
+            slug="java-variables-and-types",
+            title="Variables & Types (Java)",
+            description="Primitive types, String, final, and var in Java 25.",
+            difficulty_level="beginner",
+            sort_order=1,
+        )
+        _get_or_create_subtopic(db, t_java_vars.id, "java-primitives-and-string", "Primitives & String", 1)
+        t_java_cf = _get_or_create_topic(
+            db,
+            subject_id=subj.id,
+            language_id=java.id,
+            slug="java-control-flow",
+            title="Control Flow (Java)",
+            description="Boolean conditions, if/else, and loops in Java 25.",
+            difficulty_level="beginner",
+            sort_order=2,
+        )
+        _get_or_create_subtopic(db, t_java_cf.id, "java-conditionals-and-loops", "Conditionals & Loops", 1)
+        t_java_methods = _get_or_create_topic(
+            db,
+            subject_id=subj.id,
+            language_id=java.id,
+            slug="java-methods-and-classes",
+            title="Methods & Classes (Java)",
+            description="Static methods, parameter passing, and Main class structure in Java 25.",
+            difficulty_level="intermediate",
+            sort_order=3,
+        )
+        _get_or_create_subtopic(db, t_java_methods.id, "java-static-methods", "Static Methods & Entry Point", 1)
 
         c_vars = _get_or_create_concept(
             db,
@@ -297,6 +331,12 @@ def seed_representative_curriculum(db: Session) -> None:
         _link_topic_concept(db, t_cpp_cf.id, c_cf.id)
         _link_topic_concept(db, t_py_cf.id, c_cf.id)
         _link_topic_concept(db, t_cpp_mem.id, c_mem.id)
+        _link_topic_concept(db, t_java_vars.id, c_vars.id)
+        _link_topic_concept(db, t_java_cf.id, c_cf.id)
+
+        _link_prerequisite(db, t_java_vars.id, t_decomp.id, "recommended")
+        _link_prerequisite(db, t_java_cf.id, t_java_vars.id, "required")
+        _link_prerequisite(db, t_java_methods.id, t_java_cf.id, "required")
 
         _get_or_create_objective(
             db,
@@ -706,6 +746,106 @@ def seed_representative_curriculum(db: Session) -> None:
                 cpp.id,
                 24,
             ),
+            (
+                "mcq-java-vars-types",
+                "Java String Equality Check",
+                {
+                    "question_kind": "mcq",
+                    "prompt": "In Java, which expression safely compares the text content of two `String` variables `a` and `b`?",
+                    "options": [
+                        "`a.equals(b)` (or `Objects.equals(a, b)`)",
+                        "`a == b`",
+                        "`a === b`",
+                        "`String.same(a, b)`",
+                    ],
+                    "correct_option_index": 0,
+                    "explanation": "`==` compares object references in Java, whereas `.equals()` compares string character content.",
+                    "misconception_note": "Using `==` on `String` compares memory references rather than characters.",
+                    "difficulty_level": "beginner",
+                },
+                t_java_vars.id,
+                c_vars.id,
+                java.id,
+                25,
+            ),
+            (
+                "mcq-java-cf-boolean",
+                "Java Conditional Expression Type",
+                {
+                    "question_kind": "mcq",
+                    "prompt": "What happens if you write `int n = 1; if (n) { ... }` in Java 25?",
+                    "options": [
+                        "Compile-time error because `if` requires a `boolean` expression",
+                        "It executes the branch because `1` is truthy",
+                        "It throws a `ClassCastException` at runtime",
+                        "It implicitly converts `n` to `n != 0`",
+                    ],
+                    "correct_option_index": 0,
+                    "explanation": "Java requires a `boolean` condition in `if` and `while`; integers do not convert implicitly to `boolean`.",
+                    "misconception_note": "Unlike C++, Java does not treat non-zero integers as `true`.",
+                    "difficulty_level": "beginner",
+                },
+                t_java_cf.id,
+                c_cf.id,
+                java.id,
+                26,
+            ),
+            (
+                "mcq-java-methods-static",
+                "Java Program Entry Point",
+                {
+                    "question_kind": "mcq",
+                    "prompt": "Which method signature is the standard JVM entry point in `Main.java`?",
+                    "options": [
+                        "`public static void main(String[] args)`",
+                        "`public void start(String args)`",
+                        "`static int main()`",
+                        "`private static void main()`",
+                    ],
+                    "correct_option_index": 0,
+                    "explanation": "The JVM invokes `public static void main(String[] args)` on the `Main` class.",
+                    "misconception_note": "Omitting `public` or `static` prevents the JVM from launching `Main`.",
+                    "difficulty_level": "intermediate",
+                },
+                t_java_methods.id,
+                None,
+                java.id,
+                27,
+            ),
+            (
+                "op-java-vars-division",
+                "Output Prediction: Java Integer Division",
+                {
+                    "question_kind": "output_prediction",
+                    "prompt": "What exact output does this Java snippet print?",
+                    "code_snippet": "int a = 7;\nint b = 2;\nSystem.out.println(a / b);",
+                    "expected_output": "3",
+                    "explanation": "Dividing two `int` values in Java performs integer division and truncates the fractional part to `3`.",
+                    "misconception_note": "`int / int` in Java returns `int`, not `double`.",
+                    "difficulty_level": "beginner",
+                },
+                t_java_vars.id,
+                c_vars.id,
+                java.id,
+                28,
+            ),
+            (
+                "op-java-cf-loop",
+                "Output Prediction: Java for-loop Accumulator",
+                {
+                    "question_kind": "output_prediction",
+                    "prompt": "What exact output does this Java loop print?",
+                    "code_snippet": "int sum = 0;\nfor (int i = 1; i <= 4; i++) {\n    if (i % 2 == 0) sum += i;\n}\nSystem.out.println(sum);",
+                    "expected_output": "6",
+                    "explanation": "The even values in `1..4` are `2` and `4`, so `sum` becomes `2 + 4 = 6`.",
+                    "misconception_note": "The loop condition `i <= 4` includes `4`.",
+                    "difficulty_level": "beginner",
+                },
+                t_java_cf.id,
+                c_cf.id,
+                java.id,
+                29,
+            ),
         ]
         for q_slug, q_title, q_payload, q_topic_id, q_concept_id, q_lang_id, q_order in curated_questions:
             _get_or_create_canonical_content(
@@ -847,6 +987,69 @@ def seed_representative_curriculum(db: Session) -> None:
                 c_mem.id,
                 cpp.id,
                 35,
+            ),
+            (
+                "challenge-java-vars-sum",
+                "Challenge: Sum Two Integers (Java)",
+                {
+                    "question_kind": "practical",
+                    "instructions": "Read two integers from `System.in` using `Scanner` and print their sum.",
+                    "constraints": "Keep `public class Main` in `Main.java`. Print only the integer sum.",
+                    "starter_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int a = sc.nextInt();\n        int b = sc.nextInt();\n        // Print the sum of a and b\n    }\n}\n",
+                    "difficulty_level": "beginner",
+                    "test_cases": [
+                        {"id": "vis-1", "stdin": "3 5\n", "expected_stdout": "8", "description": "Positive integers", "is_hidden": False},
+                        {"id": "vis-2", "stdin": "-4 10\n", "expected_stdout": "6", "description": "Negative and positive", "is_hidden": False},
+                        {"id": "hid-1", "stdin": "0 0\n", "expected_stdout": "0", "description": "Zeroes", "is_hidden": True},
+                        {"id": "hid-2", "stdin": "-15 -25\n", "expected_stdout": "-40", "description": "Two negatives", "is_hidden": True},
+                    ],
+                },
+                t_java_vars.id,
+                c_vars.id,
+                java.id,
+                36,
+            ),
+            (
+                "challenge-java-cf-even-sum",
+                "Challenge: Sum of Even Numbers up to N (Java)",
+                {
+                    "question_kind": "practical",
+                    "instructions": "Read a non-negative integer `n` from `System.in` and print the sum of all even integers from `0` to `n` inclusive.",
+                    "constraints": "0 <= n <= 1000. Keep `public class Main` and print a single integer.",
+                    "starter_code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int total = 0;\n        // Accumulate even numbers from 0 to n inclusive\n        System.out.println(total);\n    }\n}\n",
+                    "difficulty_level": "beginner",
+                    "test_cases": [
+                        {"id": "vis-1", "stdin": "6\n", "expected_stdout": "12", "description": "n = 6 (2 + 4 + 6)", "is_hidden": False},
+                        {"id": "vis-2", "stdin": "5\n", "expected_stdout": "6", "description": "n = 5 (2 + 4)", "is_hidden": False},
+                        {"id": "hid-1", "stdin": "0\n", "expected_stdout": "0", "description": "n = 0 boundary", "is_hidden": True},
+                        {"id": "hid-2", "stdin": "10\n", "expected_stdout": "30", "description": "n = 10", "is_hidden": True},
+                    ],
+                },
+                t_java_cf.id,
+                c_cf.id,
+                java.id,
+                37,
+            ),
+            (
+                "challenge-java-methods-max",
+                "Challenge: Max of Three Integers Method (Java)",
+                {
+                    "question_kind": "practical",
+                    "instructions": "Implement `static int maxOfThree(int a, int b, int c)` in `Main` and print the maximum of three input integers.",
+                    "constraints": "Keep `public class Main` and `maxOfThree`. Print only the maximum integer.",
+                    "starter_code": "import java.util.Scanner;\n\npublic class Main {\n    static int maxOfThree(int a, int b, int c) {\n        // Return the largest of a, b, and c\n        return a;\n    }\n\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int a = sc.nextInt();\n        int b = sc.nextInt();\n        int c = sc.nextInt();\n        System.out.println(maxOfThree(a, b, c));\n    }\n}\n",
+                    "difficulty_level": "intermediate",
+                    "test_cases": [
+                        {"id": "vis-1", "stdin": "3 9 5\n", "expected_stdout": "9", "description": "Middle largest", "is_hidden": False},
+                        {"id": "vis-2", "stdin": "-10 -3 -7\n", "expected_stdout": "-3", "description": "All negative", "is_hidden": False},
+                        {"id": "hid-1", "stdin": "4 4 4\n", "expected_stdout": "4", "description": "All equal", "is_hidden": True},
+                        {"id": "hid-2", "stdin": "100 20 99\n", "expected_stdout": "100", "description": "First largest", "is_hidden": True},
+                    ],
+                },
+                t_java_methods.id,
+                None,
+                java.id,
+                38,
             ),
         ]
         for ch_slug, ch_title, ch_payload, ch_topic_id, ch_concept_id, ch_lang_id, ch_order in curated_challenges:

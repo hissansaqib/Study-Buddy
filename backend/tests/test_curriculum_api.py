@@ -102,7 +102,7 @@ class CurriculumApiTests(unittest.TestCase):
 
         s2, langs = self._get("/api/curriculum/languages")
         self.assertEqual(s2, 200)
-        self.assertEqual([l["slug"] for l in langs], ["cpp", "python"])
+        self.assertEqual([l["slug"] for l in langs], ["cpp", "python", "java"])
 
     def test_02_topics_filter_includes_language_neutral_and_excludes_other_lang(self) -> None:
         s, topics = self._get("/api/curriculum/topics?subject_slug=programming-fundamentals&language_slug=cpp")

@@ -36,7 +36,7 @@ class CodeLibraryEntryCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=2000)
-    language_slug: Literal["python", "cpp"]
+    language_slug: Literal["python", "cpp", "java"]
     code: str = Field(min_length=1)
     tags: list[str] = Field(default_factory=list)
     topic_id: str | None = Field(default=None, max_length=36)
@@ -66,7 +66,7 @@ class CodeLibraryEntryUpdate(BaseModel):
 
     title: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=2000)
-    language_slug: Literal["python", "cpp"] | None = None
+    language_slug: Literal["python", "cpp", "java"] | None = None
     code: str | None = Field(default=None, min_length=1)
     tags: list[str] | None = None
     topic_id: str | None = Field(default=None, max_length=36)
@@ -102,7 +102,7 @@ class CodeLibraryEntryResponse(BaseModel):
     student_id: str
     title: str
     description: str
-    language_slug: Literal["python", "cpp"]
+    language_slug: Literal["python", "cpp", "java"]
     code: str
     tags: list[str]
     topic_id: str | None = None

@@ -13,7 +13,7 @@ from app.models.curriculum import Concept, Topic
 from app.models.student import Student, utc_now
 from app.schemas.ai import AIProvenance
 
-VALID_LANGUAGE_SLUGS = ("python", "cpp")
+VALID_LANGUAGE_SLUGS = ("python", "cpp", "java")
 MAX_TITLE_LENGTH = 200
 MAX_CUSTOM_CONCEPT_LABELS = 20
 MAX_CUSTOM_CONCEPT_LABEL_LENGTH = 80
@@ -64,7 +64,7 @@ def _normalize_language_slug(language_slug: str | None) -> str | None:
     if language_slug is None:
         return None
     if language_slug not in VALID_LANGUAGE_SLUGS:
-        raise TutorValidationError("language_slug must be 'python' or 'cpp'.")
+        raise TutorValidationError("language_slug must be 'python', 'cpp', or 'java'.")
     return language_slug
 
 

@@ -54,7 +54,7 @@ def resolve_cross_language_transfer(
     concept_slug: str | None = None,
 ) -> CrossLanguageTransferResponse:
     """Resolve read-only cross-language transfer insights from active mappings and separated mastery."""
-    source_language: LanguageSlug = "cpp" if target_language == "python" else "python"
+    source_language: LanguageSlug = "python" if target_language in ("cpp", "java") else "cpp"
 
     concepts: list[Concept] = []
     if topic_slug is not None:
@@ -107,7 +107,7 @@ def resolve_cross_language_transfer(
     topics_by_concept_lang: dict[tuple[str, str], Topic] = {}
     for cid, topic in mapping_rows:
         t_lang = lang_by_id.get(topic.language_id) if topic.language_id else None
-        if t_lang in ("python", "cpp") and (cid, t_lang) not in topics_by_concept_lang:
+        if t_lang in ("python", "cpp", "java") and (cid, t_lang) not in topics_by_concept_lang:
             topics_by_concept_lang[(cid, t_lang)] = topic
 
     mastery_by_key: dict[tuple[str, str | None], ConceptMasteryRecord] = {}

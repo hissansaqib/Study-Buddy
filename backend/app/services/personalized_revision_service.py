@@ -63,7 +63,7 @@ MAX_REFRESH_INTERVAL_DAYS = 30
 COLD_START_LIMIT = 3
 PREREQUISITE_BOOST = 5.0
 MAX_PRIORITY_SCORE = 99.0
-SUPPORTED_LANGUAGES: tuple[str, ...] = ("python", "cpp")
+SUPPORTED_LANGUAGES: tuple[str, ...] = ("python", "cpp", "java")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n([\s\S]*?)\n```$", re.IGNORECASE)
 
 _TIER_RANK: dict[PersonalizedPriorityTier, int] = {
@@ -86,6 +86,8 @@ def _lang_to_scope(language_slug: str | None) -> LanguageScope:
         return "python"
     if language_slug == "cpp":
         return "cpp"
+    if language_slug == "java":
+        return "java"
     return "conceptual"
 
 
@@ -496,7 +498,7 @@ def build_personalized_revision_queue(
         if conc_rec is None or conc_rec.evidence_count < 1:
             continue
         for lang in SUPPORTED_LANGUAGES:
-            lang_scope: LanguageScope = "python" if lang == "python" else "cpp"
+            lang_scope = _lang_to_scope(lang)
             lang_rec = mastery_by_key.get((cid, lang_scope))
             if lang_rec is None or lang_rec.evidence_count < 1:
                 continue

@@ -66,7 +66,7 @@ class AnalyticsServiceTests(unittest.TestCase):
         self.assertEqual(res.mastery_distribution.unassessed, res.summary.concepts_total)
         self.assertEqual(res.trends.trend_status, "insufficient_history")
         self.assertEqual(res.trends.evidence_trend, "insufficient_evidence")
-        self.assertEqual(len(res.language_breakdown), 3)
+        self.assertEqual(len(res.language_breakdown), 4)
 
         # Strictly read-only
         self.assertEqual(

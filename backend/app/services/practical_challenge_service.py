@@ -142,7 +142,7 @@ def _load_canonical_challenges(
         if payload.get("question_kind") != "practical":
             continue
         item_lang = lang_by_id.get(item.language_id) if item.language_id else None
-        if item_lang not in ("python", "cpp"):
+        if item_lang not in ("python", "cpp", "java"):
             continue
         topic = topic_by_id.get(item.topic_id) if item.topic_id else None
         concept = concept_by_id.get(item.concept_id) if item.concept_id else None
@@ -514,10 +514,22 @@ def submit_challenge_solution(
     had_prior_failure = any(a.outcome_status == "failed" for a in item_row.attempts)
     saw_unavailable = False
 
-    for tc in vis + hid:
-        res = active_adapter.execute(
-            ExecutionRequest(language_slug=lang_slug, code=req.code, stdin=tc["stdin"])
+    all_cases = vis + hid
+    if hasattr(active_adapter, "execute_batch"):
+        batch_results = active_adapter.execute_batch(
+            lang_slug,
+            req.code,
+            [tc["stdin"] for tc in all_cases],
         )
+    else:
+        batch_results = [
+            active_adapter.execute(
+                ExecutionRequest(language_slug=lang_slug, code=req.code, stdin=tc["stdin"])
+            )
+            for tc in all_cases
+        ]
+
+    for tc, res in zip(all_cases, batch_results):
         if res.status == "sandbox_unavailable":
             saw_unavailable = True
             break
