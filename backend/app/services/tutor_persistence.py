@@ -275,6 +275,25 @@ def list_messages(
     return list(db.execute(stmt).scalars().all())
 
 
+def list_recent_messages(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+    limit: int = 16,
+) -> list[TopicMessage]:
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    stmt = (
+        select(TopicMessage)
+        .where(TopicMessage.conversation_id == conv.id)
+        .order_by(TopicMessage.created_at.desc(), TopicMessage.id.desc())
+        .limit(limit)
+    )
+    rows = list(db.execute(stmt).scalars().all())
+    rows.reverse()
+    return rows
+
+
 def add_summary(
     db: Session,
     *,

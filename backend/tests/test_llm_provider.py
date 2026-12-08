@@ -8,6 +8,8 @@ from contextlib import nullcontext
 from app.config import Settings
 from app.services.llm_provider import (
     LLMCancelledError,
+    LLMChatMessage,
+    LLMChatRequest,
     LLMConnectionError,
     LLMMalformedResponseError,
     LLMModelUnavailableError,
@@ -37,11 +39,11 @@ class OllamaProviderTests(unittest.TestCase):
     def test_valid_response_and_metadata_normalization(self) -> None:
         def fake_urlopen(req, timeout=None):
             payload = json.loads(req.data.decode("utf-8"))
-            self.assertEqual(payload["model"], "qwen2.5-coder:7b")
+            self.assertEqual(payload["model"], "qwen2.5-coder:3b")
             self.assertEqual(payload["stream"], False)
             return _FakeResponse(
                 json.dumps({
-                    "model": "qwen2.5-coder:7b",
+                    "model": "qwen2.5-coder:3b",
                     "response": "int x = 5;",
                     "done": True,
                     "done_reason": "stop",
@@ -53,7 +55,7 @@ class OllamaProviderTests(unittest.TestCase):
         provider = OllamaProvider(urlopen_fn=fake_urlopen)
         res = provider.generate(LLMRequest(prompt="Declare an int", temperature=0.2, max_tokens=64))
         self.assertEqual(res.text, "int x = 5;")
-        self.assertEqual(res.model, "qwen2.5-coder:7b")
+        self.assertEqual(res.model, "qwen2.5-coder:3b")
         self.assertEqual(res.provider, "ollama")
         self.assertEqual(res.finish_status, "stop")
         self.assertEqual(res.duration_ms, 250)
@@ -197,6 +199,115 @@ class OllamaProviderTests(unittest.TestCase):
                 LLMRequest(prompt="hi", cancel_check=lambda: True)
             )
         self.assertEqual(calls, 0)
+
+    def test_chat_and_chat_stream_pass_messages_num_ctx_and_handle_cancel(self) -> None:
+        captured: dict[str, object] = {}
+
+        def fake_chat_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["timeout"] = timeout
+            captured["payload"] = json.loads(req.data.decode("utf-8"))
+            return _FakeResponse(
+                json.dumps({
+                    "model": "qwen2.5-coder:3b",
+                    "message": {"role": "assistant", "content": "Loops repeat a block of code."},
+                    "done": True,
+                    "done_reason": "stop",
+                    "total_duration": 120_000_000,
+                    "eval_count": 8,
+                }).encode("utf-8")
+            )
+
+        provider = OllamaProvider(urlopen_fn=fake_chat_urlopen)
+        res = provider.chat(
+            LLMChatRequest(
+                messages=[
+                    LLMChatMessage(role="system", content="You are Study Buddy."),
+                    LLMChatMessage(role="user", content="Explain loops"),
+                ]
+            )
+        )
+        self.assertEqual(captured["url"], "http://127.0.0.1:11434/api/chat")
+        self.assertEqual(captured["timeout"], 120.0)
+        payload = captured["payload"]
+        assert isinstance(payload, dict)
+        self.assertEqual(payload["model"], "qwen2.5-coder:3b")
+        self.assertEqual(payload["stream"], False)
+        self.assertNotIn("format", payload)
+        self.assertEqual(payload["options"], {"num_ctx": 8192, "temperature": 0.4})
+        self.assertEqual(
+            payload["messages"],
+            [
+                {"role": "system", "content": "You are Study Buddy."},
+                {"role": "user", "content": "Explain loops"},
+            ],
+        )
+        self.assertEqual(res.text, "Loops repeat a block of code.")
+
+        # Streaming NDJSON response + mid-stream cancellation
+        class _StreamFakeResponse:
+            def __init__(self, lines: list[bytes]) -> None:
+                self._lines = iter(lines)
+                self.closed = False
+
+            def __iter__(self):
+                return self
+
+            def __next__(self) -> bytes:
+                return next(self._lines)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> None:
+                self.closed = True
+
+        stream_lines = [
+            json.dumps({"message": {"role": "assistant", "content": "Hello "}, "done": False}).encode("utf-8") + b"\n",
+            json.dumps({"message": {"role": "assistant", "content": "world"}, "done": False}).encode("utf-8") + b"\n",
+            json.dumps({"message": {"role": "assistant", "content": ""}, "done": True}).encode("utf-8") + b"\n",
+        ]
+        stream_holder: list[_StreamFakeResponse] = []
+
+        def fake_stream_urlopen(req, timeout=None):
+            captured["stream_payload"] = json.loads(req.data.decode("utf-8"))
+            r = _StreamFakeResponse(stream_lines)
+            stream_holder.append(r)
+            return r
+
+        tokens = list(
+            OllamaProvider(urlopen_fn=fake_stream_urlopen).chat_stream(
+                LLMChatRequest(messages=[LLMChatMessage(role="user", content="Hi")], num_ctx=4096)
+            )
+        )
+        self.assertEqual(tokens, ["Hello ", "world"])
+        self.assertEqual(captured["stream_payload"]["stream"], True)
+        self.assertEqual(captured["stream_payload"]["options"]["num_ctx"], 4096)
+        self.assertTrue(stream_holder[0].closed)
+
+        # Mid-stream cancellation closes response cleanly
+        seen = 0
+
+        def cancel_after_one() -> bool:
+            return seen >= 1
+
+        def fake_cancel_urlopen(req, timeout=None):
+            r = _StreamFakeResponse(stream_lines)
+            stream_holder.append(r)
+            return r
+
+        gen = OllamaProvider(urlopen_fn=fake_cancel_urlopen).chat_stream(
+            LLMChatRequest(
+                messages=[LLMChatMessage(role="user", content="Hi")],
+                cancel_check=cancel_after_one,
+            )
+        )
+        first = next(gen)
+        self.assertEqual(first, "Hello ")
+        seen += 1
+        with self.assertRaises(LLMCancelledError):
+            next(gen)
+        self.assertTrue(stream_holder[-1].closed)
 
 
 if __name__ == "__main__":

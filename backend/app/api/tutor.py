@@ -1,10 +1,13 @@
+from datetime import datetime, timezone
 import json
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.ai import get_llm_provider
+from app.config import settings
 from app.db.session import get_db, transaction_scope
 from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
 from app.models.curriculum import Concept, ProgrammingLanguage, Topic
@@ -26,6 +29,7 @@ from app.schemas.tutor import (
     TopicDetectResponse,
     TutorExplainRequest,
 )
+from app.services.ai_admission import AIAdmissionBusyError, AdmissionLease, ai_admission
 from app.services.ai_context import (
     AIRequestContext,
     ConversationTurn,
@@ -33,7 +37,18 @@ from app.services.ai_context import (
     assemble_ai_context,
     format_profile_context_for_prompt,
 )
-from app.services.llm_provider import LLMProvider
+from app.services.ai_diagnostics import log_ai_event
+from app.services.llm_provider import (
+    LLMCancelledError,
+    LLMChatMessage,
+    LLMChatRequest,
+    LLMConnectionError,
+    LLMMalformedResponseError,
+    LLMModelUnavailableError,
+    LLMProvider,
+    LLMTimeoutError,
+)
+from app.services.prompt_templates import prompt_registry
 from app.services.topic_detection import detect_topic_and_concepts, generate_auto_title
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
 from app.services.tutor_persistence import (
@@ -46,6 +61,7 @@ from app.services.tutor_persistence import (
     list_conversations,
     list_generated_lectures,
     list_messages,
+    list_recent_messages,
     rename_conversation,
     save_generated_lecture,
 )
@@ -632,6 +648,196 @@ def post_conversation_message(
     return ChatTurnResponse(
         user_message=_to_message_response(user_msg),
         assistant_message=_to_message_response(asst_msg),
+    )
+
+
+def _sse_event(payload: dict[str, object]) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _map_stream_error(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, LLMCancelledError):
+        return "cancelled", "Local AI request was cancelled."
+    if isinstance(exc, LLMTimeoutError):
+        return "timeout", "Local AI request timed out."
+    if isinstance(exc, LLMModelUnavailableError):
+        return "model_missing", "Configured local model is not installed."
+    if isinstance(exc, LLMConnectionError):
+        return "runtime_unavailable", "Local AI runtime is unreachable."
+    if isinstance(exc, LLMMalformedResponseError):
+        return "malformed_response", "Local AI runtime returned a malformed response."
+    return "provider_error", "Local AI generation failed."
+
+
+@router.post("/conversations/{conversation_id}/messages/stream")
+def post_conversation_message_stream(
+    conversation_id: str,
+    payload: ChatMessageCreateRequest,
+    db: Session = Depends(get_db),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> StreamingResponse:
+    student = _require_local_student(db)
+    cleaned_msg = payload.content.strip()
+    if not cleaned_msg:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message content cannot be empty.")
+
+    try:
+        conv = get_conversation(db, student_id=student.id, conversation_id=conversation_id)
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    try:
+        lease = AdmissionLease(ai_admission)
+    except AIAdmissionBusyError as exc:
+        log_ai_event(
+            event="ai.tutor_stream_failed",
+            status_code="busy",
+            template_id="tutor_chat_system",
+            template_version=1,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error_code": "busy", "message": "Local AI runtime is busy with another request."},
+        ) from exc
+
+    try:
+        topic = (
+            db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+            if conv.topic_id is not None
+            else None
+        )
+        # Persist the user's message first before loading the last 16 turns.
+        user_msg = TopicMessage(conversation_id=conv.id, role="user", content=cleaned_msg, provenance_json=None)
+        with transaction_scope(db):
+            db.add(user_msg)
+            conv.updated_at = utc_now()
+            db.flush()
+
+        recent_rows = list_recent_messages(
+            db,
+            student_id=student.id,
+            conversation_id=conv.id,
+            limit=16,
+        )
+        confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json)
+        custom_labels = _parse_json_list(conv.custom_concept_labels_json)
+        ctx = assemble_ai_context(
+            db,
+            context_type="conversation_response",
+            topic_slug=topic.slug if topic else None,
+            custom_topic_title=conv.custom_topic_title,
+            language_slug=conv.language_slug,
+            confirmed_concept_slugs=confirmed_concepts,
+            custom_concept_labels=custom_labels,
+            include_student_preferences=True,
+            include_learning_profile=True,
+        )
+        language = (
+            conv.language_slug
+            or (ctx.curriculum.language_slug if ctx.curriculum else None)
+            or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
+        )
+        difficulty = (
+            ctx.preferences.preferred_difficulty
+            if ctx.preferences
+            else (topic.difficulty_level if topic else "beginner")
+        )
+        style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
+        topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
+        profile_summary = format_profile_context_for_prompt(ctx)
+        profile_block = f"Student Learning Context: {profile_summary}" if profile_summary else ""
+
+        tmpl = prompt_registry.get("tutor_chat_system", version=1)
+        system_prompt = tmpl.render(
+            topic_title=topic_title,
+            language=language,
+            difficulty=difficulty,
+            explanation_style=style,
+            profile_context=profile_block,
+        )
+        chat_messages: list[LLMChatMessage] = [LLMChatMessage(role="system", content=system_prompt)]
+        for row in recent_rows:
+            role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"
+            chat_messages.append(LLMChatMessage(role=role, content=row.content))
+
+        chat_req = LLMChatRequest(messages=chat_messages)
+        topic_slug_for_prov = topic.slug if topic else None
+        conv_id = conv.id
+    except BaseException:
+        lease.release()
+        raise
+
+    def event_stream():
+        chunks: list[str] = []
+        try:
+            for token in provider.chat_stream(chat_req):
+                chunks.append(token)
+                yield _sse_event({"type": "token", "text": token})
+
+            full_text = "".join(chunks).strip()
+            if not full_text:
+                log_ai_event(
+                    event="ai.tutor_stream_failed",
+                    status_code="invalid_chat_reply",
+                    template_id=tmpl.template_id,
+                    template_version=tmpl.version,
+                )
+                yield _sse_event(
+                    {
+                        "type": "error",
+                        "error_code": "invalid_chat_reply",
+                        "message": "Model returned an empty reply.",
+                    }
+                )
+                return
+
+            model_name = str(getattr(provider, "default_model", settings.ollama_model))
+            provider_name = str(getattr(provider, "provider_name", "ollama"))
+            provenance = AIProvenance(
+                task_family="conversation_response",
+                template_id=tmpl.template_id,
+                template_version=tmpl.version,
+                model=model_name,
+                provider=provider_name,
+                generated_at=datetime.now(timezone.utc),
+                topic_slug=topic_slug_for_prov,
+            )
+            asst_msg = TopicMessage(
+                conversation_id=conv_id,
+                role="assistant",
+                content=full_text,
+                provenance_json=provenance.model_dump_json(),
+            )
+            with transaction_scope(db):
+                db.add(asst_msg)
+                conv.updated_at = utc_now()
+                db.flush()
+
+            log_ai_event(
+                event="ai.tutor_stream_completed",
+                status_code="ok",
+                provider=provider_name,
+                model=model_name,
+                template_id=tmpl.template_id,
+                template_version=tmpl.version,
+            )
+            yield _sse_event({"type": "done", "message_id": asst_msg.id, "conversation_id": conv_id})
+        except Exception as exc:
+            err_code, err_msg = _map_stream_error(exc)
+            log_ai_event(
+                event="ai.tutor_stream_failed",
+                status_code=err_code,
+                template_id=tmpl.template_id,
+                template_version=tmpl.version,
+            )
+            yield _sse_event({"type": "error", "error_code": err_code, "message": err_msg})
+        finally:
+            lease.release()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

@@ -22,17 +22,46 @@ class AIAdmissionController:
         with self._lock:
             return self._active
 
-    @contextmanager
-    def admit(self) -> Iterator[None]:
+    def try_acquire(self) -> None:
+        """Acquire one generation slot immediately or raise AIAdmissionBusyError."""
         with self._lock:
             if self._active >= self.max_active:
                 raise AIAdmissionBusyError("Local AI runtime is busy with another request.")
             self._active += 1
+
+    def release(self) -> None:
+        with self._lock:
+            if self._active > 0:
+                self._active -= 1
+
+    @contextmanager
+    def admit(self) -> Iterator[None]:
+        self.try_acquire()
         try:
             yield
         finally:
-            with self._lock:
-                self._active -= 1
+            self.release()
+
+
+class AdmissionLease:
+    """Idempotent handle for a slot held across a streaming response lifetime."""
+
+    def __init__(self, controller: AIAdmissionController) -> None:
+        controller.try_acquire()
+        self._controller = controller
+        self._released = False
+        self._lock = Lock()
+
+    @property
+    def released(self) -> bool:
+        return self._released
+
+    def release(self) -> None:
+        with self._lock:
+            if self._released:
+                return
+            self._released = True
+        self._controller.release()
 
 
 ai_admission = AIAdmissionController(max_active=1)

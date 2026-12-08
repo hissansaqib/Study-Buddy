@@ -11,8 +11,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
     db_path: str | None = None
     ollama_base_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "qwen2.5-coder:7b"
-    ollama_timeout_seconds: float = 30.0
+    ollama_model: str = "qwen2.5-coder:3b"
+    ollama_timeout_seconds: float = 120.0
+    ollama_num_ctx: int = 8192
     sandbox_runtime: str | None = None
     sandbox_python_image: str = (
         "docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"

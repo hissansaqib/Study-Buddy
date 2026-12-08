@@ -1272,3 +1272,16 @@ Chronological, append-only record of implementation tasks.
   - Frontend suite & build: `54/54` passing (`808.21ms`); `tsc -b && vite build` (`94` modules, `8.38s`).
   - Live Podman + Ollama: Python (`953ms`), C++ (`766ms`), Java (`984ms`), errors, timeout (`0` orphans), `--network=none`, `--read-only`, `execute_batch()`, and Ollama `qwen2.5-coder:7b` (`ready`, `12.76s`) passed.
   - Live Chrome (populated disposable `ws07_demo.db`): Verified all 16 implemented modules, live Podman execution in all 3 languages, live Ollama temp chat, reload-persisted Settings, responsive viewports (`1440x900`, `1024x768`, `390x844`), keyboard focus, and `0` unexpected 4xx/5xx API requests across `102` calls.
+
+### Post-WS-07 AI Chat Pipeline Overhaul (`/api/chat` + SSE Streaming + `qwen2.5-coder:3b`)
+- **Status**: Complete
+- **Changes**:
+  - **Config & Admission (`backend/app/config.py`, `.env.example`, `backend/app/services/ai_admission.py`)**: Updated default `ollama_model` to `qwen2.5-coder:3b`, `ollama_timeout_seconds` to `120.0`, and added `ollama_num_ctx: int = 8192` (with zero cloud fallback). Added `try_acquire()`, `release()`, and idempotent `AdmissionLease` to `ai_admission.py` for streaming lifetimes.
+  - **Provider (`backend/app/services/llm_provider.py`)**: Kept `generate()` intact for structured JSON endpoints; added `LLMChatMessage`, `LLMChatRequest`, `chat()`, and `chat_stream()` calling Ollama `POST /api/chat` with `options: {"num_ctx": ..., "temperature": ...}` (no JSON format lock), bounded timeouts, and `cancel_check` cancellation cleanup.
+  - **Prompts & Persistence (`backend/app/services/prompt_templates.py`, `backend/app/services/tutor_persistence.py`)**: Registered adaptive `tutor_chat_system` v1 and `temp_chat_system` v1 prompts for natural Markdown output, depth matching, and non-repetitive follow-ups. Added `list_recent_messages(..., limit=16)` returning the latest 16 messages in chronological order.
+  - **SSE Streaming Endpoints (`backend/app/api/tutor.py`, `backend/app/api/temp_chat.py`)**: Added `POST /api/tutor/conversations/{conversation_id}/messages/stream` (persists user message first, streams `token`/`done`/`error` SSE events with last 16 turns + system context, persists assistant message with trusted `AIProvenance`, and always releases `AdmissionLease` in `finally`) and `POST /api/temp-chat/reply/stream` (streams `token`/`done`/`error` SSE events with last 16 in-memory turns and zero SQLite persistence or diagnostic logging).
+  - **Tests**: Updated `backend/tests/test_llm_provider.py` and added `backend/tests/test_chat_streaming.py`.
+- **Verification**:
+  - Focused tests (`test_llm_provider`, `test_chat_streaming`): `12/12` passing.
+  - Full backend suite (`unittest discover -s tests -v`): `Ran 225 tests in 129.706s — OK (skipped=1)`.
+  - Live Ollama 2-turn streaming smoke test (`qwen2.5-coder:3b`, `num_ctx=8192`, `timeout=120.0`): Turn 1 (`490` chunks, `2087` chars) followed by Turn 2 (`978` chunks, `4195` chars, fenced Python code blocks, contextual follow-up) passed.

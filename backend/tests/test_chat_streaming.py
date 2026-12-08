@@ -1,0 +1,263 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
+import json
+import logging
+import tempfile
+import unittest
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import sessionmaker
+
+from app.api.temp_chat import temp_chat_reply_stream
+from app.api.tutor import post_conversation, post_conversation_message_stream
+from app.db.session import create_sqlite_engine, transaction_scope
+from app.models.ai_tutor import TopicConversation, TopicMessage
+from app.models.learning_event import LearningEvent
+from app.repositories.student_repo import create_local_student
+from app.schemas.temp_chat import TempChatReplyRequest, TempChatTurn
+from app.schemas.tutor import ChatMessageCreateRequest, ConversationCreateRequest
+from app.services.ai_admission import ai_admission
+from app.services.curriculum_seed import seed_representative_curriculum
+from app.services.llm_provider import (
+    LLMChatRequest,
+    LLMConnectionError,
+    LLMRequest,
+    LLMResponse,
+    LLMAvailabilityStatus,
+)
+from app.storage_paths import resolve_storage_paths
+
+
+class _MockStreamingProvider:
+    provider_name = "ollama"
+    default_model = "qwen2.5-coder:3b"
+
+    def __init__(self, *, chunks: list[str] | None = None, fail_after: int | None = None) -> None:
+        self.chunks = chunks if chunks is not None else ["Loops ", "repeat ", "work."]
+        self.fail_after = fail_after
+        self.requests: list[LLMChatRequest] = []
+
+    def check_status(self) -> LLMAvailabilityStatus:
+        return LLMAvailabilityStatus("ready", True, True, "ready")
+
+    def is_available(self) -> bool:
+        return True
+
+    def generate(self, request: LLMRequest) -> LLMResponse:
+        return LLMResponse("{}", self.default_model, self.provider_name, "stop")
+
+    def chat(self, request: LLMChatRequest) -> LLMResponse:
+        self.requests.append(request)
+        return LLMResponse("".join(self.chunks), self.default_model, self.provider_name, "stop")
+
+    def chat_stream(self, request: LLMChatRequest):
+        self.requests.append(request)
+        for idx, chunk in enumerate(self.chunks):
+            if self.fail_after is not None and idx >= self.fail_after:
+                raise LLMConnectionError("Local LLM runtime is unreachable.")
+            yield chunk
+
+
+def _collect_sse_events(streaming_response) -> list[dict]:
+    async def _drain() -> list[str]:
+        parts: list[str] = []
+        async for item in streaming_response.body_iterator:
+            parts.append(item.decode("utf-8") if isinstance(item, (bytes, bytearray)) else str(item))
+        return parts
+
+    raw_chunks = asyncio.run(_drain())
+    events: list[dict] = []
+    for raw in "".join(raw_chunks).split("\n\n"):
+        line = raw.strip()
+        if line.startswith("data: "):
+            events.append(json.loads(line[len("data: "):]))
+    return events
+
+
+class ChatStreamingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.root = Path(self.temp_dir.name)
+        self.paths = resolve_storage_paths({"LOCALAPPDATA": str(self.root)})
+        self.paths.db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        backend_dir = Path(__file__).resolve().parents[1]
+        alembic_cfg = Config(str(backend_dir / "alembic.ini"))
+        alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        alembic_cfg.set_main_option("sqlalchemy.url", self.paths.database_url)
+        command.upgrade(alembic_cfg, "head")
+
+        self.engine = create_sqlite_engine(self.paths.database_url)
+        self.Session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
+        with self.Session() as db:
+            self.student = create_local_student(db, "Stream Learner")
+            seed_representative_curriculum(db)
+
+    def tearDown(self) -> None:
+        self.engine.dispose()
+        self.temp_dir.cleanup()
+
+    def test_tutor_stream_persists_user_passes_last_16_turns_and_persists_assistant(self) -> None:
+        provider = _MockStreamingProvider(chunks=["First ", "second ", "token."])
+        with self.Session() as db:
+            conv = post_conversation(
+                ConversationCreateRequest(topic_slug="python-variables-and-types", title="Loop Practice"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            # Seed 18 prior messages with distinct timestamps (last 15 + new user message = 16 turns)
+            base_ts = datetime(2026, 12, 1, tzinfo=timezone.utc)
+            with transaction_scope(db):
+                for i in range(18):
+                    role = "user" if i % 2 == 0 else "assistant"
+                    db.add(
+                        TopicMessage(
+                            conversation_id=conv.id,
+                            role=role,
+                            content=f"prior-{i}",
+                            created_at=base_ts + timedelta(seconds=i),
+                        )
+                    )
+
+            resp = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="now explain in detail"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            events = _collect_sse_events(resp)
+
+            self.assertEqual([e["type"] for e in events], ["token", "token", "token", "done"])
+            self.assertEqual("".join(e["text"] for e in events if e["type"] == "token"), "First second token.")
+            self.assertEqual(events[-1]["conversation_id"], conv.id)
+            self.assertEqual(ai_admission.active_count, 0)
+
+            # Verify 1 system prompt + 16 most recent messages (prior-3..prior-17 + new user message)
+            sent_msgs = provider.requests[0].messages
+            self.assertEqual(len(sent_msgs), 17)
+            self.assertEqual(sent_msgs[0].role, "system")
+            self.assertEqual(sent_msgs[1].content, "prior-3")
+            self.assertEqual(sent_msgs[-1].role, "user")
+            self.assertEqual(sent_msgs[-1].content, "now explain in detail")
+
+            # Verify both user and assistant messages are persisted in SQLite
+            saved = db.execute(
+                select(TopicMessage)
+                .where(TopicMessage.conversation_id == conv.id)
+                .order_by(TopicMessage.created_at.asc(), TopicMessage.id.asc())
+            ).scalars().all()
+            self.assertEqual(len(saved), 20)
+            self.assertEqual(saved[-2].role, "user")
+            self.assertEqual(saved[-2].content, "now explain in detail")
+            self.assertEqual(saved[-1].role, "assistant")
+            self.assertEqual(saved[-1].content, "First second token.")
+            self.assertIsNotNone(saved[-1].provenance_json)
+
+    def test_tutor_stream_error_and_abort_release_admission_slot(self) -> None:
+        # 1. Provider error mid-stream emits error event and releases slot
+        failing_provider = _MockStreamingProvider(chunks=["partial ", "ignored"], fail_after=1)
+        with self.Session() as db:
+            conv = post_conversation(
+                ConversationCreateRequest(custom_topic_title="Recursion", language_slug="python"),
+                db=db,
+                provider=failing_provider,  # type: ignore[arg-type]
+            )
+            resp = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="explain base case"),
+                db=db,
+                provider=failing_provider,  # type: ignore[arg-type]
+            )
+            events = _collect_sse_events(resp)
+            self.assertEqual([e["type"] for e in events], ["token", "error"])
+            self.assertEqual(events[1]["error_code"], "runtime_unavailable")
+            self.assertEqual(ai_admission.active_count, 0)
+
+        # 2. Early consumer abort (GeneratorExit) releases slot
+        ok_provider = _MockStreamingProvider(chunks=["tok1", "tok2", "tok3"])
+        with self.Session() as db:
+            resp = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="second question"),
+                db=db,
+                provider=ok_provider,  # type: ignore[arg-type]
+            )
+            self.assertEqual(ai_admission.active_count, 1)
+
+            async def _read_one_and_abort() -> None:
+                agen = resp.body_iterator.__aiter__()
+                first = await agen.__anext__()
+                self.assertIn("tok1", first.decode("utf-8") if isinstance(first, bytes) else first)
+                await resp.body_iterator.aclose()
+
+            asyncio.run(_read_one_and_abort())
+            self.assertEqual(ai_admission.active_count, 0)
+
+        # 3. Busy admission returns HTTP 503 before streaming
+        with ai_admission.admit():
+            with self.Session() as db:
+                with self.assertRaises(HTTPException) as ctx:
+                    post_conversation_message_stream(
+                        conv.id,
+                        ChatMessageCreateRequest(content="blocked"),
+                        db=db,
+                        provider=ok_provider,  # type: ignore[arg-type]
+                    )
+                self.assertEqual(ctx.exception.status_code, 503)
+        self.assertEqual(ai_admission.active_count, 0)
+
+    def test_temp_chat_stream_zero_persistence_zero_logs_and_slot_release(self) -> None:
+        provider = _MockStreamingProvider(chunks=["Ephemeral ", "reply."])
+        secret = "TEMP_SECRET_NEVER_LOG_7731"
+        captured_logs: list[str] = []
+
+        class _CaptureHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                captured_logs.append(self.format(record))
+
+        handler = _CaptureHandler()
+        root_logger = logging.getLogger()
+        root_logger.addHandler(handler)
+        try:
+            with self.Session() as db:
+                history = [
+                    TempChatTurn(role="user" if i % 2 == 0 else "assistant", content=f"turn-{i}")
+                    for i in range(18)
+                ]
+                resp = temp_chat_reply_stream(
+                    TempChatReplyRequest(
+                        message=secret,
+                        history=history,
+                        language_slug="python",
+                    ),
+                    db=db,
+                    provider=provider,  # type: ignore[arg-type]
+                )
+                events = _collect_sse_events(resp)
+                self.assertEqual([e["type"] for e in events], ["token", "token", "done"])
+                self.assertEqual(ai_admission.active_count, 0)
+
+                # System prompt + last 16 history turns (turn-2..turn-17) + current user message = 18
+                sent_msgs = provider.requests[0].messages
+                self.assertEqual(len(sent_msgs), 18)
+                self.assertEqual(sent_msgs[0].role, "system")
+                self.assertEqual(sent_msgs[1].content, "turn-2")
+                self.assertEqual(sent_msgs[-1].content, secret)
+
+                # Zero SQLite persistence
+                self.assertEqual(db.execute(select(func.count()).select_from(TopicConversation)).scalar_one(), 0)
+                self.assertEqual(db.execute(select(func.count()).select_from(TopicMessage)).scalar_one(), 0)
+                self.assertEqual(db.execute(select(func.count()).select_from(LearningEvent)).scalar_one(), 0)
+        finally:
+            root_logger.removeHandler(handler)
+
+        self.assertFalse(any(secret in line for line in captured_logs))
+        self.assertFalse(any("ai.temp_chat" in line for line in captured_logs))
+
+
+if __name__ == "__main__":
+    unittest.main()
