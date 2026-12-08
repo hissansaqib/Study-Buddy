@@ -307,6 +307,7 @@ export function SettingsPage({
               >
                 <option value="python">Python 3.12</option>
                 <option value="cpp">C++20</option>
+                <option value="java">Java 25</option>
               </select>
             </label>
           </div>

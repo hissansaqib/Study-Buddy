@@ -94,6 +94,7 @@ export function WorkspaceTopBar({
           >
             <option value="python">Python 3.12</option>
             <option value="cpp">C++20</option>
+            <option value="java">Java 25</option>
             <option value="language-neutral">Language-Neutral</option>
           </select>
         </div>

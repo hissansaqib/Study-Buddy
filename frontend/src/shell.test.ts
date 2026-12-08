@@ -3665,3 +3665,37 @@ test("WS-05-T01: challenge helpers, dirty-buffer guard, and typed challenge clie
   assert.equal(subRes.sandbox_unavailable, true);
   assert.equal(subRes.attempt.status, "draft_unexecuted");
 });
+
+
+test("WS-06 Java workspace state maintains independent Java buffer, starter code, and helpers", async () => {
+  const {
+    CODING_STARTER_CODE,
+    createInitialWorkspaceState,
+    normalizeWorkspaceLanguage,
+    workspaceReducer,
+  } = await import("./workspaceState.ts");
+  const { formatAnalyticsLanguageScope } = await import("./analyticsHelpers.ts");
+  const { formatPersonalizedLanguageScope } = await import("./revisionHelpers.ts");
+  const { toApiLanguageSlug } = await import("./openTopicHelpers.ts");
+
+  assert.equal(normalizeWorkspaceLanguage("java"), "java");
+  assert.equal(toApiLanguageSlug("java"), "java");
+  assert.equal(formatAnalyticsLanguageScope("java"), "Java 25");
+  assert.equal(formatPersonalizedLanguageScope("java"), "Java 25");
+  assert.ok(CODING_STARTER_CODE.java.includes("public class Main"));
+
+  let state = createInitialWorkspaceState("/coding-lab", { preferredLanguage: "java" });
+  assert.equal(state.selectedLanguage, "java");
+  assert.equal(state.codingLanguage, "java");
+  assert.equal(state.codingBuffers.java, CODING_STARTER_CODE.java);
+
+  state = workspaceReducer(state, {
+    type: "SET_CODING_CODE",
+    language: "java",
+    code: "public class Main { public static void main(String[] a) { System.out.println(99); } }",
+  });
+  state = workspaceReducer(state, { type: "SET_LANGUAGE", language: "python" });
+  assert.equal(state.codingLanguage, "python");
+  assert.equal(state.codingBuffers.python, CODING_STARTER_CODE.python);
+  assert.ok(state.codingBuffers.java.includes("System.out.println(99)"));
+});

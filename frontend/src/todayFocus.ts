@@ -65,7 +65,7 @@ export function getBackendUnavailableReason(backend: BackendState): string | nul
 export function mapWorkspaceLanguageToRevisionScope(
   language: WorkspaceLanguage,
 ): PersonalizedLanguageScope | undefined {
-  if (language === "python" || language === "cpp") {
+  if (language === "python" || language === "cpp" || language === "java") {
     return language;
   }
   return undefined;
@@ -223,11 +223,11 @@ export function resolveRecommendationNavigation(
   item: RecommendationItem,
 ): TodayFocusNavigationTarget {
   const lang: WorkspaceLanguage | undefined =
-    item.language_slug === "python" || item.language_slug === "cpp"
+    item.language_slug === "python" || item.language_slug === "cpp" || item.language_slug === "java"
       ? item.language_slug
       : undefined;
   const codingLang: CodingLanguage | undefined =
-    item.language_slug === "python" || item.language_slug === "cpp"
+    item.language_slug === "python" || item.language_slug === "cpp" || item.language_slug === "java"
       ? item.language_slug
       : undefined;
   const topicSlug = item.target_type === "topic" ? item.target_slug : null;
@@ -308,11 +308,11 @@ export function resolveRevisionNavigation(
   item: PersonalizedRevisionItem,
 ): TodayFocusNavigationTarget {
   const lang: WorkspaceLanguage | undefined =
-    item.language_scope === "python" || item.language_scope === "cpp"
+    item.language_scope === "python" || item.language_scope === "cpp" || item.language_scope === "java"
       ? item.language_scope
       : undefined;
   const codingLang: CodingLanguage | undefined =
-    item.language_scope === "python" || item.language_scope === "cpp"
+    item.language_scope === "python" || item.language_scope === "cpp" || item.language_scope === "java"
       ? item.language_scope
       : undefined;
   const topicSlug = item.target_type === "topic" ? item.slug : null;

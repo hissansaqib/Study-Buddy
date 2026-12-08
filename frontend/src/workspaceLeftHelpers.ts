@@ -15,7 +15,7 @@ export function filterConversationsByQuery(
 export function filterCodeLibraryByQuery(
   entries: CodeLibraryEntry[],
   query: string,
-  languageFilter: "" | "python" | "cpp" = "",
+  languageFilter: "" | "python" | "cpp" | "java" = "",
 ): CodeLibraryEntry[] {
   const normalized = query.trim().toLowerCase();
   return entries.filter((entry) => {

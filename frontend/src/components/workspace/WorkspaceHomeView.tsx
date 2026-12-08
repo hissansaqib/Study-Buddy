@@ -140,7 +140,9 @@ export function WorkspaceHomeView({
       ? "Python 3.12"
       : selectedLanguage === "cpp"
         ? "C++20"
-        : "Language-Neutral";
+        : selectedLanguage === "java"
+          ? "Java 25"
+          : "Language-Neutral";
 
   const showAiOfflineNote = aiStatus.kind === "unavailable" || aiStatus.kind === "error";
   const visibleRecommendations = recsState.data?.items.slice(0, TODAY_FOCUS_RECOMMENDATION_LIMIT) ?? [];
@@ -287,7 +289,9 @@ export function WorkspaceHomeView({
                             ? "Python 3.12"
                             : item.language_slug === "cpp"
                               ? "C++20"
-                              : item.language_slug}
+                              : item.language_slug === "java"
+                                ? "Java 25"
+                                : item.language_slug}
                         </span>
                       )}
                       <span className="badge">{item.recommended_difficulty}</span>

@@ -96,6 +96,7 @@ export function AnalyticsPage({ apiBase }: AnalyticsPageProps) {
               <option value="conceptual">Conceptual</option>
               <option value="python">Python 3.12</option>
               <option value="cpp">C++20</option>
+              <option value="java">Java 25</option>
             </select>
           </label>
 

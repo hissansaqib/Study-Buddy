@@ -140,7 +140,8 @@ export function WorkspaceRightPanel({
     window.addEventListener("pointerup", onUp);
   };
 
-  const hintLanguage: "python" | "cpp" = selectedLanguage === "cpp" ? "cpp" : "python";
+  const hintLanguage: "python" | "cpp" | "java" =
+    selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python";
   const drawerCode = codingBuffers[codingLanguage] ?? "";
 
   const activeContent = (

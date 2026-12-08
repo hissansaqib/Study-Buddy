@@ -1,7 +1,7 @@
 export type ThemePreference = "system" | "light" | "dark";
 export type ExplanationStyle = "concise" | "balanced" | "detailed";
 export type DifficultyLevel = "beginner" | "intermediate" | "advanced";
-export type ProgrammingLanguage = "cpp" | "python";
+export type ProgrammingLanguage = "cpp" | "python" | "java";
 
 export interface StudentProfile {
   id: string;
@@ -893,7 +893,7 @@ export type HintCategory = "conceptual" | "algorithm" | "syntax" | "debugging";
 export interface HintRequestPayload {
   topic_slug?: string | null;
   concept_slug?: string | null;
-  language_slug?: "python" | "cpp" | null;
+  language_slug?: "python" | "cpp" | "java" | null;
   category: HintCategory;
   requested_level: 1 | 2 | 3 | 4;
   confirm_solution_reveal?: boolean;
@@ -936,7 +936,7 @@ export interface CodingLabStatusResponse {
 }
 
 export interface CodingLabExecuteRequest {
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   code: string;
   stdin?: string;
   topic_slug?: string | null;
@@ -975,7 +975,7 @@ export interface CodeLibraryEntry {
   student_id: string;
   title: string;
   description: string;
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   code: string;
   tags: string[];
   topic_id: string | null;
@@ -992,7 +992,7 @@ export interface CodeLibraryListResponse {
 export interface CodeLibraryEntryCreatePayload {
   title: string;
   description?: string;
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   code: string;
   tags?: string[];
   topic_id?: string | null;
@@ -1002,7 +1002,7 @@ export interface CodeLibraryEntryCreatePayload {
 export interface CodeLibraryEntryUpdatePayload {
   title?: string;
   description?: string;
-  language_slug?: "python" | "cpp";
+  language_slug?: "python" | "cpp" | "java";
   code?: string;
   tags?: string[];
   topic_id?: string | null;
@@ -1059,7 +1059,7 @@ export async function deleteCodeLibraryEntry(
 
 // --- Cross-Language Learning (P13) ---
 
-export type CrossLanguageSlug = "python" | "cpp";
+export type CrossLanguageSlug = "python" | "cpp" | "java";
 export type CrossLanguageMappingStatus = "complete" | "partial" | "unmapped";
 export type CrossLanguageFallbackReason =
   | "ai_disabled"
@@ -1087,7 +1087,7 @@ export interface CrossLanguageConceptItem {
   description: string;
   mapping_status: CrossLanguageMappingStatus;
   mapped_topics: Record<CrossLanguageSlug, MappedTopicSummary | null>;
-  mastery_by_language: Record<"conceptual" | "python" | "cpp", LanguageMasterySummary>;
+  mastery_by_language: Record<"conceptual" | "python" | "cpp" | "java", LanguageMasterySummary>;
 }
 
 export interface CrossLanguageConceptListResponse {
@@ -1113,6 +1113,7 @@ export interface CrossLanguageDifferenceItem {
   aspect: string;
   python: string;
   cpp: string;
+  java?: string;
 }
 
 export interface CrossLanguagePanel {
@@ -1138,7 +1139,7 @@ export interface CrossLanguageAIProvenance {
 
 export interface CrossLanguagePersonalization {
   anchor_language: CrossLanguageSlug;
-  mastery_by_language: Record<"conceptual" | "python" | "cpp", LanguageMasterySummary>;
+  mastery_by_language: Record<"conceptual" | "python" | "cpp" | "java", LanguageMasterySummary>;
   recurring_mistakes_by_language: Record<CrossLanguageSlug, string[]>;
   personalization_note: string;
 }
@@ -1281,7 +1282,7 @@ export async function fetchCrossLanguageTransfer(
 
 export type RevisionTargetType = "topic" | "concept";
 export type RevisionCatalogFilter = "all" | "suggested" | "recent";
-export type RevisionLanguageFilter = "conceptual" | "python" | "cpp";
+export type RevisionLanguageFilter = "conceptual" | "python" | "cpp" | "java";
 export type RevisionSectionKey = "recap" | "syntax" | "examples" | "common_mistakes";
 export type RevisionAISource = "ai" | "deterministic_fallback";
 export type RevisionFallbackReason =
@@ -1292,8 +1293,8 @@ export type RevisionFallbackReason =
   | "ai_invalid_output";
 
 export interface RevisionMasterySlot {
-  scope: "conceptual" | "python" | "cpp";
-  language_slug: "python" | "cpp" | null;
+  scope: "conceptual" | "python" | "cpp" | "java";
+  language_slug: "python" | "cpp" | "java" | null;
   mastery_state: string;
   mastery_score: number | null;
   confidence_score: number | null;
@@ -1304,7 +1305,7 @@ export interface RevisionMasterySlot {
 export interface RevisionRecurringMistake {
   mistake_key: string;
   description: string;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   occurrence_count: number;
   last_seen_at: string;
 }
@@ -1313,9 +1314,11 @@ export interface RevisionPersonalizationContext {
   conceptual_mastery: RevisionMasterySlot;
   python_mastery: RevisionMasterySlot;
   cpp_mastery: RevisionMasterySlot;
+  java_mastery?: RevisionMasterySlot | null;
   recurring_mistakes_conceptual: RevisionRecurringMistake[];
   recurring_mistakes_python: RevisionRecurringMistake[];
   recurring_mistakes_cpp: RevisionRecurringMistake[];
+  recurring_mistakes_java?: RevisionRecurringMistake[];
 }
 
 export interface RevisionCatalogItem {
@@ -1326,7 +1329,7 @@ export interface RevisionCatalogItem {
   description: string;
   subject_slug: string | null;
   subject_title: string | null;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   difficulty_level: string | null;
   suggested_priority: number;
   suggestion_reason: string | null;
@@ -1334,6 +1337,7 @@ export interface RevisionCatalogItem {
   conceptual_mastery: RevisionMasterySlot;
   python_mastery: RevisionMasterySlot;
   cpp_mastery: RevisionMasterySlot;
+  java_mastery?: RevisionMasterySlot | null;
 }
 
 export interface RevisionCatalogResponse {
@@ -1349,7 +1353,7 @@ export interface RevisionCanonicalItem {
   slug: string;
   content_type: string;
   title: string;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   body: Record<string, unknown>;
 }
 
@@ -1365,7 +1369,7 @@ export interface RevisionNavLink {
   target_type: RevisionTargetType;
   slug: string;
   title: string;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   relation: string;
 }
 
@@ -1390,7 +1394,7 @@ export interface RevisionTargetMeta {
   description: string;
   subject_slug: string | null;
   subject_title: string | null;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   difficulty_level: string | null;
   subtopics: string[];
   learning_objectives: string[];
@@ -1407,7 +1411,7 @@ export interface RevisionSheetResponse {
 export interface RevisionActivityRequest {
   target_type: RevisionTargetType;
   slug: string;
-  language_slug?: "python" | "cpp" | null;
+  language_slug?: "python" | "cpp" | "java" | null;
   sections_viewed?: RevisionSectionKey[];
   used_ai_summary?: boolean;
   duration_seconds?: number | null;
@@ -1424,7 +1428,7 @@ export interface RevisionActivityResponse {
 export interface RevisionAISummaryRequest {
   target_type: RevisionTargetType;
   slug: string;
-  language_slug?: "python" | "cpp" | null;
+  language_slug?: "python" | "cpp" | "java" | null;
   focus_on_mistakes?: boolean;
   use_ai?: boolean;
 }
@@ -1507,7 +1511,7 @@ export async function requestRevisionAISummary(
 
 // --- Phase 15: Personalized Revision ---
 
-export type PersonalizedLanguageScope = "conceptual" | "python" | "cpp";
+export type PersonalizedLanguageScope = "conceptual" | "python" | "cpp" | "java";
 export type PersonalizedFocusMode =
   | "mistake_remediation"
   | "conceptual_review"
@@ -1612,7 +1616,7 @@ export async function requestPersonalizedRevisionExplain(
 // --- Phase 16: Learning Analytics ---
 
 export type AnalyticsWindow = "7d" | "30d" | "90d" | "all";
-export type AnalyticsLanguageScope = "conceptual" | "python" | "cpp";
+export type AnalyticsLanguageScope = "conceptual" | "python" | "cpp" | "java";
 export type AnalyticsTrendStatus = "available" | "insufficient_history";
 export type AnalyticsEvidenceTrendStatus =
   | "improving"
@@ -1855,7 +1859,7 @@ export interface AssessmentSessionCreateRequest {
   topic_slug?: string | null;
   concept_slug?: string | null;
   conversation_id?: string | null;
-  language_slug?: "python" | "cpp" | null;
+  language_slug?: "python" | "cpp" | "java" | null;
   custom_topic_title?: string | null;
   difficulty_level?: DifficultyLevel;
   question_count?: number;
@@ -1886,7 +1890,7 @@ export interface AssessmentItemPublicResponse {
   source_type: AssessmentItemSourceType;
   topic_id: string | null;
   concept_id: string | null;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   prompt_text: string;
   code_snippet: string | null;
   options: string[] | null;
@@ -1927,7 +1931,7 @@ export interface AssessmentSessionSummaryResponse {
   concept_id: string | null;
   concept_slug: string | null;
   conversation_id: string | null;
-  language_slug: "python" | "cpp" | null;
+  language_slug: "python" | "cpp" | "java" | null;
   custom_topic_title: string | null;
   difficulty_level: DifficultyLevel;
   total_items: number;
@@ -2039,7 +2043,7 @@ export interface PracticalChallengeSummaryResponse {
   topic_slug: string | null;
   topic_title: string | null;
   concept_slug: string | null;
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   difficulty_level: string;
   visible_test_count: number;
   hidden_test_count: number;
@@ -2056,7 +2060,7 @@ export interface PracticalChallengeListResponse {
 export interface ChallengeSessionCreateRequest {
   challenge_slug?: string | null;
   topic_slug?: string | null;
-  language_slug?: "python" | "cpp" | null;
+  language_slug?: "python" | "cpp" | "java" | null;
   conversation_id?: string | null;
 }
 
@@ -2098,7 +2102,7 @@ export interface ChallengeSessionDetailResponse {
   instructions: string;
   constraints: string;
   starter_code: string;
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   topic_slug: string | null;
   concept_slug: string | null;
   difficulty_level: string;
@@ -2118,7 +2122,7 @@ export interface ChallengeSubmitResponse {
 }
 
 export async function listPracticalChallenges(
-  params: { topicSlug?: string | null; languageSlug?: "python" | "cpp" | null } = {},
+  params: { topicSlug?: string | null; languageSlug?: "python" | "cpp" | "java" | null } = {},
   baseUrl: string = DEFAULT_API_BASE,
   fetchFn: typeof fetch = fetch,
 ): Promise<PracticalChallengeListResponse> {

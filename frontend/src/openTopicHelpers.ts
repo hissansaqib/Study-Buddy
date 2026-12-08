@@ -5,7 +5,7 @@ import type {
 import type { WorkspaceLanguage } from "./workspaceState.ts";
 
 export function toApiLanguageSlug(language: WorkspaceLanguage): ProgrammingLanguage | undefined {
-  if (language === "python" || language === "cpp") {
+  if (language === "python" || language === "cpp" || language === "java") {
     return language;
   }
   return undefined;
@@ -77,7 +77,13 @@ export function resolveTempChatInheritedContext(params: {
 }): TempChatInheritedContext {
   const lang = toApiLanguageSlug(params.workspaceLanguage) ?? null;
   const langLabel =
-    lang === "python" ? "Python 3.12" : lang === "cpp" ? "C++20" : "Language-Neutral";
+    lang === "python"
+      ? "Python 3.12"
+      : lang === "cpp"
+        ? "C++20"
+        : lang === "java"
+          ? "Java 25"
+          : "Language-Neutral";
 
   if (!params.useWorkspaceContext) {
     const manualSlug = params.overrideTopicSlug.trim() || null;
@@ -108,7 +114,9 @@ export function buildHintContextSummary(params: {
   hasCodingDrawerCode: boolean;
   customOverridesCount: number;
 }): string {
-  const parts: string[] = [params.language === "cpp" ? "C++20" : "Python 3.12"];
+  const parts: string[] = [
+    params.language === "cpp" ? "C++20" : params.language === "java" ? "Java 25" : "Python 3.12",
+  ];
   if (params.topicSlug) {
     parts.push(`Topic: ${params.topicSlug}`);
   }

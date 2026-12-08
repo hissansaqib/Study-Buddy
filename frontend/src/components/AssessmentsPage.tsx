@@ -99,9 +99,13 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
       const useOpenTopic = !resolvedSlug && Boolean(selectedCustomTopicTitle);
       const selectedTopicObj = resolvedSlug ? topics.find((t) => t.slug === resolvedSlug) : undefined;
       const effectiveLanguage =
-        selectedTopicObj?.language_slug === "python" || selectedTopicObj?.language_slug === "cpp"
+        selectedTopicObj?.language_slug === "python" ||
+        selectedTopicObj?.language_slug === "cpp" ||
+        selectedTopicObj?.language_slug === "java"
           ? selectedTopicObj.language_slug
-          : selectedLanguage === "python" || selectedLanguage === "cpp"
+          : selectedLanguage === "python" ||
+              selectedLanguage === "cpp" ||
+              selectedLanguage === "java"
             ? selectedLanguage
             : null;
       const detail = await createAssessmentSession(
@@ -315,7 +319,8 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                   : undefined;
                 if (
                   selectedTopicObj?.language_slug === "python" ||
-                  selectedTopicObj?.language_slug === "cpp"
+                  selectedTopicObj?.language_slug === "cpp" ||
+                  selectedTopicObj?.language_slug === "java"
                 ) {
                   setCodingLanguage(selectedTopicObj.language_slug);
                 }
@@ -413,7 +418,13 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
               <div className="assessment-code-wrap">
                 <CodeMirrorEditor
                   value={currentItem.code_snippet}
-                  language={currentItem.language_slug === "cpp" ? "cpp" : "python"}
+                  language={
+                    currentItem.language_slug === "cpp"
+                      ? "cpp"
+                      : currentItem.language_slug === "java"
+                        ? "java"
+                        : "python"
+                  }
                   onChange={() => {}}
                   disabled
                 />

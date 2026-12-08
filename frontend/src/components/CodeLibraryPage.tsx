@@ -10,7 +10,7 @@ import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 export interface CodingLabHandoff {
-  language_slug: "python" | "cpp";
+  language_slug: "python" | "cpp" | "java";
   code: string;
   title: string;
 }
@@ -33,7 +33,7 @@ export function CodeLibraryPage({ apiBase, onOpenInCodingLab }: CodeLibraryPageP
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState<string>("");
   const [description, setDescription] = useState<string>("");
-  const [languageSlug, setLanguageSlug] = useState<"python" | "cpp">("python");
+  const [languageSlug, setLanguageSlug] = useState<"python" | "cpp" | "java">("python");
   const [tagsInput, setTagsInput] = useState<string>("");
   const [code, setCode] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
@@ -168,6 +168,7 @@ export function CodeLibraryPage({ apiBase, onOpenInCodingLab }: CodeLibraryPageP
           <option value="">All languages</option>
           <option value="python">Python</option>
           <option value="cpp">C++</option>
+            <option value="java">Java</option>
         </select>
         <input
           type="text"
@@ -212,11 +213,12 @@ export function CodeLibraryPage({ apiBase, onOpenInCodingLab }: CodeLibraryPageP
             <select
               aria-label="Entry language"
               value={languageSlug}
-              onChange={(e) => setLanguageSlug(e.target.value as "python" | "cpp")}
+              onChange={(e) => setLanguageSlug(e.target.value as "python" | "cpp" | "java")}
               disabled={saving}
             >
               <option value="python">Python</option>
               <option value="cpp">C++</option>
+            <option value="java">Java</option>
             </select>
             <input
               type="text"
@@ -262,7 +264,13 @@ export function CodeLibraryPage({ apiBase, onOpenInCodingLab }: CodeLibraryPageP
             >
               <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
                 <strong>{entry.title}</strong>
-                <span>{entry.language_slug === "cpp" ? "C++" : "Python"}</span>
+                <span>
+                  {entry.language_slug === "cpp"
+                    ? "C++"
+                    : entry.language_slug === "java"
+                      ? "Java"
+                      : "Python"}
+                </span>
               </div>
               {entry.description && <p style={{ margin: "0.35rem 0" }}>{entry.description}</p>}
               {entry.tags.length > 0 && (

@@ -67,7 +67,16 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
 
   const handleSourceLangChange = (next: CrossLanguageSlug) => {
     setSourceLang(next);
-    setTargetLang(next === "python" ? "cpp" : "python");
+    if (next === targetLang) {
+      setTargetLang(next === "python" ? "cpp" : "python");
+    }
+  };
+
+  const handleTargetLangChange = (next: CrossLanguageSlug) => {
+    setTargetLang(next);
+    if (next === sourceLang) {
+      setSourceLang(next === "python" ? "cpp" : "python");
+    }
   };
 
   const handleCompare = async () => {
@@ -101,7 +110,7 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
       <header className="page-header">
         <h2>Cross-Language Learning</h2>
         <p className="muted">
-          Compare language-independent programming concepts across Python 3.12 and C++20 while keeping
+          Compare language-independent programming concepts across Python 3.12, C++20, and Java 25 while keeping
           per-language mastery separate.
         </p>
       </header>
@@ -121,7 +130,7 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
             onChange={(e) => setMappingFilter(e.target.value as "" | CrossLanguageMappingStatus)}
           >
             <option value="">All mappings</option>
-            <option value="complete">Python + C++ mapped</option>
+            <option value="complete">Mapped pair</option>
             <option value="partial">Partial mapping</option>
             <option value="unmapped">Unmapped</option>
           </select>
@@ -130,8 +139,18 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
             value={sourceLang}
             onChange={(e) => handleSourceLangChange(e.target.value as CrossLanguageSlug)}
           >
-            <option value="python">Python 3.12 → C++20</option>
-            <option value="cpp">C++20 → Python 3.12</option>
+            <option value="python">From: Python 3.12</option>
+            <option value="cpp">From: C++20</option>
+            <option value="java">From: Java 25</option>
+          </select>
+          <select
+            aria-label="Target language"
+            value={targetLang}
+            onChange={(e) => handleTargetLangChange(e.target.value as CrossLanguageSlug)}
+          >
+            <option value="python">To: Python 3.12</option>
+            <option value="cpp">To: C++20</option>
+            <option value="java">To: Java 25</option>
           </select>
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
             <input
@@ -232,14 +251,15 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
             <small className="muted">
               Conceptual: {formatMasteryBadge(comparison.personalization.mastery_by_language.conceptual)} · Python:{" "}
               {formatMasteryBadge(comparison.personalization.mastery_by_language.python)} · C++:{" "}
-              {formatMasteryBadge(comparison.personalization.mastery_by_language.cpp)}
+              {formatMasteryBadge(comparison.personalization.mastery_by_language.cpp)} · Java:{" "}
+              {formatMasteryBadge(comparison.personalization.mastery_by_language.java)}
             </small>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1rem" }}>
-            {(["python", "cpp"] as CrossLanguageSlug[]).map((lang) => {
+            {([comparison.source_language, comparison.target_language] as CrossLanguageSlug[]).map((lang) => {
               const panel = comparison.languages[lang];
-              const langLabel = lang === "python" ? "Python 3.12" : "C++20";
+              const langLabel = lang === "python" ? "Python 3.12" : lang === "cpp" ? "C++20" : "Java 25";
               return (
                 <article key={lang} className="panel" aria-label={`${langLabel} Comparison`}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
@@ -285,16 +305,28 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
                 <thead>
                   <tr>
                     <th style={{ textAlign: "left" }}>Aspect</th>
-                    <th style={{ textAlign: "left" }}>Python 3.12</th>
-                    <th style={{ textAlign: "left" }}>C++20</th>
+                    <th style={{ textAlign: "left" }}>
+                      {comparison.source_language === "python"
+                        ? "Python 3.12"
+                        : comparison.source_language === "cpp"
+                          ? "C++20"
+                          : "Java 25"}
+                    </th>
+                    <th style={{ textAlign: "left" }}>
+                      {comparison.target_language === "python"
+                        ? "Python 3.12"
+                        : comparison.target_language === "cpp"
+                          ? "C++20"
+                          : "Java 25"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {comparison.syntax_differences.map((d, i) => (
                     <tr key={i}>
                       <td><strong>{d.aspect}</strong></td>
-                      <td>{d.python}</td>
-                      <td>{d.cpp}</td>
+                      <td>{d[comparison.source_language] ?? "—"}</td>
+                      <td>{d[comparison.target_language] ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -309,16 +341,28 @@ export function CrossLanguagePage({ apiBase, onOpenInCodingLab }: CrossLanguageP
                 <thead>
                   <tr>
                     <th style={{ textAlign: "left" }}>Aspect</th>
-                    <th style={{ textAlign: "left" }}>Python 3.12</th>
-                    <th style={{ textAlign: "left" }}>C++20</th>
+                    <th style={{ textAlign: "left" }}>
+                      {comparison.source_language === "python"
+                        ? "Python 3.12"
+                        : comparison.source_language === "cpp"
+                          ? "C++20"
+                          : "Java 25"}
+                    </th>
+                    <th style={{ textAlign: "left" }}>
+                      {comparison.target_language === "python"
+                        ? "Python 3.12"
+                        : comparison.target_language === "cpp"
+                          ? "C++20"
+                          : "Java 25"}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {comparison.semantic_differences.map((d, i) => (
                     <tr key={i}>
                       <td><strong>{d.aspect}</strong></td>
-                      <td>{d.python}</td>
-                      <td>{d.cpp}</td>
+                      <td>{d[comparison.source_language] ?? "—"}</td>
+                      <td>{d[comparison.target_language] ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

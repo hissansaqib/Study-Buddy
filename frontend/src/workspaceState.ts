@@ -22,12 +22,13 @@ import {
   type ViewportClass,
 } from "./workspaceLayout.ts";
 
-export type WorkspaceLanguage = "python" | "cpp" | "language-neutral";
-export type CodingLanguage = "python" | "cpp";
+export type WorkspaceLanguage = "python" | "cpp" | "java" | "language-neutral";
+export type CodingLanguage = "python" | "cpp" | "java";
 
 export const CODING_STARTER_CODE: Record<CodingLanguage, string> = {
   python: 'def main():\n    print("Hello, Study Buddy!")\n\nif __name__ == "__main__":\n    main()\n',
   cpp: '#include <iostream>\n\nint main() {\n    std::cout << "Hello, Study Buddy!" << std::endl;\n    return 0;\n}\n',
+  java: 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, Study Buddy!");\n    }\n}\n',
 };
 
 export interface WorkspaceState {
@@ -92,7 +93,7 @@ export type WorkspaceAction =
   | { type: "SET_AI_STATUS"; status: AiStatusState };
 
 export function normalizeWorkspaceLanguage(lang?: string | null): WorkspaceLanguage {
-  if (lang === "python" || lang === "cpp") {
+  if (lang === "python" || lang === "cpp" || lang === "java") {
     return lang;
   }
   return "language-neutral";
@@ -146,7 +147,8 @@ export function createInitialWorkspaceState(
     leftCollapsed ? 0 : leftWidth,
   );
   const selectedLanguage = normalizeWorkspaceLanguage(options?.preferredLanguage ?? "python");
-  const codingLanguage: CodingLanguage = selectedLanguage === "cpp" ? "cpp" : "python";
+  const codingLanguage: CodingLanguage =
+    selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python";
   return {
     pathname: resolved.normalizedPath,
     activeRoute: resolved.route,
@@ -201,7 +203,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         selectedLanguage: action.language,
         codingLanguage:
-          action.language === "python" || action.language === "cpp"
+          action.language === "python" || action.language === "cpp" || action.language === "java"
             ? action.language
             : state.codingLanguage,
       };

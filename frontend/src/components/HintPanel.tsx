@@ -10,7 +10,7 @@ interface HintPanelProps {
   apiBase: string;
   topicSlug?: string | null;
   conceptSlug?: string | null;
-  defaultLanguage?: "python" | "cpp";
+  defaultLanguage?: "python" | "cpp" | "java";
   defaultCodeSnippet?: string;
 }
 
@@ -30,7 +30,7 @@ export function HintPanel({
 }: HintPanelProps) {
   const uid = useId();
   const [category, setCategory] = useState<HintCategory>("conceptual");
-  const [languageSlug, setLanguageSlug] = useState<"python" | "cpp">(defaultLanguage);
+  const [languageSlug, setLanguageSlug] = useState<"python" | "cpp" | "java">(defaultLanguage);
 
   useEffect(() => {
     setLanguageSlug(defaultLanguage);
@@ -156,11 +156,12 @@ export function HintPanel({
                 id={`hint-language-${uid}`}
                 name="hint_language"
                 value={languageSlug}
-                onChange={(e) => setLanguageSlug(e.target.value as "python" | "cpp")}
+                onChange={(e) => setLanguageSlug(e.target.value as "python" | "cpp" | "java")}
                 disabled={loading}
               >
                 <option value="python">Python</option>
                 <option value="cpp">C++</option>
+            <option value="java">Java</option>
               </select>
             </label>
 

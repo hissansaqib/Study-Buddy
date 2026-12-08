@@ -122,7 +122,13 @@ export function WorkspaceCodingDrawer({
       <div className="workspace-coding-drawer-header">
         <div className="workspace-coding-drawer-title-group">
           <strong>Coding Lab</strong>
-          <span className="badge">{codingLanguage === "cpp" ? "C++20" : "Python 3.12"}</span>
+          <span className="badge">
+            {codingLanguage === "cpp"
+              ? "C++20"
+              : codingLanguage === "java"
+                ? "Java 25"
+                : "Python 3.12"}
+          </span>
           {selectedTopicSlug && <span className="badge">Topic: {selectedTopicSlug}</span>}
         </div>
         <div className="workspace-coding-drawer-controls">

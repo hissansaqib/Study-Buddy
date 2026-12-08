@@ -5,10 +5,11 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { python } from "@codemirror/lang-python";
 import { cpp } from "@codemirror/lang-cpp";
+import { java } from "@codemirror/lang-java";
 
 interface CodeMirrorEditorProps {
   value: string;
-  language: "python" | "cpp";
+  language: "python" | "cpp" | "java";
   onChange: (nextValue: string) => void;
   disabled?: boolean;
 }
@@ -28,7 +29,7 @@ export function CodeMirrorEditor({
     const parent = containerRef.current;
     if (!parent) return;
 
-    const langExt = language === "cpp" ? cpp() : python();
+    const langExt = language === "cpp" ? cpp() : language === "java" ? java() : python();
     const state = EditorState.create({
       doc: value,
       extensions: [
@@ -69,7 +70,7 @@ export function CodeMirrorEditor({
   return (
     <div
       ref={containerRef}
-      aria-label={`${language === "cpp" ? "C++" : "Python"} code editor`}
+      aria-label={`${language === "cpp" ? "C++" : language === "java" ? "Java" : "Python"} code editor`}
       style={{
         border: "1px solid var(--border-color, #ccc)",
         borderRadius: "6px",

@@ -18,7 +18,7 @@ const PAGE_SIZE = 10;
 
 interface ProfilePageProps {
   apiBase?: string;
-  contextLanguage?: "python" | "cpp" | "language-neutral";
+  contextLanguage?: "python" | "cpp" | "java" | "language-neutral";
   compact?: boolean;
 }
 
@@ -30,7 +30,9 @@ export function ProfilePage({ apiBase, contextLanguage, compact = false }: Profi
   const [selectedDetail, setSelectedDetail] = useState<ConceptMasteryDetailData | null>(null);
 
   const [languageFilter, setLanguageFilter] = useState<string>(
-    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+    contextLanguage === "python" || contextLanguage === "cpp" || contextLanguage === "java"
+      ? contextLanguage
+      : "",
   );
   const [stateFilter, setStateFilter] = useState<string>("");
   const [offset, setOffset] = useState<number>(0);
@@ -73,7 +75,11 @@ export function ProfilePage({ apiBase, contextLanguage, compact = false }: Profi
   useEffect(() => {
     if (contextLanguage === undefined) return;
     setOffset(0);
-    setLanguageFilter(contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "");
+    setLanguageFilter(
+      contextLanguage === "python" || contextLanguage === "cpp" || contextLanguage === "java"
+        ? contextLanguage
+        : "",
+    );
   }, [contextLanguage]);
 
   useEffect(() => {
@@ -233,6 +239,7 @@ export function ProfilePage({ apiBase, contextLanguage, compact = false }: Profi
               <option value="">All languages</option>
               <option value="python">Python</option>
               <option value="cpp">C++</option>
+              <option value="java">Java</option>
             </select>
             <select
               aria-label="Filter by mastery state"

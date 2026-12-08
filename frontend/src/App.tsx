@@ -145,7 +145,7 @@ function AppWorkspaceContent({
             }}
             onPracticeChallenge={(slug, lang) => {
               setTopicSlug(slug);
-              if (lang === "python" || lang === "cpp") {
+              if (lang === "python" || lang === "cpp" || lang === "java") {
                 setCodingLanguage(lang);
               }
               setCodingDrawerOpen(true);

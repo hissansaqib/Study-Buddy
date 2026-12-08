@@ -334,6 +334,7 @@ export function WorkspaceLeftNav({
                   <option value="">All languages</option>
                   <option value="python">Python 3.12</option>
                   <option value="cpp">C++20</option>
+                  <option value="java">Java 25</option>
                 </select>
                 <button
                   type="button"
@@ -376,7 +377,9 @@ export function WorkspaceLeftNav({
                             ? "Python"
                             : conv.language_slug === "cpp"
                               ? "C++"
-                              : "General"}
+                              : conv.language_slug === "java"
+                                ? "Java"
+                                : "General"}
                           {conv.topic_id === null ? " · Open" : ""}
                         </span>
                       </button>
@@ -443,7 +446,13 @@ export function WorkspaceLeftNav({
                     <li key={entry.id} className="workspace-codelib-row">
                       <div className="workspace-codelib-meta">
                         <span className="workspace-resource-title">{entry.title}</span>
-                        <span className="badge">{entry.language_slug === "cpp" ? "C++" : "Python"}</span>
+                        <span className="badge">
+                          {entry.language_slug === "cpp"
+                            ? "C++"
+                            : entry.language_slug === "java"
+                              ? "Java"
+                              : "Python"}
+                        </span>
                       </div>
                       <button
                         type="button"

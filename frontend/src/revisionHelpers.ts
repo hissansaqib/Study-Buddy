@@ -39,7 +39,7 @@ export function formatRevisionFallbackReason(reason: RevisionFallbackReason | nu
 }
 
 export function buildRevisionCodingLabHandoff(item: RevisionCanonicalItem): CodingLabHandoff | null {
-  if (item.language_slug !== "python" && item.language_slug !== "cpp") {
+  if (item.language_slug !== "python" && item.language_slug !== "cpp" && item.language_slug !== "java") {
     return null;
   }
   const code = typeof item.body.code === "string" ? item.body.code : "";
@@ -96,6 +96,8 @@ export function formatPersonalizedLanguageScope(scope: PersonalizedLanguageScope
       return "Python 3.12";
     case "cpp":
       return "C++20";
+    case "java":
+      return "Java 25";
     case "conceptual":
       return "Conceptual";
   }

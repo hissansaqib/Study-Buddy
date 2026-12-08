@@ -36,7 +36,7 @@ interface RevisionPageProps {
   apiBase: string;
   onOpenInCodingLab?: (handoff: CodingLabHandoff) => void;
   contextTopicSlug?: string | null;
-  contextLanguage?: "python" | "cpp" | "language-neutral";
+  contextLanguage?: "python" | "cpp" | "java" | "language-neutral";
   compact?: boolean;
 }
 
@@ -53,7 +53,7 @@ export function RevisionPage({
   const [queueLoading, setQueueLoading] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueLangFilter, setQueueLangFilter] = useState<PersonalizedLanguageScope | "">(
-    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+    contextLanguage === "python" || contextLanguage === "cpp" || contextLanguage === "java" ? contextLanguage : "",
   );
   const [includeSuppressed, setIncludeSuppressed] = useState(false);
 
@@ -68,7 +68,7 @@ export function RevisionPage({
 
   const [filterMode, setFilterMode] = useState<RevisionCatalogFilter>("all");
   const [languageFilter, setLanguageFilter] = useState<RevisionLanguageFilter | "">(
-    contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "",
+    contextLanguage === "python" || contextLanguage === "cpp" || contextLanguage === "java" ? contextLanguage : "",
   );
   const [targetTypeFilter, setTargetTypeFilter] = useState<RevisionTargetType | "">("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -189,7 +189,7 @@ export function RevisionPage({
 
   useEffect(() => {
     if (contextLanguage === undefined) return;
-    const mapped = contextLanguage === "python" || contextLanguage === "cpp" ? contextLanguage : "";
+    const mapped = contextLanguage === "python" || contextLanguage === "cpp" || contextLanguage === "java" ? contextLanguage : "";
     setQueueLangFilter(mapped);
     setLanguageFilter(mapped);
   }, [contextLanguage]);
@@ -327,6 +327,7 @@ export function RevisionPage({
                   <option value="conceptual">Conceptual</option>
                   <option value="python">Python 3.12</option>
                   <option value="cpp">C++20</option>
+                  <option value="java">Java 25</option>
                 </select>
               </label>
 
@@ -561,6 +562,7 @@ export function RevisionPage({
             <option value="conceptual">Conceptual</option>
             <option value="python">Python 3.12</option>
             <option value="cpp">C++20</option>
+                  <option value="java">Java 25</option>
           </select>
           <select
             aria-label="Target type filter"

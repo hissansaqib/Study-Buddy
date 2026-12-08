@@ -25,6 +25,8 @@ export function formatAnalyticsLanguageScope(scope: AnalyticsLanguageScope): str
       return "Python 3.12";
     case "cpp":
       return "C++20";
+    case "java":
+      return "Java 25";
   }
 }
 

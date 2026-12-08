@@ -121,7 +121,9 @@ export function WorkspaceShell({
                       ? "Python 3.12"
                       : selectedLanguage === "cpp"
                         ? "C++20"
-                        : "Language-Neutral"}
+                        : selectedLanguage === "java"
+                          ? "Java 25"
+                          : "Language-Neutral"}
                   </span>
                   {selectedTopicSlug && (
                     <span className="badge">Topic: {selectedTopicSlug}</span>

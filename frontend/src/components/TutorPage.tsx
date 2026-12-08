@@ -120,7 +120,7 @@ export function TutorPage({
   const loadCurriculum = useCallback(async () => {
     try {
       const langParam =
-        workspaceLanguage === "python" || workspaceLanguage === "cpp"
+        workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
           ? workspaceLanguage
           : undefined;
       const topicList = await listCurriculumTopics({ languageSlug: langParam }, apiBase);
@@ -298,7 +298,7 @@ export function TutorPage({
       const res = await explainConcept(
         {
           ...(topicSlug ? { topic_slug: topicSlug } : { custom_topic_title: customTopic }),
-          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp"
+          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
             ? { language_slug: workspaceLanguage }
             : {}),
           question: question.trim(),
@@ -337,7 +337,7 @@ export function TutorPage({
         {
           ...(activeConversation ? { conversation_id: activeConversation.id } : {}),
           ...(topicSlug ? { topic_slug: topicSlug } : customTopic ? { custom_topic_title: customTopic } : {}),
-          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp"
+          ...(workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
             ? { language_slug: workspaceLanguage }
             : {}),
           difficulty_level: difficulty,
@@ -359,7 +359,7 @@ export function TutorPage({
     activeConversation?.topic_slug ??
     (showCurriculumPicker && selectedSlug ? selectedSlug : null);
   const transferTargetLang =
-    workspaceLanguage === "python" || workspaceLanguage === "cpp"
+    workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java"
       ? workspaceLanguage
       : null;
 

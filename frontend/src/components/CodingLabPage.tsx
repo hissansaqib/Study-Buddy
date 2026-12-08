@@ -175,7 +175,9 @@ export function CodingLabPage({
 
   const handleSaveToLibrary = async () => {
     if (savingToLib) return;
-    const titleToUse = saveTitle.trim() || `${languageSlug === "cpp" ? "C++" : "Python"} Snippet`;
+    const titleToUse =
+      saveTitle.trim() ||
+      `${languageSlug === "cpp" ? "C++" : languageSlug === "java" ? "Java" : "Python"} Snippet`;
     if (!code.trim()) {
       setExecError("Cannot save empty code to library.");
       return;
@@ -374,6 +376,7 @@ export function CodingLabPage({
             >
               <option value="python">Python 3.12</option>
               <option value="cpp">C++20</option>
+              <option value="java">Java 25</option>
             </select>
           </label>
           <button type="button" className="workspace-icon-btn" onClick={() => updateCode("")} disabled={running}>

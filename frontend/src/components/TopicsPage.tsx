@@ -199,7 +199,7 @@ export function TopicsPage({
           topicSlug={detail.slug}
           onStartPrerequisiteChat={(prereqSlug) => onNavigateTopic(prereqSlug)}
         />
-        {(detail.language_slug === "python" || detail.language_slug === "cpp") && (
+        {(detail.language_slug === "python" || detail.language_slug === "cpp" || detail.language_slug === "java") && (
           <CrossLanguageTransferCard
             apiBase={apiBase}
             targetLanguage={detail.language_slug}
@@ -218,7 +218,7 @@ export function TopicsPage({
                 Check Understanding
               </button>
             )}
-            {onPracticeChallenge && (detail.language_slug === "python" || detail.language_slug === "cpp") && (
+            {onPracticeChallenge && (detail.language_slug === "python" || detail.language_slug === "cpp" || detail.language_slug === "java") && (
               <button
                 type="button"
                 className="workspace-mini-btn"
