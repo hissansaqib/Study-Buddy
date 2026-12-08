@@ -1285,3 +1285,15 @@ Chronological, append-only record of implementation tasks.
   - Focused tests (`test_llm_provider`, `test_chat_streaming`): `12/12` passing.
   - Full backend suite (`unittest discover -s tests -v`): `Ran 225 tests in 129.706s — OK (skipped=1)`.
   - Live Ollama 2-turn streaming smoke test (`qwen2.5-coder:3b`, `num_ctx=8192`, `timeout=120.0`): Turn 1 (`490` chunks, `2087` chars) followed by Turn 2 (`978` chunks, `4195` chars, fenced Python code blocks, contextual follow-up) passed.
+
+### Post-WS-07 Operational Hardening (Sandbox Diagnostics, One-Click Launcher & Safe Reset)
+- **Status**: Complete
+- **Changes**:
+  - **Actionable Sandbox Diagnostics (`backend/app/services/execution_adapter.py`, `backend/app/schemas/coding_lab.py`, `backend/app/services/coding_lab_service.py`, `backend/app/api/coding_lab.py`)**: Extended `SandboxStatus` and `CodingLabStatusResponse` with `status_reason` (`ready` | `cli_missing` | `vm_stopped` | `images_missing` | `partial_images`), `message`, and `missing_languages`; added `refresh: bool = False` on `GET /api/coding-lab/status` and `POST /api/coding-lab/check-sandbox` without weakening container isolation.
+  - **One-Click Launchers (`start_study_buddy.ps1`, `stop_study_buddy.ps1`)**: Added PowerShell 5.1 scripts to check/start Ollama (`D:\Ollama\ollama.exe serve` or PATH fallback), verify the configured model (`qwen2.5-coder:3b`), start `podman-machine-default` if stopped, run `alembic upgrade head`, launch FastAPI (`127.0.0.1:8000`) and Vite (`127.0.0.1:5173`), and cleanly stop tracked Study Buddy processes via `%LOCALAPPDATA%\StudyBuddy\runtime_pids.json`.
+  - **Safe Clean-State Reset (`backend/scripts/reset_learning_data.py`)**: Added standalone `--confirm`-gated CLI script that creates a verified SHA-256 backup via `backup_service.py` first, clears student activity tables in FK-safe order, and preserves `Student`, `StudentSettings`, and base curriculum tables.
+  - **Docs & Tests**: Added `backend/tests/test_sandbox_diagnostics_and_reset.py` (`3/3`) and updated `README.md`.
+- **Verification**:
+  - Focused tests (`test_sandbox_diagnostics_and_reset`): `3/3` passing.
+  - Full backend suite (`unittest discover -s tests -v`): `Ran 228 tests in 127.682s — OK (skipped=1)`.
+  - Live Podman: Verified `vm_stopped` diagnostic when stopped, and `ready` (`python`, `cpp`, `java`) + passing live execution (`593ms`, `547ms`, `578ms`) when running.

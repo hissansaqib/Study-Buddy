@@ -71,6 +71,8 @@ class SandboxStatus:
     reason: str
     supported_languages: tuple[str, ...]
     limits: dict[str, object]
+    status_reason: str = "ready"
+    missing_languages: tuple[str, ...] = ()
 
 
 class ExecutionAdapter(Protocol):
@@ -164,9 +166,15 @@ class ContainerExecutionAdapter:
                 shell=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            return False, f"Container runtime '{runtime}' is not responsive ({type(exc).__name__})."
+            return (
+                False,
+                f"Podman VM is unreachable ({type(exc).__name__}). Run 'podman machine start' (or use start_study_buddy.ps1) to enable code execution.",
+            )
         if proc.returncode != 0:
-            return False, f"Container runtime '{runtime}' daemon/machine is not running."
+            return (
+                False,
+                "Podman VM is stopped. Run 'podman machine start' (or use start_study_buddy.ps1) to enable code execution.",
+            )
         return True, "ok"
 
     def _probe_image_exists(self, runtime: str, image: str) -> bool:
@@ -189,9 +197,11 @@ class ContainerExecutionAdapter:
             return SandboxStatus(
                 available=False,
                 runtime=None,
-                reason="No hardened container runtime (podman/docker) is installed on this host.",
+                reason="Podman CLI not found on PATH.",
                 supported_languages=(),
                 limits=limits,
+                status_reason="cli_missing",
+                missing_languages=SUPPORTED_EXECUTION_LANGUAGES,
             )
 
         ready, reason = self._probe_runtime_ready(runtime)
@@ -202,6 +212,8 @@ class ContainerExecutionAdapter:
                 reason=reason,
                 supported_languages=(),
                 limits=limits,
+                status_reason="vm_stopped",
+                missing_languages=SUPPORTED_EXECUTION_LANGUAGES,
             )
 
         available_langs = tuple(
@@ -209,13 +221,32 @@ class ContainerExecutionAdapter:
             for lang in SUPPORTED_EXECUTION_LANGUAGES
             if self._probe_image_exists(runtime, self._image_for_language(lang))
         )
+        missing_langs = tuple(
+            lang for lang in SUPPORTED_EXECUTION_LANGUAGES if lang not in available_langs
+        )
         if not available_langs:
             return SandboxStatus(
                 available=False,
                 runtime=runtime,
-                reason="Required digest-pinned sandbox runtime images are not cached locally.",
+                reason=f"Required sandbox runtime images are missing for: {', '.join(missing_langs)}.",
                 supported_languages=(),
                 limits=limits,
+                status_reason="images_missing",
+                missing_languages=missing_langs,
+            )
+
+        if missing_langs:
+            return SandboxStatus(
+                available=True,
+                runtime=runtime,
+                reason=(
+                    f"Hardened container runtime '{runtime}' ready ({', '.join(available_langs)}); "
+                    f"missing images for: {', '.join(missing_langs)}."
+                ),
+                supported_languages=available_langs,
+                limits=limits,
+                status_reason="partial_images",
+                missing_languages=missing_langs,
             )
 
         return SandboxStatus(
@@ -224,6 +255,8 @@ class ContainerExecutionAdapter:
             reason=f"Hardened container runtime '{runtime}' ready ({', '.join(available_langs)}).",
             supported_languages=available_langs,
             limits=limits,
+            status_reason="ready",
+            missing_languages=(),
         )
 
     def _new_container_name(self) -> str:

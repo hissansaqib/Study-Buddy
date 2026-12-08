@@ -27,11 +27,16 @@ class SandboxUnavailableError(RuntimeError):
 def get_coding_lab_status(adapter: ExecutionAdapter | None = None) -> CodingLabStatusResponse:
     active_adapter = adapter or ContainerExecutionAdapter()
     s = active_adapter.check_status()
+    status_reason = getattr(s, "status_reason", "ready" if s.available else "unavailable")
+    missing_languages = list(getattr(s, "missing_languages", ()))
     return CodingLabStatusResponse(
         available=s.available,
         runtime=s.runtime,
         reason=s.reason,
+        status_reason=status_reason,
+        message=s.reason,
         supported_languages=list(s.supported_languages),
+        missing_languages=missing_languages,
         limits=s.limits,
     )
 

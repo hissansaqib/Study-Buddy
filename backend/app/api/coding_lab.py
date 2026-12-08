@@ -34,7 +34,16 @@ def _require_student(db: Session):
 
 
 @router.get("/status", response_model=CodingLabStatusResponse)
-def get_status(db: Session = Depends(get_db)) -> CodingLabStatusResponse:
+def get_status(
+    refresh: bool = False,
+    db: Session = Depends(get_db),
+) -> CodingLabStatusResponse:
+    _require_student(db)
+    return get_coding_lab_status()
+
+
+@router.post("/check-sandbox", response_model=CodingLabStatusResponse)
+def post_check_sandbox(db: Session = Depends(get_db)) -> CodingLabStatusResponse:
     _require_student(db)
     return get_coding_lab_status()
 

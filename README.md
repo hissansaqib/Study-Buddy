@@ -26,5 +26,21 @@ npm run dev -- --host 127.0.0.1 --port 5173
 ```
 Frontend URL: `http://127.0.0.1:5173`
 
+### One-Click Local Launcher (Windows PowerShell)
+Start local Ollama (if not running), Podman sandbox VM (`podman-machine-default`), Alembic migrations, FastAPI backend, and Vite frontend in one command:
+```powershell
+.\start_study_buddy.ps1
+```
+Stop the Study Buddy backend/frontend dev servers cleanly:
+```powershell
+.\stop_study_buddy.ps1
+```
+
+### Safe Clean-State Learning Data Reset
+To clear student activity (assessments, chats, learning events, profile projections, code library) while **preserving** the `Student` profile, `StudentSettings`, and base curriculum—and automatically creating a SHA-256 verified backup first—run with explicit `--confirm`:
+```powershell
+& "$env:LOCALAPPDATA\StudyBuddy\venv\Scripts\python.exe" backend\scripts\reset_learning_data.py --confirm
+```
+
 ### Data & Database Location
 By default, active application data and the SQLite database reside in `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive). Override via `.env` (see `.env.example`).

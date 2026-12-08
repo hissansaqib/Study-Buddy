@@ -7,7 +7,10 @@ class CodingLabStatusResponse(BaseModel):
     available: bool
     runtime: str | None = None
     reason: str
+    status_reason: str = "ready"
+    message: str = ""
     supported_languages: list[str]
+    missing_languages: list[str] = Field(default_factory=list)
     limits: dict[str, Any]
 
 
