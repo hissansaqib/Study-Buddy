@@ -13,6 +13,8 @@ import {
   type TopicSummary,
 } from "../api/client.ts";
 import { getLearningPathContext } from "../learningPath.ts";
+import { CrossLanguageTransferCard } from "./CrossLanguageTransferCard.tsx";
+import { PrerequisiteReadinessBanner } from "./PrerequisiteReadinessBanner.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface TopicsPageProps {
@@ -187,6 +189,18 @@ export function TopicsPage({
           <p className="muted" role="note">
             Unmet mandatory prerequisites: {unmetMandatory.map((p) => p.topic_title).join(", ")} (exploration remains open).
           </p>
+        )}
+        <PrerequisiteReadinessBanner
+          apiBase={apiBase}
+          topicSlug={detail.slug}
+          onStartPrerequisiteChat={(prereqSlug) => onNavigateTopic(prereqSlug)}
+        />
+        {(detail.language_slug === "python" || detail.language_slug === "cpp") && (
+          <CrossLanguageTransferCard
+            apiBase={apiBase}
+            targetLanguage={detail.language_slug}
+            topicSlug={detail.slug}
+          />
         )}
         <p>{detail.description}</p>
 

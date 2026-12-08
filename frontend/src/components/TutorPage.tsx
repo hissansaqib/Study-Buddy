@@ -27,6 +27,8 @@ import {
 } from "../tutorState.ts";
 import type { WorkspaceLanguage } from "../workspaceState.ts";
 import { ConversationHeaderExtras } from "./ConversationHeaderExtras.tsx";
+import { CrossLanguageTransferCard } from "./CrossLanguageTransferCard.tsx";
+import { PrerequisiteReadinessBanner } from "./PrerequisiteReadinessBanner.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface TutorPageProps {
@@ -36,6 +38,8 @@ interface TutorPageProps {
   onTopicChange?: (slug: string | null) => void;
   onConversationCreated?: (conv: ConversationResponse) => void;
   onConversationUpdated?: (conv: ConversationResponse) => void;
+  onReviewPrerequisite?: (topicSlug: string) => void;
+  onOpenCrossLanguage?: () => void;
 }
 
 type TutorTab = "chat" | "explain" | "lecture";
@@ -70,6 +74,8 @@ export function TutorPage({
   onTopicChange,
   onConversationCreated,
   onConversationUpdated,
+  onReviewPrerequisite,
+  onOpenCrossLanguage,
 }: TutorPageProps) {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [showCurriculumPicker, setShowCurriculumPicker] = useState<boolean>(false);
@@ -347,6 +353,13 @@ export function TutorPage({
 
   const activeLecture = lectures.find((l) => l.id === selectedLectureId) ?? null;
   const activeLectureSections = activeLecture ? extractLectureSections(activeLecture) : null;
+  const contextualCanonicalSlug =
+    activeConversation?.topic_slug ??
+    (showCurriculumPicker && selectedSlug ? selectedSlug : null);
+  const transferTargetLang =
+    workspaceLanguage === "python" || workspaceLanguage === "cpp"
+      ? workspaceLanguage
+      : null;
 
   return (
     <div className="tutor-workspace">
@@ -422,6 +435,24 @@ export function TutorPage({
         )}
         {createChatError && renderErrorBanner(createChatError)}
       </section>
+
+      <PrerequisiteReadinessBanner
+        apiBase={apiBase}
+        topicSlug={contextualCanonicalSlug}
+        onReviewPrerequisite={onReviewPrerequisite}
+        onStartPrerequisiteChat={(prereqSlug) => {
+          setShowCurriculumPicker(true);
+          setSelectedSlug(prereqSlug);
+          setOpenTopicInput("");
+        }}
+      />
+
+      <CrossLanguageTransferCard
+        apiBase={apiBase}
+        targetLanguage={transferTargetLang}
+        topicSlug={contextualCanonicalSlug}
+        onOpenCrossLanguage={onOpenCrossLanguage}
+      />
 
       <div className="tutor-tabs" role="tablist" aria-label="AI Tutor Modes">
         <button

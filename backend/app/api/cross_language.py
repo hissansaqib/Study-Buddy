@@ -1,12 +1,15 @@
+from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.repositories.student_repo import get_local_student
+from app.schemas.ai import LanguageSlug
 from app.schemas.cross_language import (
     CrossLanguageCompareRequest,
     CrossLanguageCompareResponse,
     CrossLanguageConceptListResponse,
+    CrossLanguageTransferResponse,
     MappingStatus,
 )
 from app.services.cross_language_service import (
@@ -14,6 +17,7 @@ from app.services.cross_language_service import (
     compare_cross_language_concept,
     list_cross_language_concepts,
 )
+from app.services.cross_language_transfer import resolve_cross_language_transfer
 
 router = APIRouter(prefix="/api/cross-language", tags=["cross-language"])
 
@@ -74,6 +78,42 @@ def post_cross_language_compare(
             detail={
                 "code": "CONCEPT_NOT_FOUND",
                 "message": "Requested concept was not found.",
+                "recoverable": True,
+            },
+        ) from exc
+
+
+@router.get("/transfer", response_model=CrossLanguageTransferResponse)
+def get_cross_language_transfer(
+    target_language: Annotated[LanguageSlug, Query()],
+    topic_slug: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    concept_slug: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    db: Session = Depends(get_db),
+) -> CrossLanguageTransferResponse:
+    student = _require_student(db)
+    if topic_slug is None and concept_slug is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "MISSING_TARGET",
+                "message": "Provide topic_slug or concept_slug.",
+                "recoverable": True,
+            },
+        )
+    try:
+        return resolve_cross_language_transfer(
+            db,
+            student_id=student.id,
+            target_language=target_language,
+            topic_slug=topic_slug,
+            concept_slug=concept_slug,
+        )
+    except ConceptNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "CONCEPT_NOT_FOUND",
+                "message": "Requested topic or concept was not found.",
                 "recoverable": True,
             },
         ) from exc

@@ -1187,6 +1187,96 @@ export async function compareCrossLanguageConcept(
   });
 }
 
+// --- WS-03: Prerequisite Readiness & Cross-Language Transfer ---
+
+export type ReadinessState = "known" | "developing" | "insufficient_evidence" | "unknown";
+
+export interface PrerequisiteReadinessItem {
+  topic_id: string;
+  topic_slug: string;
+  topic_title: string;
+  language_slug: string | null;
+  strength: "mandatory" | "recommended";
+  depth: number;
+  via_topic_slug: string | null;
+  readiness_state: ReadinessState;
+  is_blocker: boolean;
+  concept_slugs: string[];
+  completed: boolean;
+  evidence_count: number;
+  theoretical_mastery_state: string | null;
+  practical_language_mastery_state: string | null;
+  explanation: string;
+}
+
+export interface TopicReadinessResponse {
+  topic_slug: string;
+  topic_title: string;
+  language_slug: string | null;
+  overall_readiness: ReadinessState;
+  has_blockers: boolean;
+  blocker_count: number;
+  prerequisites: PrerequisiteReadinessItem[];
+  summary_message: string;
+}
+
+export interface CrossLanguageTransferItem {
+  concept_slug: string;
+  concept_title: string;
+  mapping_status: CrossLanguageMappingStatus;
+  transfer_eligible: boolean;
+  source_language: CrossLanguageSlug;
+  target_language: CrossLanguageSlug;
+  source_topic_slug: string | null;
+  target_topic_slug: string | null;
+  conceptual_mastery: LanguageMasterySummary;
+  source_language_mastery: LanguageMasterySummary;
+  target_language_mastery: LanguageMasterySummary;
+  already_understood_summary: string;
+  target_practice_focus: string;
+  key_differences: string[];
+}
+
+export interface CrossLanguageTransferResponse {
+  source_language: CrossLanguageSlug;
+  target_language: CrossLanguageSlug;
+  topic_slug: string | null;
+  items: CrossLanguageTransferItem[];
+}
+
+export async function fetchTopicReadiness(
+  topicSlug: string,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<TopicReadinessResponse> {
+  return apiRequest<TopicReadinessResponse>(
+    `/api/curriculum/topics/${encodeURIComponent(topicSlug)}/readiness`,
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function fetchCrossLanguageTransfer(
+  params: {
+    target_language: CrossLanguageSlug;
+    topic_slug?: string;
+    concept_slug?: string;
+  },
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<CrossLanguageTransferResponse> {
+  const qs = new URLSearchParams({ target_language: params.target_language });
+  if (params.topic_slug) qs.set("topic_slug", params.topic_slug);
+  if (params.concept_slug) qs.set("concept_slug", params.concept_slug);
+  return apiRequest<CrossLanguageTransferResponse>(
+    `/api/cross-language/transfer?${qs.toString()}`,
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
 // --- Phase 14: Quick Revision ---
 
 export type RevisionTargetType = "topic" | "concept";

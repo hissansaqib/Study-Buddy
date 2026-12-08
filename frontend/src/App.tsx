@@ -87,6 +87,7 @@ function AppWorkspaceContent({
     applyCodingHandoff,
     setCodingStdin,
     setCodingSaveTitle,
+    openRightPanelTab,
     navigate,
   } = useWorkspace();
 
@@ -160,6 +161,11 @@ function AppWorkspaceContent({
               setCustomTopicTitle(conv.custom_topic_title ?? null);
               bumpConversationRefresh();
             }}
+            onReviewPrerequisite={(prereqSlug) => {
+              setTopicSlug(prereqSlug);
+              openRightPanelTab("revision");
+            }}
+            onOpenCrossLanguage={() => navigate("/cross-language")}
           />
         ) : activeRoute.path === "/temp-chat" ? (
           <TempChatPage apiBase={API_BASE} />

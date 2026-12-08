@@ -1307,3 +1307,93 @@ body {
   border-radius: var(--radius-sm);
   padding: 0.65rem;
 }
+
+/* WS-03-T01: Prerequisite Readiness Banner & Cross-Language Transfer Card */
+.prereq-readiness-banner,
+.transfer-context-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.prereq-readiness-banner {
+  border-left: 3px solid var(--status-warn);
+}
+
+.transfer-context-card {
+  border-left: 3px solid var(--status-ok);
+}
+
+.prereq-readiness-top,
+.transfer-context-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.prereq-readiness-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.prereq-readiness-actions,
+.transfer-context-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.prereq-readiness-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.prereq-readiness-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-muted);
+}
+
+.prereq-readiness-item-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.25rem;
+}
+
+.prereq-readiness-explanation,
+.transfer-context-line {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+}
+
+.prereq-readiness-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.transfer-context-diffs {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.84rem;
+}

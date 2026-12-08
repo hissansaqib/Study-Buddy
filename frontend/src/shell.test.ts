@@ -3209,3 +3209,122 @@ test("WS-02-T03: Temporary Chat workspace context inheritance, Hint summary, and
     assert.ok(matchRoute(path) !== null);
   }
 });
+
+test("WS-03-T01: readiness helpers, cross-language transfer helpers, and typed API clients", async () => {
+  const {
+    formatReadinessStateLabel,
+    getEligibleTransferItems,
+    getReadinessBadgeClass,
+    getUnmetPrerequisites,
+  } = await import("./readinessHelpers.ts");
+  const {
+    fetchCrossLanguageTransfer,
+    fetchTopicReadiness,
+  } = await import("./api/client.ts");
+
+  assert.equal(formatReadinessStateLabel("known"), "Satisfied");
+  assert.equal(formatReadinessStateLabel("developing"), "Developing");
+  assert.equal(formatReadinessStateLabel("insufficient_evidence"), "Limited Evidence");
+  assert.equal(formatReadinessStateLabel("unknown"), "Not Studied");
+
+  assert.equal(getReadinessBadgeClass("known"), "badge badge-ok");
+  assert.equal(getReadinessBadgeClass("developing"), "badge badge-warn");
+  assert.equal(getReadinessBadgeClass("insufficient_evidence"), "badge");
+  assert.equal(getReadinessBadgeClass("unknown"), "badge badge-danger");
+
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.includes("/api/curriculum/topics/cpp-control-flow/readiness")) {
+      return new Response(
+        JSON.stringify({
+          topic_slug: "cpp-control-flow",
+          topic_title: "Control Flow (C++)",
+          language_slug: "cpp",
+          overall_readiness: "unknown",
+          has_blockers: true,
+          blocker_count: 1,
+          summary_message: "1 mandatory prerequisite(s) need attention.",
+          prerequisites: [
+            {
+              topic_id: "t1",
+              topic_slug: "cpp-variables-and-types",
+              topic_title: "Variables & Types (C++)",
+              language_slug: "cpp",
+              strength: "mandatory",
+              depth: 1,
+              via_topic_slug: null,
+              readiness_state: "unknown",
+              is_blocker: true,
+              concept_slugs: ["concept-variables-and-data-types"],
+              completed: false,
+              evidence_count: 0,
+              theoretical_mastery_state: null,
+              practical_language_mastery_state: null,
+              explanation: "No learning evidence recorded yet.",
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes("/api/cross-language/transfer")) {
+      return new Response(
+        JSON.stringify({
+          source_language: "python",
+          target_language: "cpp",
+          topic_slug: "cpp-control-flow",
+          items: [
+            {
+              concept_slug: "concept-control-flow",
+              concept_title: "Control Flow",
+              mapping_status: "complete",
+              transfer_eligible: true,
+              source_language: "python",
+              target_language: "cpp",
+              source_topic_slug: "python-control-flow",
+              target_topic_slug: "cpp-control-flow",
+              conceptual_mastery: { mastery_state: "proficient", mastery_score: 0.8, evidence_count: 3 },
+              source_language_mastery: { mastery_state: "mastered", mastery_score: 0.9, evidence_count: 4 },
+              target_language_mastery: { mastery_state: "insufficient_evidence", mastery_score: 0.0, evidence_count: 0 },
+              already_understood_summary: "You already have mastered familiarity in PYTHON.",
+              target_practice_focus: "Practice CPP syntax directly.",
+              key_differences: ["Blocks: PYTHON (Indentation) vs. CPP (Braces)"],
+            },
+            {
+              concept_slug: "concept-unmapped",
+              concept_title: "Unmapped",
+              mapping_status: "unmapped",
+              transfer_eligible: false,
+              source_language: "python",
+              target_language: "cpp",
+              source_topic_slug: null,
+              target_topic_slug: null,
+              conceptual_mastery: { mastery_state: "insufficient_evidence", mastery_score: 0.0, evidence_count: 0 },
+              source_language_mastery: { mastery_state: "insufficient_evidence", mastery_score: 0.0, evidence_count: 0 },
+              target_language_mastery: { mastery_state: "insufficient_evidence", mastery_score: 0.0, evidence_count: 0 },
+              already_understood_summary: "No complete mapping.",
+              target_practice_focus: "Study directly.",
+              key_differences: [],
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const readiness = await fetchTopicReadiness("cpp-control-flow", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(readiness.has_blockers, true);
+  assert.equal(getUnmetPrerequisites(readiness).length, 1);
+
+  const transfer = await fetchCrossLanguageTransfer(
+    { target_language: "cpp", topic_slug: "cpp-control-flow" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  const eligible = getEligibleTransferItems(transfer);
+  assert.equal(eligible.length, 1);
+  assert.equal(eligible[0].concept_slug, "concept-control-flow");
+  assert.equal(eligible[0].target_language_mastery.evidence_count, 0);
+});

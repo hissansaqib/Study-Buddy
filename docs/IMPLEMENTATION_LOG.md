@@ -1159,3 +1159,17 @@ Chronological, append-only record of implementation tasks.
   - Frontend Suite & Build: `npm test` (`50/50` passing); `npm run build` (`tsc -b && vite build` in `10.06s`).
   - Live Chrome Verification: Open-topic & canonical creation, search/filter, inline rename, explicit concept confirmation, Temporary Chat context inheritance/override/ephemerality, Hint/Coding Lab/HomeView usability improvements, responsive layout (`1440x900`, `1024x768`, `390x844`), privacy (`localStorage` theme + layout only, `sessionStorage` empty), and zero Study Buddy console errors or form-field advisories passed. (`POST /api/tutor/lectures` hit a live Ollama `504` timeout during browser check; covered by automated tests.)
   - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+
+### WS-03-T01 — Prerequisite Awareness & Cross-Language Knowledge Transfer
+- **Status**: Complete
+- **Changes**:
+  - Added `backend/app/schemas/prerequisite.py` (`PrerequisiteReadinessItem`, `TopicReadinessResponse`), `backend/app/services/prerequisite_readiness.py` (`resolve_topic_readiness()`), and `GET /api/curriculum/topics/{topic_slug}/readiness` in `backend/app/api/curriculum.py`: cycle-safe BFS over `TopicPrerequisite`, authoritative 4-state classification (`known`, `developing`, `insufficient_evidence`, `unknown`), missing-vs-insufficient distinction, theoretical vs. language-specific practical separation, strict Python/C++ isolation, and rejection of unconfirmed open-topic evidence.
+  - Extended `backend/app/schemas/cross_language.py` (`CrossLanguageTransferItem`, `CrossLanguageTransferResponse`), created `backend/app/services/cross_language_transfer.py` (`resolve_cross_language_transfer()`), and added `GET /api/cross-language/transfer` in `backend/app/api/cross_language.py`: strictly read-only transfer grounded in active complete `TopicConcept` mappings with zero mastery copying.
+  - Extended `backend/app/services/ai_context.py` (`ProfileContextSummary.transfer_notes`) to surface read-only cross-language prior familiarity notes without mixing other-language records into `concept_masteries`.
+  - Updated `frontend/src/api/client.ts`, created `frontend/src/readinessHelpers.ts`, `frontend/src/components/PrerequisiteReadinessBanner.tsx`, and `frontend/src/components/CrossLanguageTransferCard.tsx`, and integrated both into `TutorPage.tsx`, `TopicsPage.tsx`, `App.tsx`, and `index.css`.
+  - Added `backend/tests/test_ws03_readiness_and_transfer.py` (6 tests) and `WS-03-T01` tests in `frontend/src/shell.test.ts` (`51/51` passing).
+- **Verification**:
+  - Focused backend suite (`test_ws03_readiness_and_transfer`): `6/6` passing (`2.332s`).
+  - Full backend suite (`unittest discover -s tests`): `Ran 199 tests in 66.281s — OK (skipped=1)`.
+  - Frontend suite (`npm test`): `51/51` passing (`259.9ms`); `npm run build` (`tsc -b && vite build`) — succeeded (`3.98s`).
+  - Database / Migrations: Untouched (`0009_open_topic_workspace` remains head).

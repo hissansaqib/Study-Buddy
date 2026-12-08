@@ -31,6 +31,11 @@ from app.schemas.curriculum import (
     TopicDetailResponse,
     TopicSummary,
 )
+from app.schemas.prerequisite import TopicReadinessResponse
+from app.services.prerequisite_readiness import (
+    TopicNotFoundError,
+    resolve_topic_readiness,
+)
 
 router = APIRouter(prefix="/api/curriculum", tags=["curriculum"])
 
@@ -293,3 +298,14 @@ def undo_topic_complete(topic_slug: str, db: Session = Depends(get_db)) -> Topic
             db.delete(existing)
 
     return TopicCompletionStatus(topic_slug=topic.slug, completed=False, completed_at=None)
+
+
+@router.get("/topics/{topic_slug}/readiness", response_model=TopicReadinessResponse)
+def get_topic_readiness(topic_slug: str, db: Session = Depends(get_db)) -> TopicReadinessResponse:
+    student = get_local_student(db)
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Local student profile not found.")
+    try:
+        return resolve_topic_readiness(db, student_id=student.id, topic_slug=topic_slug)
+    except TopicNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.") from exc

@@ -55,6 +55,7 @@ class ProfileContextSummary:
     confidence_level: str
     concept_masteries: tuple[MasteryContextItem, ...] = ()
     recurring_mistakes: tuple[MistakeContextItem, ...] = ()
+    transfer_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -232,12 +233,37 @@ def assemble_ai_context(
                 for m in db.execute(mistake_stmt).scalars()
             )
 
+            transfer_notes_list: list[str] = []
+            if effective_lang in ("python", "cpp") and topic_concept_ids:
+                other_lang = "cpp" if effective_lang == "python" else "python"
+                other_rows = list(
+                    db.execute(
+                        select(ConceptMasteryRecord, Concept)
+                        .join(Concept, Concept.id == ConceptMasteryRecord.concept_id)
+                        .where(
+                            ConceptMasteryRecord.student_id == student.id,
+                            ConceptMasteryRecord.concept_id.in_(topic_concept_ids),
+                            ConceptMasteryRecord.language_slug == other_lang,
+                            ConceptMasteryRecord.mastery_state.in_(("proficient", "mastered")),
+                            Concept.is_active.is_(True),
+                        )
+                        .order_by(Concept.slug)
+                        .limit(3)
+                    ).all()
+                )
+                for rec, concept in other_rows:
+                    transfer_notes_list.append(
+                        f"Prior {other_lang} familiarity on {concept.slug} ({rec.mastery_state}); "
+                        f"focus on {effective_lang} syntax/practical differences without assuming {effective_lang} proficiency"
+                    )
+
             profile_summary = ProfileContextSummary(
                 theoretical_score=round(float(profile.theoretical_score), 3),
                 practical_score=round(float(profile.practical_score), 3),
                 confidence_level=profile.confidence_level,
                 concept_masteries=mastery_items,
                 recurring_mistakes=mistake_items,
+                transfer_notes=tuple(transfer_notes_list),
             )
             provenance.append(ContextSourceRef(source_type="learning_profile", source_id=profile.id))
 
@@ -281,4 +307,6 @@ def format_profile_context_for_prompt(ctx: AIRequestContext) -> str:
             for mk in ps.recurring_mistakes
         )
         parts.append(f"UnresolvedMistakes: {mistake_str}")
+    if ps.transfer_notes:
+        parts.append(f"CrossLangTransfer: {'; '.join(ps.transfer_notes)}")
     return " | ".join(parts)
