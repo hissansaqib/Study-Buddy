@@ -26,6 +26,7 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setLanguage: (language: WorkspaceLanguage) => void;
   setTopicSlug: (topicSlug: string | null) => void;
   setConceptSlug: (conceptSlug: string | null) => void;
+  setConversationId: (conversationId: string | null) => void;
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
   setLeftWidth: (width: number) => void;
@@ -131,6 +132,10 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
 
   const setConceptSlug = useCallback((conceptSlug: string | null) => {
     dispatch({ type: "SET_CONCEPT_SLUG", conceptSlug });
+  }, []);
+
+  const setConversationId = useCallback((conversationId: string | null) => {
+    dispatch({ type: "SET_CONVERSATION_ID", conversationId });
   }, []);
 
   const toggleLeftPanel = useCallback(() => {
@@ -240,6 +245,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setLanguage,
       setTopicSlug,
       setConceptSlug,
+      setConversationId,
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,
@@ -267,6 +273,7 @@ export function WorkspaceProvider({ preferredLanguage, children }: WorkspaceProv
       setLanguage,
       setTopicSlug,
       setConceptSlug,
+      setConversationId,
       toggleLeftPanel,
       setLeftCollapsed,
       setLeftWidth,

@@ -1,11 +1,19 @@
 import {
+  useCallback,
   useEffect,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import {
+  fetchCodeLibrary,
+  listConversations,
+  type CodeLibraryEntry,
+  type ConversationResponse,
+} from "../../api/client.ts";
 import { APP_ROUTES, WORKSPACE_NAV_GROUPS } from "../../routes.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import {
@@ -13,25 +21,103 @@ import {
   LEFT_PANEL_MIN,
   resizeByKeyboard,
 } from "../../workspaceLayout.ts";
+import {
+  buildCodeLibraryHandoff,
+  filterCodeLibraryByQuery,
+  filterConversationsByQuery,
+} from "../../workspaceLeftHelpers.ts";
+import type { CodingLabHandoff } from "../CodeLibraryPage.tsx";
 
 interface WorkspaceLeftNavProps {
+  apiBase: string;
+  onOpenInCodingLab: (handoff: CodingLabHandoff) => void;
   navToggleRef: RefObject<HTMLButtonElement | null>;
+  quickSearchTrigger: number;
 }
 
-export function WorkspaceLeftNav({ navToggleRef }: WorkspaceLeftNavProps) {
+export function WorkspaceLeftNav({
+  apiBase,
+  onOpenInCodingLab,
+  navToggleRef,
+  quickSearchTrigger,
+}: WorkspaceLeftNavProps) {
   const {
     activeRoute,
+    selectedConversationId,
     leftCollapsed,
     leftWidth,
     mobileNavOpen,
     viewport,
     navigate,
+    setConversationId,
     setLeftWidth,
     setMobileNavOpen,
   } = useWorkspace();
 
   const drawerRef = useRef<HTMLElement | null>(null);
+  const convSearchRef = useRef<HTMLInputElement | null>(null);
   const wasMobileOpenRef = useRef<boolean>(false);
+
+  // Collapsible Left Panel resource drawers (collapsed by default to avoid unnecessary startup requests)
+  const [convsOpen, setConvsOpen] = useState<boolean>(false);
+  const [conversations, setConversations] = useState<ConversationResponse[]>([]);
+  const [convsLoading, setConvsLoading] = useState<boolean>(false);
+  const [convsError, setConvsError] = useState<string | null>(null);
+  const [convSearch, setConvSearch] = useState<string>("");
+
+  const [libOpen, setLibOpen] = useState<boolean>(false);
+  const [libEntries, setLibEntries] = useState<CodeLibraryEntry[]>([]);
+  const [libLoading, setLibLoading] = useState<boolean>(false);
+  const [libError, setLibError] = useState<string | null>(null);
+  const [libSearch, setLibSearch] = useState<string>("");
+
+  const loadConversations = useCallback(async () => {
+    setConvsLoading(true);
+    setConvsError(null);
+    try {
+      const rows = await listConversations(undefined, apiBase);
+      setConversations(rows);
+    } catch (err) {
+      setConvsError(err instanceof Error ? err.message : "Failed to load conversations.");
+    } finally {
+      setConvsLoading(false);
+    }
+  }, [apiBase]);
+
+  const loadCodeLibrary = useCallback(async () => {
+    setLibLoading(true);
+    setLibError(null);
+    try {
+      const res = await fetchCodeLibrary(apiBase, {});
+      setLibEntries(res.items);
+    } catch (err) {
+      setLibError(err instanceof Error ? err.message : "Failed to load code library.");
+    } finally {
+      setLibLoading(false);
+    }
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (convsOpen) {
+      void loadConversations();
+    }
+  }, [convsOpen, loadConversations]);
+
+  useEffect(() => {
+    if (libOpen) {
+      void loadCodeLibrary();
+    }
+  }, [libOpen, loadCodeLibrary]);
+
+  // Respond to Ctrl/Cmd+K quick-search trigger from WorkspaceShell
+  useEffect(() => {
+    if (quickSearchTrigger === 0) return;
+    setConvsOpen(true);
+    const timer = window.setTimeout(() => {
+      convSearchRef.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [quickSearchTrigger]);
 
   // Move focus into mobile drawer on open; restore focus to toggle button on close.
   useEffect(() => {
@@ -42,7 +128,7 @@ export function WorkspaceLeftNav({ navToggleRef }: WorkspaceLeftNavProps) {
     if (mobileNavOpen) {
       wasMobileOpenRef.current = true;
       const focusable = drawerRef.current?.querySelector<HTMLElement>(
-        "button, a[href], [tabindex]:not([tabindex='-1'])",
+        "button, a[href], input, [tabindex]:not([tabindex='-1'])",
       );
       focusable?.focus();
     } else if (wasMobileOpenRef.current) {
@@ -63,7 +149,7 @@ export function WorkspaceLeftNav({ navToggleRef }: WorkspaceLeftNavProps) {
       if (e.key === "Tab" && drawerRef.current) {
         const focusables = Array.from(
           drawerRef.current.querySelectorAll<HTMLElement>(
-            "button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
+            "button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex='-1'])",
           ),
         );
         if (focusables.length === 0) return;
@@ -85,6 +171,18 @@ export function WorkspaceLeftNav({ navToggleRef }: WorkspaceLeftNavProps) {
   const handleLinkClick = (e: MouseEvent<HTMLAnchorElement>, path: string) => {
     e.preventDefault();
     navigate(path);
+  };
+
+  const handleOpenConversation = (conversationId: string) => {
+    setConversationId(conversationId);
+    navigate("/chat-history");
+  };
+
+  const handleLoadLibraryEntry = (entry: CodeLibraryEntry) => {
+    onOpenInCodingLab(buildCodeLibraryHandoff(entry));
+    if (viewport === "mobile") {
+      setMobileNavOpen(false);
+    }
   };
 
   const handleSplitterKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -110,38 +208,191 @@ export function WorkspaceLeftNav({ navToggleRef }: WorkspaceLeftNavProps) {
     window.addEventListener("pointerup", onUp);
   };
 
+  const filteredConversations = filterConversationsByQuery(conversations, convSearch);
+  const filteredLibEntries = filterCodeLibraryByQuery(libEntries, libSearch);
+
   const navContent = (
-    <nav aria-label="Primary Navigation" className="workspace-nav">
-      {WORKSPACE_NAV_GROUPS.map((group) => {
-        const routesInGroup = APP_ROUTES.filter((r) => r.group === group.id);
-        if (routesInGroup.length === 0) return null;
-        return (
-          <div key={group.id} className="workspace-nav-group">
-            <div className="workspace-nav-group-title">{group.label}</div>
-            <ul className="nav-list">
-              {routesInGroup.map((route) => {
-                const isActive = activeRoute?.path === route.path;
-                return (
-                  <li key={route.path}>
-                    <a
-                      href={route.path}
-                      className="nav-link"
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={(e) => handleLinkClick(e, route.path)}
-                    >
-                      <span>{route.navLabel ?? route.label}</span>
-                      {route.routeKind === "compatibility" && (
-                        <span className="nav-route-tag">Compat</span>
-                      )}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
-    </nav>
+    <div className="workspace-left-content">
+      <nav aria-label="Primary Navigation" className="workspace-nav">
+        {WORKSPACE_NAV_GROUPS.map((group) => {
+          const routesInGroup = APP_ROUTES.filter((r) => r.group === group.id);
+          if (routesInGroup.length === 0) return null;
+          return (
+            <div key={group.id} className="workspace-nav-group">
+              <div className="workspace-nav-group-title">{group.label}</div>
+              <ul className="nav-list">
+                {routesInGroup.map((route) => {
+                  const isActive = activeRoute?.path === route.path;
+                  return (
+                    <li key={route.path}>
+                      <a
+                        href={route.path}
+                        className="nav-link"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={(e) => handleLinkClick(e, route.path)}
+                      >
+                        <span>{route.navLabel ?? route.label}</span>
+                        {route.routeKind === "compatibility" && (
+                          <span className="nav-route-tag">Compat</span>
+                        )}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+
+      <div className="workspace-left-resources" aria-label="Workspace Resources">
+        <div className="workspace-accordion">
+          <button
+            type="button"
+            className="workspace-accordion-trigger"
+            aria-expanded={convsOpen}
+            aria-controls="left-conversations-drawer"
+            onClick={() => setConvsOpen((prev) => !prev)}
+          >
+            <span>Saved Conversations</span>
+            <span aria-hidden="true">{convsOpen ? "−" : "+"}</span>
+          </button>
+
+          {convsOpen && (
+            <div id="left-conversations-drawer" className="workspace-accordion-body">
+              <div className="workspace-left-search-row">
+                <label htmlFor="left-conv-search" className="workspace-sr-label">
+                  Search saved conversations
+                </label>
+                <input
+                  ref={convSearchRef}
+                  id="left-conv-search"
+                  name="left_conv_search"
+                  type="search"
+                  className="workspace-left-search"
+                  placeholder="Filter chats (Ctrl+K)..."
+                  value={convSearch}
+                  onChange={(e) => setConvSearch(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  aria-label="Refresh saved conversations"
+                  onClick={() => void loadConversations()}
+                  disabled={convsLoading}
+                >
+                  ↻
+                </button>
+              </div>
+
+              {convsLoading && <p className="muted workspace-left-status">Loading chats...</p>}
+              {convsError && (
+                <div role="alert" className="workspace-left-status">
+                  <span>{convsError}</span>
+                </div>
+              )}
+              {!convsLoading && !convsError && filteredConversations.length === 0 && (
+                <p className="muted workspace-left-status">
+                  {conversations.length === 0 ? "No saved conversations yet." : "No matching conversations."}
+                </p>
+              )}
+              {!convsLoading && !convsError && filteredConversations.length > 0 && (
+                <ul className="workspace-resource-list">
+                  {filteredConversations.slice(0, 15).map((conv) => (
+                    <li key={conv.id}>
+                      <button
+                        type="button"
+                        className={`workspace-resource-item${
+                          selectedConversationId === conv.id && activeRoute?.path === "/chat-history"
+                            ? " active"
+                            : ""
+                        }`}
+                        onClick={() => handleOpenConversation(conv.id)}
+                      >
+                        <span className="workspace-resource-title">{conv.title}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="workspace-accordion">
+          <button
+            type="button"
+            className="workspace-accordion-trigger"
+            aria-expanded={libOpen}
+            aria-controls="left-code-library-drawer"
+            onClick={() => setLibOpen((prev) => !prev)}
+          >
+            <span>Code Library</span>
+            <span aria-hidden="true">{libOpen ? "−" : "+"}</span>
+          </button>
+
+          {libOpen && (
+            <div id="left-code-library-drawer" className="workspace-accordion-body">
+              <div className="workspace-left-search-row">
+                <label htmlFor="left-codelib-search" className="workspace-sr-label">
+                  Search code library snippets
+                </label>
+                <input
+                  id="left-codelib-search"
+                  name="left_codelib_search"
+                  type="search"
+                  className="workspace-left-search"
+                  placeholder="Filter snippets..."
+                  value={libSearch}
+                  onChange={(e) => setLibSearch(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  aria-label="Refresh code library"
+                  onClick={() => void loadCodeLibrary()}
+                  disabled={libLoading}
+                >
+                  ↻
+                </button>
+              </div>
+
+              {libLoading && <p className="muted workspace-left-status">Loading snippets...</p>}
+              {libError && (
+                <div role="alert" className="workspace-left-status">
+                  <span>{libError}</span>
+                </div>
+              )}
+              {!libLoading && !libError && filteredLibEntries.length === 0 && (
+                <p className="muted workspace-left-status">
+                  {libEntries.length === 0 ? "No saved code snippets yet." : "No matching snippets."}
+                </p>
+              )}
+              {!libLoading && !libError && filteredLibEntries.length > 0 && (
+                <ul className="workspace-resource-list">
+                  {filteredLibEntries.slice(0, 15).map((entry) => (
+                    <li key={entry.id} className="workspace-codelib-row">
+                      <div className="workspace-codelib-meta">
+                        <span className="workspace-resource-title">{entry.title}</span>
+                        <span className="badge">{entry.language_slug === "cpp" ? "C++" : "Python"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="workspace-mini-btn"
+                        aria-label={`Load ${entry.title} into Coding Drawer`}
+                        onClick={() => handleLoadLibraryEntry(entry)}
+                      >
+                        Load in Editor
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 
   if (viewport === "mobile") {

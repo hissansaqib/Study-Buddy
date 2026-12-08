@@ -21,14 +21,20 @@ import { StatusState } from "./StatusState.tsx";
 
 interface ChatHistoryPageProps {
   apiBase: string;
+  initialConversationId?: string | null;
+  onSelectConversation?: (conversationId: string | null) => void;
 }
 
-export function ChatHistoryPage({ apiBase }: ChatHistoryPageProps) {
+export function ChatHistoryPage({
+  apiBase,
+  initialConversationId = null,
+  onSelectConversation,
+}: ChatHistoryPageProps) {
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [topicsById, setTopicsById] = useState<Record<string, TopicSummary>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<ClassifiedTutorError | null>(null);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [selectedId, setSelectedId] = useState<string>(initialConversationId ?? "");
 
   const [messages, setMessages] = useState<ChatMessageResponse[]>([]);
   const [messagesLoading, setMessagesLoading] = useState<boolean>(false);
@@ -57,13 +63,29 @@ export function ChatHistoryPage({ apiBase }: ChatHistoryPageProps) {
       }
       setTopicsById(map);
       setConversations(convList);
-      setSelectedId((prev) => (prev && convList.some((c) => c.id === prev) ? prev : convList[0]?.id ?? ""));
+      setSelectedId((prev) => {
+        if (initialConversationId && convList.some((c) => c.id === initialConversationId)) {
+          return initialConversationId;
+        }
+        if (prev && convList.some((c) => c.id === prev)) return prev;
+        return convList[0]?.id ?? "";
+      });
     } catch (err) {
       setError(classifyTutorError(err));
     } finally {
       setLoading(false);
     }
-  }, [apiBase]);
+  }, [apiBase, initialConversationId]);
+
+  useEffect(() => {
+    if (initialConversationId) {
+      setSelectedId(initialConversationId);
+    }
+  }, [initialConversationId]);
+
+  useEffect(() => {
+    onSelectConversation?.(selectedId || null);
+  }, [selectedId, onSelectConversation]);
 
   useEffect(() => {
     void loadConversations();

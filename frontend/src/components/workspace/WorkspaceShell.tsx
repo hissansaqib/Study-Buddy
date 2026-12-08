@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BackendState } from "../../healthState.ts";
 import type { Theme } from "../../theme.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
@@ -39,6 +39,8 @@ export function WorkspaceShell({
     selectedConceptSlug,
     viewport,
     toggleLeftPanel,
+    setLeftCollapsed,
+    setMobileNavOpen,
     toggleRightPanel,
     toggleCodingDrawer,
   } = useWorkspace();
@@ -46,12 +48,23 @@ export function WorkspaceShell({
   const navToggleRef = useRef<HTMLButtonElement | null>(null);
   const rightToggleRef = useRef<HTMLButtonElement | null>(null);
   const codingToggleRef = useRef<HTMLButtonElement | null>(null);
+  const [quickSearchTrigger, setQuickSearchTrigger] = useState<number>(0);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      if (isTextInputTarget(e.target as HTMLElement | null)) return;
       const lower = e.key.toLowerCase();
+      if (lower === "k") {
+        e.preventDefault();
+        if (viewport === "mobile") {
+          setMobileNavOpen(true);
+        } else {
+          setLeftCollapsed(false);
+        }
+        setQuickSearchTrigger((n) => n + 1);
+        return;
+      }
+      if (isTextInputTarget(e.target as HTMLElement | null)) return;
       if (lower === "b") {
         e.preventDefault();
         toggleLeftPanel();
@@ -65,7 +78,7 @@ export function WorkspaceShell({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleLeftPanel, toggleRightPanel, toggleCodingDrawer]);
+  }, [viewport, setLeftCollapsed, setMobileNavOpen, toggleLeftPanel, toggleRightPanel, toggleCodingDrawer]);
 
   return (
     <div className={`workspace-root workspace-viewport-${viewport}`}>
@@ -84,7 +97,12 @@ export function WorkspaceShell({
       />
 
       <div className="workspace-body">
-        <WorkspaceLeftNav navToggleRef={navToggleRef} />
+        <WorkspaceLeftNav
+          apiBase={apiBase}
+          onOpenInCodingLab={onOpenInCodingLab}
+          navToggleRef={navToggleRef}
+          quickSearchTrigger={quickSearchTrigger}
+        />
 
         <div className="workspace-center-column">
           <main id="workspace-main" className="workspace-center" tabIndex={-1}>

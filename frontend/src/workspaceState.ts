@@ -34,6 +34,7 @@ export interface WorkspaceState {
   selectedLanguage: WorkspaceLanguage;
   selectedTopicSlug: string | null;
   selectedConceptSlug: string | null;
+  selectedConversationId: string | null;
   leftCollapsed: boolean;
   leftWidth: number;
   rightCollapsed: boolean;
@@ -56,6 +57,7 @@ export type WorkspaceAction =
   | { type: "SET_LANGUAGE"; language: WorkspaceLanguage }
   | { type: "SET_TOPIC_SLUG"; topicSlug: string | null }
   | { type: "SET_CONCEPT_SLUG"; conceptSlug: string | null }
+  | { type: "SET_CONVERSATION_ID"; conversationId: string | null }
   | { type: "TOGGLE_LEFT_PANEL" }
   | { type: "SET_LEFT_COLLAPSED"; collapsed: boolean }
   | { type: "SET_LEFT_WIDTH"; width: number; viewportWidth?: number }
@@ -142,6 +144,7 @@ export function createInitialWorkspaceState(
     selectedLanguage,
     selectedTopicSlug: resolved.topicSlug,
     selectedConceptSlug: null,
+    selectedConversationId: null,
     leftCollapsed,
     leftWidth,
     rightCollapsed,
@@ -192,6 +195,8 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return { ...state, selectedTopicSlug: action.topicSlug };
     case "SET_CONCEPT_SLUG":
       return { ...state, selectedConceptSlug: action.conceptSlug };
+    case "SET_CONVERSATION_ID":
+      return { ...state, selectedConversationId: action.conversationId };
     case "TOGGLE_LEFT_PANEL": {
       if (state.viewport === "mobile") {
         const nextOpen = !state.mobileNavOpen;

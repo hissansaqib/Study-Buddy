@@ -71,11 +71,13 @@ function AppWorkspaceContent({
     activeRoute,
     activeMode,
     selectedTopicSlug,
+    selectedConversationId,
     codingLanguage,
     codingBuffers,
     codingStdin,
     codingSaveTitle,
     setTopicSlug,
+    setConversationId,
     setCodingDrawerOpen,
     setCodingLanguage,
     setCodingCode,
@@ -167,7 +169,11 @@ function AppWorkspaceContent({
             onOpenInCodingLab={handleOpenInCodingLab}
           />
         ) : activeRoute.path === "/chat-history" ? (
-          <ChatHistoryPage apiBase={API_BASE} />
+          <ChatHistoryPage
+            apiBase={API_BASE}
+            initialConversationId={selectedConversationId}
+            onSelectConversation={setConversationId}
+          />
         ) : activeRoute.path === "/analytics" ? (
           <AnalyticsPage apiBase={API_BASE} />
         ) : (

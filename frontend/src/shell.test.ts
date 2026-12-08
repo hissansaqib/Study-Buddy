@@ -2145,3 +2145,68 @@ test("cross-language and same-language coding handoffs update only the target la
   assert.equal(state.codingBuffers.cpp, incomingCpp);
   assert.equal(state.codingSaveTitle, "Library Snippet (Python)");
 });
+
+test("left panel resource helpers filter conversations and code library and build valid Coding Lab handoffs", async () => {
+  const {
+    buildCodeLibraryHandoff,
+    filterCodeLibraryByQuery,
+    filterConversationsByQuery,
+  } = await import("./workspaceLeftHelpers.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  const convs = [
+    { id: "c1", topic_id: "t1", title: "Python Loops Deep Dive", created_at: "2026-12-07T00:00:00Z", updated_at: "2026-12-07T01:00:00Z" },
+    { id: "c2", topic_id: "t2", title: "C++ Pointers Practice", created_at: "2026-12-07T00:00:00Z", updated_at: "2026-12-07T02:00:00Z" },
+  ];
+  assert.equal(filterConversationsByQuery(convs, "").length, 2);
+  assert.deepEqual(filterConversationsByQuery(convs, "  loops ").map((c) => c.id), ["c1"]);
+  assert.deepEqual(filterConversationsByQuery(convs, "POINTERS").map((c) => c.id), ["c2"]);
+  assert.equal(filterConversationsByQuery(convs, "nonexistent").length, 0);
+
+  const entries = [
+    {
+      id: "e1",
+      student_id: "s1",
+      title: "Fibonacci Generator",
+      description: "Iterative sequence in Python",
+      language_slug: "python" as const,
+      code: "def fib(n): return n\n",
+      tags: ["loops", "math"],
+      created_at: "2026-12-07T00:00:00Z",
+      updated_at: "2026-12-07T00:00:00Z",
+    },
+    {
+      id: "e2",
+      student_id: "s1",
+      title: "Vector Sum",
+      description: "Range-based loop",
+      language_slug: "cpp" as const,
+      code: "#include <vector>\nint main(){return 0;}\n",
+      tags: ["stl", "loops"],
+      created_at: "2026-12-07T00:00:00Z",
+      updated_at: "2026-12-07T00:00:00Z",
+    },
+  ];
+  assert.equal(filterCodeLibraryByQuery(entries, "loops").length, 2);
+  assert.deepEqual(filterCodeLibraryByQuery(entries, "loops", "cpp").map((e) => e.id), ["e2"]);
+  assert.deepEqual(filterCodeLibraryByQuery(entries, "fibonacci").map((e) => e.id), ["e1"]);
+  assert.deepEqual(filterCodeLibraryByQuery(entries, "stl").map((e) => e.id), ["e2"]);
+
+  const handoff = buildCodeLibraryHandoff(entries[1]);
+  assert.deepEqual(handoff, {
+    language_slug: "cpp",
+    code: "#include <vector>\nint main(){return 0;}\n",
+    title: "Vector Sum",
+  });
+
+  // Selecting a saved conversation in Left Panel preserves coding buffers and drawer state
+  let state = createInitialWorkspaceState("/tutor", { preferredLanguage: "python" });
+  state = workspaceReducer(state, { type: "SET_CODING_DRAWER_OPEN", open: true });
+  state = workspaceReducer(state, { type: "SET_CODING_CODE", language: "python", code: "x = 1\n" });
+  state = workspaceReducer(state, { type: "SET_CONVERSATION_ID", conversationId: "c1" });
+  state = workspaceReducer(state, { type: "NAVIGATE", pathname: "/chat-history" });
+  assert.equal(state.selectedConversationId, "c1");
+  assert.equal(state.activeMode, "chat-history");
+  assert.equal(state.codingDrawerOpen, true);
+  assert.equal(state.codingBuffers.python, "x = 1\n");
+});
