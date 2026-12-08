@@ -251,3 +251,18 @@ Owner-approved WSL2 + Podman infrastructure installation and verification comple
   - Stop VM (reclaim ~1.5 GB RAM): `podman machine stop`
   - Emergency WSL reset: `wsl --shutdown` then `podman machine start`
   - Check status & images: `podman machine list` and `podman images --digests`
+
+
+---
+
+## 8. WS-06-T03 Hardening & Live Adapter Verification (`2026-12-08`)
+
+- **All 8 `WS-06-T01` Adapter Gaps Resolved in `backend/app/services/execution_adapter.py` & `backend/app/config.py`:**
+  1. `check_status()` probes live `<runtime> info` and `<runtime> image exists <digest>` per language.
+  2. Deterministic `--name sb_exec_<uuid12>`, `--label study_buddy.exec=true`, and `podman rm -f -t 0` immediate `SIGKILL` cleanup on timeout/exception + `cleanup_orphan_containers()`.
+  3. `--memory-swap=<memory>` and `--security-opt=no-new-privileges:true` enforced alongside `--network=none`, `--read-only`, `--cap-drop=ALL`, `--user=65534:65534`.
+  4. `_EXECUTION_SEMAPHORE = threading.Semaphore(1)` serializes container runs.
+  5. Removed duplicate C++ compilation; `g++` runs directly without `sh -c` or `chmod` (DrvFs `/build` already permits `65534:65534` execution).
+  6. `execute_batch()` compiles C++20 and Java 25 once per submission and runs each test case in a fresh ephemeral `--network=none` container.
+  7. Verified `WS-06-T02` SHA-256 digests externalized in `backend/app/config.py`.
+  8. Live `ContainerExecutionAdapter` verified on Windows + WSL2 + Podman for Python 3.12, C++20, and Java 25 (`0` orphans, fail-closed when VM stopped).

@@ -171,3 +171,10 @@ Currently, `cross_language_service.py`, `cross_language_transfer.py`, and `ai_co
 - **JVM Memory Overhead inside Container:** Mitigated by `-Xmx192m`, `-XX:+UseSerialGC`, `--pids-limit=128`, `--memory=384m`, and sequential `Semaphore(1)` execution.
 - **Pairwise Cross-Language Regression:** Mitigated by keeping `"python"` ↔ `"cpp"` defaults intact and testing all 3 pairs.
 - **Unrelated Scope Creep:** AI Code Analyzer remains explicitly deferred until post-`WS-06`.
+
+
+---
+
+## 10. Implementation Status (`WS-06-T03` Complete — `2026-12-08`)
+- **Status:** Implemented & Verified (`0012_java_language_support`, `ContainerExecutionAdapter`, Java 25 curriculum/challenges, 3-language pairwise cross-language/analytics/revision/profile isolation, `@codemirror/lang-java`, and unified workspace UI).
+- **Verified Checks:** `216` backend tests (`1` skipped), `54/54` frontend tests, `tsc -b && vite build` (`94` modules), live Podman execution across Python/C++20/Java 25, and live Chrome E2E verification. AI Code Analyzer remains deferred.

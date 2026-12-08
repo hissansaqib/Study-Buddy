@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-06-T01` Complete — Sandbox Infrastructure Assessment & Java Integration Plan; Awaiting Approval)  
-**Last Updated:** `2026-12-08` (`WS-06-T01`)
+**Current Phase:** Workspace Integration (`WS-06` Complete — Hardened Podman Sandbox & Java 25 LTS Integration)  
+**Last Updated:** `2026-12-08` (`WS-06-T03`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -135,7 +135,9 @@
 | `WS-05-T01` | Implement practical coding challenges (`102bece`) | **Verified** | `0011_practical_challenges`, 6 curated Python/C++ challenges (visible + hidden tests), fail-closed `ContainerExecutionAdapter`, Coding Lab Drawer integration, & WS-04 topic/language fix |
 | `WS-05-T02` | Final practical coding challenge verification | **Verified (Defect Caught)** | `209` backend tests (`1` skipped), `0010↔0011` fail-closed migration, `53/53` frontend tests, `tsc -b && vite build`, Coding Lab/Draft Mode/privacy browser checks passed; caught `/api/assessments/sessions` practical-row regression |
 | `WS-05-F1` | Fix assessment listing for practical sessions | **PASS** | Filtered `list_assessment_sessions()` & `_load_owned_session()` in SQL to `('mcq', 'output_prediction')`; `210` backend tests (`1` skipped), `53/53` frontend tests, `tsc -b && vite build`, & live Chrome regression passed; **WS-05 — CLOSED** |
-| `WS-06-T01` | Sandbox infrastructure assessment & Java integration plan | **Verified (Awaiting Approval)** | Read-only host inspection (`Win 11 Home 26300`, WSL2/Podman/Docker absent, `C:` `49.26 GB` / `D:` `227.17 GB` free), `ContainerExecutionAdapter` audit (8 gaps), WSL2+Podman recommendation, and Java 25 LTS plan (`docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/WS06_JAVA_INTEGRATION_PLAN.md`); no system/code/DB changes |
+| `WS-06-T01` | Sandbox infrastructure assessment & Java integration plan | **Verified** | Read-only host inspection, `ContainerExecutionAdapter` audit (8 gaps), WSL2+Podman recommendation, and Java 25 LTS plan (`docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/WS06_JAVA_INTEGRATION_PLAN.md`) |
+| `WS-06-T02` | Install & configure WSL2 + Podman sandbox on `D:` | **Verified** | WSL `3.0.5.0`, Podman `5.8.10` (`rootful` VM on `D:\Podman\wsldist\podman-machine-default`, `.wslconfig` `2GB`/`2 CPU`), digest-pinned `python:3.12-slim`/`gcc:14`/`eclipse-temurin:25-jdk`, cgroup v2/network/non-root/DrvFs & Ollama coexistence verified |
+| `WS-06-T03` | Harden sandbox execution & integrate Java 25 LTS | **PASS** | Hardened `ContainerExecutionAdapter` (`Semaphore(1)`, `rm -f -t 0`, single-compile `execute_batch`, digest pinning in `config.py`), `0012_java_language_support`, Java curriculum/challenges, 3-language cross-language/analytics/revision/profile isolation, `@codemirror/lang-java` + unified workspace UI; `216` backend (`1` skipped), `54/54` frontend, `tsc -b && vite build`, live Podman (Py/C++/Java), & live Chrome verified; **WS-06 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |
@@ -149,10 +151,10 @@
 | 7 | Personalization Engine (`/recommendations`) | **Implemented & Automated-Tested** | 5-tier deterministic recommendations + optional local AI explanation |
 | 8 | Assessment Center (`/assessments`) | **Implemented & Live-Verified (WS-04 / WS-05)** | Canonical-first MCQs, curated-only Output Prediction, & Practical Coding Challenges in Coding Lab Drawer |
 | 9 | Hint System (`/tutor`, `/coding-lab`) | **Implemented (Live Ollama Unverified)** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
-| 10 | Coding Lab (`/coding-lab`) | **Implemented & Live-Verified (Draft Mode)** | CodeMirror 6 + `ContainerExecutionAdapter` + Practical Challenges (fail-closed `sandbox_unavailable` until WSL2/Podman in `WS-06`) |
+| 10 | Coding Lab (`/coding-lab`) | **Implemented & Live-Verified (Sandbox + Java 25)** | CodeMirror 6 (`Python`, `C++20`, `Java 25`) + hardened `ContainerExecutionAdapter` (WSL2/Podman on `D:`) + Practical Challenges |
 | 11 | AI Code Analyzer | **Deferred / Post-MVP** | Not yet implemented |
 | 12 | Personal Code Library (`/code-library`) | **Implemented & Automated-Tested** | SQLite `code_library_entries`, CRUD API, Coding Lab save/load handoff |
-| 13 | Cross-Language Learning (`/cross-language`) | **Implemented (Live Ollama Unverified)** | Python 3.12 vs C++20 comparison, separated mastery, Coding Lab handoff |
+| 13 | Cross-Language Learning (`/cross-language`) | **Implemented & Live-Verified** | Pairwise Python 3.12 ↔ C++20 ↔ Java 25 comparison, separated mastery, Coding Lab handoff |
 | 14 | Quick Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | Canonical sheets, separated mastery, neutral activity logging, deterministic fallback |
 | 15 | Personalized Revision (`/revision`) | **Implemented (Live Ollama Unverified)** | 5-tier queue, 24h cooldown, progressive refresh, optional local AI explain |
 | 16 | Learning Analytics (`/analytics`) | **Implemented & Automated-Tested** | Read-only windowed activity, separated Python/C++, theory vs. practice, trends |

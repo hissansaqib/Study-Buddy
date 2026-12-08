@@ -1244,3 +1244,17 @@ Chronological, append-only record of implementation tasks.
   - Pulled and digest-pinned `python:3.12-slim` (`3.12.16`), `gcc:14` (`14.4.0`), and `eclipse-temurin:25-jdk` (`25.0.5.1`) and verified non-root smoke tests, cgroup v2 limits, OOM `137` kill, `--network=none`, `podman rm -f` orphan cleanup, `D:` DrvFs `:ro` bind-mount isolation, and concurrent Ollama `qwen2.5-coder:7b` coexistence (`1.91 / 15.70 GiB` host free).
   - Updated `docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
 - **Strict Boundaries Respected**: Zero application code, DB migration, grading, or frontend changes; Podman VM stopped after verification.
+
+
+### WS-06-T03 — Harden Sandbox Execution and Integrate Java Support
+- **Status**: Complete (**WS-06-T03 — PASS; WS-06 — CLOSED**)
+- **Changes**:
+  - **Hardened `ContainerExecutionAdapter` (`backend/app/config.py`, `backend/app/services/execution_adapter.py`)**: Externalized verified `WS-06-T02` SHA-256 image digests (`python:3.12-slim`, `gcc:14`, `eclipse-temurin:25-jdk`), added live runtime/image probes in `check_status()`, deterministic `--name` + `study_buddy.exec=true` label + `podman rm -f -t 0` immediate cleanup + `cleanup_orphan_containers()`, `--memory-swap=<memory>` + `--security-opt=no-new-privileges:true`, `_EXECUTION_SEMAPHORE = Semaphore(1)`, single-compile multi-test `execute_batch()` for C++20 and Java 25 (`Main.java` / `public class Main`, `-Xmx192m`, `-XX:+UseSerialGC`, `--memory=384m`, `--pids-limit=128`), and direct `g++` compile without `chmod` on DrvFs `/build`.
+  - **Database, Schemas & Services (`0012_java_language_support.py`)**: Widened the 5 language `CHECK` constraints (`code_library_entries`, `topic_conversations`, `generated_lectures`, `assessment_sessions`, `assessment_items`) with fail-closed `downgrade()`, updated 13 schema modules and backend services (preserving `python`/`cpp`/`java`/`conceptual` mastery isolation and extending `cross_language_service`/`cross_language_transfer`/`ai_context` to 3-language pairwise support), and seeded Java 25 curriculum (3 topics, 3 MCQs, 2 output-prediction items, 3 practical challenges with 2 visible + 2 hidden tests each).
+  - **Frontend (`frontend/`)**: Installed `@codemirror/lang-java` offline, updated `CodeMirrorEditor.tsx`, `workspaceState.ts` (`CODING_STARTER_CODE.java` + independent `codingBuffers.java`), `client.ts`, helpers, workspace shell/drawer/panels, and all language-aware pages including pairwise `CrossLanguagePage.tsx`.
+  - **Tests & Docs**: Updated/added `test_execution_adapter.py` (`7/7`), `test_ws06_java_integration.py` (`3/3`), `shell.test.ts` (`54/54`), and updated `FEATURE_STATUS.md`, `TESTING.md`, `IMPLEMENTATION_LOG.md`, `WS06_INFRASTRUCTURE_ASSESSMENT.md`, and `WS06_JAVA_INTEGRATION_PLAN.md`.
+- **Verification**:
+  - Full backend suite: `Ran 216 tests in 243.603s — OK (skipped=1)`.
+  - Frontend suite & build: `54/54` passing; `tsc -b && vite build` (`94` modules, `9.51s`).
+  - Live Podman (`ContainerExecutionAdapter`): Python, C++20, and Java 25 pass/compile_error/runtime_error/timeout + `0` orphan cleanup + single-compile batch + Ollama coexistence passed.
+  - Live Chrome: Verified unified workspace, independent Java buffer, Java challenges & hidden-test privacy, pairwise Cross-Language, Assessments, Code Library, Analytics, responsive viewports, and keyboard accessibility.
