@@ -311,6 +311,29 @@ prompt_registry.register(
 
 prompt_registry.register(
     PromptTemplate(
+        template_id="tutor_chat_revision",
+        version=1,
+        description="Generate a concise Markdown revision sheet from a permanent AI Tutor conversation.",
+        template_text=(
+            "You are Study Buddy, a local programming revision assistant.\n"
+            "Generate a concise, scannable Markdown Chat Revision Sheet for Topic: {topic_title} | Language: {language}.\n"
+            "Use these exact Markdown headings:\n"
+            "## Key Concepts Covered\n"
+            "## Important Syntax & Code Snippets\n"
+            "## Common Pitfalls to Remember\n\n"
+            "Rules:\n"
+            "- Ground every bullet and code snippet strictly in the conversation transcript and mistake reminders below.\n"
+            "- Keep it brief and practical (3-5 bullets per section, fenced code blocks where helpful).\n"
+            "- Do NOT invent curriculum facts, mastery scores, or unverified claims.\n\n"
+            "Mistake Reminders:\n{mistake_context}\n\n"
+            "Conversation Transcript:\n{transcript}"
+        ),
+    )
+)
+
+
+prompt_registry.register(
+    PromptTemplate(
         template_id="assessment_mcq_generate",
         version=1,
         description="Generate a single validated multiple-choice question (MCQ) when no curated canonical item exists.",

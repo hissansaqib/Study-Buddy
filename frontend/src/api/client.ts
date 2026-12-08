@@ -2315,3 +2315,24 @@ export async function submitChallengeSolution(
     fetchFn,
   );
 }
+
+export interface ConversationRevisionResponse {
+  conversation_id: string;
+  markdown: string;
+  generated_at: string;
+  source: "ai" | "deterministic_fallback";
+  message_count: number;
+}
+
+export async function generateConversationRevision(
+  baseUrl: string = DEFAULT_API_BASE,
+  conversationId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<ConversationRevisionResponse> {
+  return apiRequest<ConversationRevisionResponse>(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/revision`,
+    { method: "POST" },
+    baseUrl,
+    fetchFn,
+  );
+}

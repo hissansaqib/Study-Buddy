@@ -1,7 +1,9 @@
+import json
 from dataclasses import dataclass
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.models.ai_tutor import TopicConversation
 from app.models.curriculum import Concept, ProgrammingLanguage, Topic, TopicConcept
 from app.models.learning_profile import ConceptMasteryRecord, LearningProfile, RecurringMistakeRecord
 from app.repositories.student_repo import get_local_student
@@ -311,3 +313,225 @@ def format_profile_context_for_prompt(ctx: AIRequestContext) -> str:
     if ps.transfer_notes:
         parts.append(f"CrossLangTransfer: {'; '.join(ps.transfer_notes)}")
     return " | ".join(parts)
+
+
+def _parse_json_str_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(item).strip() for item in parsed if isinstance(item, str) and item.strip()]
+    except Exception:
+        pass
+    return []
+
+
+def build_student_memory_prompt_block(
+    db: Session,
+    *,
+    student_id: str,
+    current_language: str | None,
+    current_topic_text: str,
+    current_conversation_id: str | None = None,
+    matched_topic_slug: str | None = None,
+    detected_concept_slugs: list[str] | tuple[str, ...] | None = None,
+) -> str:
+    """Build a compact (~250-token) cross-language memory & prerequisite prompt block."""
+    from app.services.prerequisite_readiness import TopicNotFoundError, resolve_topic_readiness
+    from app.services.topic_detection import detect_topic_and_concepts
+
+    cleaned_topic = current_topic_text.strip()
+    detection = None
+    if cleaned_topic:
+        try:
+            detection = detect_topic_and_concepts(
+                db,
+                query=cleaned_topic,
+                language_slug=current_language if current_language in ("python", "cpp", "java") else None,
+                use_ai=False,
+            )
+        except ValueError:
+            detection = None
+
+    effective_lang = (
+        current_language
+        if current_language in ("python", "cpp", "java")
+        else (detection.language_slug if detection and detection.language_slug in ("python", "cpp", "java") else None)
+    )
+    resolved_topic_slug = matched_topic_slug or (detection.matched_topic_slug if detection else None)
+
+    active_concept_slugs: set[str] = {
+        s.strip() for s in (detected_concept_slugs or ()) if isinstance(s, str) and s.strip()
+    }
+    if detection is not None:
+        active_concept_slugs.update(detection.suggested_concept_slugs)
+
+    if resolved_topic_slug:
+        topic_row = db.execute(
+            select(Topic).where(Topic.slug == resolved_topic_slug, Topic.is_active.is_(True))
+        ).scalar_one_or_none()
+        if topic_row is not None:
+            linked_slugs = db.execute(
+                select(Concept.slug)
+                .join(TopicConcept, TopicConcept.concept_id == Concept.id)
+                .where(TopicConcept.topic_id == topic_row.id, Concept.is_active.is_(True))
+            ).scalars()
+            active_concept_slugs.update(linked_slugs)
+
+    # Load mastery records across python, cpp, java, and conceptual (kept strictly separate)
+    mastery_rows = list(
+        db.execute(
+            select(ConceptMasteryRecord, Concept)
+            .join(Concept, Concept.id == ConceptMasteryRecord.concept_id)
+            .where(
+                ConceptMasteryRecord.student_id == student_id,
+                Concept.is_active.is_(True),
+            )
+        ).all()
+    )
+
+    # Load recent studied conversations (excluding current_conversation_id)
+    conv_stmt = select(TopicConversation).where(TopicConversation.student_id == student_id)
+    if current_conversation_id:
+        conv_stmt = conv_stmt.where(TopicConversation.id != current_conversation_id)
+    recent_convs = list(
+        db.execute(conv_stmt.order_by(TopicConversation.updated_at.desc()).limit(8)).scalars()
+    )
+
+    topic_ids = [c.topic_id for c in recent_convs if c.topic_id]
+    topic_concepts_map: dict[str, list[str]] = {}
+    if topic_ids:
+        for tid, cslug in db.execute(
+            select(TopicConcept.topic_id, Concept.slug)
+            .join(Concept, Concept.id == TopicConcept.concept_id)
+            .where(TopicConcept.topic_id.in_(topic_ids), Concept.is_active.is_(True))
+        ).all():
+            topic_concepts_map.setdefault(tid, []).append(cslug)
+
+    concept_title_by_slug: dict[str, str] = {c.slug: c.title for _, c in mastery_rows}
+    if active_concept_slugs:
+        for c_slug, c_title in db.execute(
+            select(Concept.slug, Concept.title).where(
+                Concept.slug.in_(active_concept_slugs),
+                Concept.is_active.is_(True),
+            )
+        ).all():
+            concept_title_by_slug[c_slug] = c_title
+
+    sections: list[str] = []
+
+    # 1. Prior Cross-Language Knowledge
+    if effective_lang in ("python", "cpp", "java") and active_concept_slugs:
+        prior_by_concept: dict[str, set[str]] = {}
+        for rec, concept in mastery_rows:
+            if (
+                concept.slug in active_concept_slugs
+                and rec.language_slug in ("python", "cpp", "java")
+                and rec.language_slug != effective_lang
+                and (rec.evidence_count > 0 or rec.mastery_state in ("developing", "proficient", "mastered"))
+            ):
+                prior_by_concept.setdefault(concept.slug, set()).add(rec.language_slug)
+
+        for conv in recent_convs:
+            if conv.language_slug in ("python", "cpp", "java") and conv.language_slug != effective_lang:
+                conv_slugs = set(_parse_json_str_list(conv.detected_concept_slugs_json))
+                if conv.topic_id:
+                    conv_slugs.update(topic_concepts_map.get(conv.topic_id, ()))
+                for slug in conv_slugs & active_concept_slugs:
+                    prior_by_concept.setdefault(slug, set()).add(conv.language_slug)
+
+        if prior_by_concept:
+            items: list[str] = []
+            other_langs_all: set[str] = set()
+            for slug in sorted(prior_by_concept.keys())[:3]:
+                langs = sorted(prior_by_concept[slug])
+                other_langs_all.update(langs)
+                label = concept_title_by_slug.get(slug, slug)
+                items.append(f"{label} ({', '.join(langs)})")
+            sections.append(
+                f"Prior Cross-Language Knowledge: Student already studied {', '.join(items)}. "
+                f"Do NOT assume {effective_lang} mastery, but skip re-teaching basic concept theory from scratch; "
+                f"focus on {effective_lang} syntax, idioms, and behavioral differences."
+            )
+
+    # 2. Known Mistakes to Watch For
+    mistake_stmt = select(RecurringMistakeRecord).where(
+        RecurringMistakeRecord.student_id == student_id,
+        RecurringMistakeRecord.resolved_at.is_(None),
+    )
+    if effective_lang in ("python", "cpp", "java"):
+        mistake_stmt = mistake_stmt.where(
+            or_(
+                RecurringMistakeRecord.language_slug == effective_lang,
+                RecurringMistakeRecord.language_slug.is_(None),
+            )
+        )
+    mistakes = list(
+        db.execute(
+            mistake_stmt.order_by(
+                RecurringMistakeRecord.occurrence_count.desc(),
+                RecurringMistakeRecord.last_seen_at.desc(),
+            ).limit(3)
+        ).scalars()
+    )
+    if mistakes:
+        mistake_parts = [
+            f"{m.mistake_key} ({m.language_slug or 'general'}, {m.occurrence_count}x): {m.description[:75]}"
+            for m in mistakes
+        ]
+        sections.append(f"Known Mistakes to Watch For: {'; '.join(mistake_parts)}.")
+
+    # 3. Prerequisite Check
+    if resolved_topic_slug:
+        try:
+            readiness = resolve_topic_readiness(db, student_id=student_id, topic_slug=resolved_topic_slug)
+            unmet = [it for it in readiness.prerequisites if it.is_blocker]
+            if not unmet:
+                unmet = [
+                    it
+                    for it in readiness.prerequisites
+                    if it.readiness_state in ("unknown", "insufficient_evidence")
+                ]
+            if unmet:
+                names = ", ".join(it.topic_title for it in unmet[:3])
+                sections.append(
+                    f"Prerequisite Check: Unmet prerequisite(s) for {readiness.topic_title}: {names}. "
+                    f'Start your reply with a short 2-line italicized note naming the missing prerequisite(s) and asking '
+                    f'"Would you like to quickly cover [prerequisite] first, or continue directly with [topic]?" '
+                    f"before giving a helpful starting overview."
+                )
+        except TopicNotFoundError:
+            pass
+    else:
+        known_items: list[str] = []
+        seen_known: set[str] = set()
+        for rec, concept in mastery_rows:
+            if rec.mastery_state in ("developing", "proficient", "mastered") or rec.evidence_count > 0:
+                tag = f"{concept.title} ({rec.language_slug or 'conceptual'})"
+                if tag not in seen_known:
+                    seen_known.add(tag)
+                    known_items.append(tag)
+            if len(known_items) >= 4:
+                break
+        if len(known_items) < 4:
+            for conv in recent_convs:
+                tag = conv.title[:40]
+                if tag not in seen_known:
+                    seen_known.add(tag)
+                    known_items.append(tag)
+                if len(known_items) >= 4:
+                    break
+        known_summary = ", ".join(known_items) if known_items else "none yet"
+        sections.append(
+            f"Prerequisite Check: Recorded prior topics/concepts: {known_summary}. "
+            "If the student asks for an advanced topic whose foundational prerequisites are absent, "
+            'start with a short 2-line italicized note naming the missing prerequisite(s) and asking '
+            '"Would you like to quickly cover [prerequisite] first, or continue directly with [topic]?" '
+            "before giving a helpful starting overview."
+        )
+
+    combined = "\n".join(sections)
+    if len(combined) > 950:
+        combined = combined[:947].rstrip() + "..."
+    return combined

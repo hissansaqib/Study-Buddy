@@ -1322,3 +1322,21 @@ Chronological, append-only record of implementation tasks.
   - Backend suite (`unittest discover -s tests -v`): `Ran 229 tests in 284.340s — OK (skipped=1)`.
   - Frontend tests & build: `npm test` (`55/55` passing, `703.90ms`); `tsc -b && vite build` (`11.09s`, `330` modules).
   - Live Chrome + Ollama (`qwen2.5-coder:3b`, disposable `ws_chat_demo.db`): Verified Enter-to-send, live SSE token streaming, Markdown + fenced `python` code block with `Copy`, auto-save & reopen from Chat History with full context, streaming Temporary Chat with independent scrolling and empty `sessionStorage` / chrome-only `localStorage`, and `0` unexpected 4xx/5xx API requests across `13` calls.
+
+---
+
+## Prompt 5 — Silent Cross-Language Memory, Prerequisite Nudges & Inline Chat Revision (2026-12-08)
+
+### Summary of Changes
+- **Silent Background Detection & Student Memory (`backend/app/services/ai_context.py`, `backend/app/api/tutor.py`)**:
+  - Added `build_student_memory_prompt_block()` (~250-token cap) reading language-separated `ConceptMasteryRecord`s, unresolved `RecurringMistakeRecord`s, recent `TopicConversation`s, and `resolve_topic_readiness()` prerequisites across Python, C++, and Java.
+  - Added `_run_silent_background_detection()` in `POST /api/tutor/conversations/{conversation_id}/messages/stream` (and conversation creation) to populate `language_slug`, `detected_concept_slugs_json`, and `custom_concept_labels_json` without fabricating mastery scores.
+  - Injected the memory block into `tutor_chat_system` while keeping Temporary Chat (`/api/temp-chat/*`) strictly isolated from permanent history and student memory.
+- **Inline Chat Revision (`backend/app/services/prompt_templates.py`, `backend/app/schemas/tutor.py`, `backend/app/api/tutor.py`)**:
+  - Registered `tutor_chat_revision` v1 and added `POST /api/tutor/conversations/{conversation_id}/revision` using `AdmissionLease` + `OllamaProvider.chat()` with a deterministic Markdown bullet fallback and zero mastery/event writes.
+- **Frontend Closable Revision Modal (`frontend/src/api/client.ts`, `frontend/src/tutorState.ts`, `frontend/src/components/TutorPage.tsx`, `frontend/src/index.css`)**:
+  - Added `generateConversationRevision()`, `canOpenChatRevision()`, `shouldCloseRevisionOnKey()`, and the `Revision` button in `.tutor-header-revision-slot` opening an ephemeral, closable modal (`Close` button, backdrop click, `Escape` key) with `ChatMarkdown` rendering and `Refresh` support.
+
+### Verification
+- Backend: `test_tutor_memory_and_revision.py` (`5/5` passed) alongside full `unittest discover -s tests -v` (`229` existing tests passed, `1` skipped Windows symlink privilege check).
+- Frontend: `npm test` (`56/56` passed) and `npm run build` (`tsc -b && vite build`, `330` modules) succeeded.

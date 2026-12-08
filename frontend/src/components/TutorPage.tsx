@@ -8,18 +8,22 @@ import {
 } from "react";
 import {
   createConversation,
+  generateConversationRevision,
   listConversationMessages,
   listConversations,
   renameConversation,
   streamTutorMessage,
   type ChatMessageResponse,
   type ConversationResponse,
+  type ConversationRevisionResponse,
   type ProgrammingLanguage,
   type StudentSettings,
 } from "../api/client.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
 import {
+  canOpenChatRevision,
   classifyTutorError,
+  shouldCloseRevisionOnKey,
   shouldSubmitOnEnter,
   sortMessagesChronologically,
   validateMessageInput,
@@ -90,6 +94,11 @@ export function TutorPage({
   const [renameDraft, setRenameDraft] = useState<string>("");
   const [renameError, setRenameError] = useState<string | null>(null);
 
+  const [revisionOpen, setRevisionOpen] = useState<boolean>(false);
+  const [revisionLoading, setRevisionLoading] = useState<boolean>(false);
+  const [revisionError, setRevisionError] = useState<string | null>(null);
+  const [revisionData, setRevisionData] = useState<ConversationRevisionResponse | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -117,6 +126,9 @@ export function TutorPage({
   );
 
   useEffect(() => {
+    setRevisionOpen(false);
+    setRevisionError(null);
+    setRevisionData(null);
     if (!activeConversationId) {
       setConversation(null);
       setMessages([]);
@@ -133,6 +145,17 @@ export function TutorPage({
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, streaming]);
+
+  useEffect(() => {
+    if (!revisionOpen) return;
+    const handleKey = (e: globalThis.KeyboardEvent) => {
+      if (shouldCloseRevisionOnKey(e.key)) {
+        setRevisionOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [revisionOpen]);
 
   useEffect(() => {
     return () => {
@@ -158,6 +181,9 @@ export function TutorPage({
     setInputError(null);
     setRenaming(false);
     setRenameError(null);
+    setRevisionOpen(false);
+    setRevisionError(null);
+    setRevisionData(null);
     setConversation(null);
     setMessages([]);
     onSelectConversation?.(null);
@@ -296,6 +322,23 @@ export function TutorPage({
     }
   };
 
+  const openRevision = async () => {
+    if (!conversation || !canOpenChatRevision(conversation.id, messages.length, streaming)) {
+      return;
+    }
+    setRevisionOpen(true);
+    setRevisionLoading(true);
+    setRevisionError(null);
+    try {
+      const res = await generateConversationRevision(apiBase, conversation.id);
+      setRevisionData(res);
+    } catch (err) {
+      setRevisionError(classifyTutorError(err).message);
+    } finally {
+      setRevisionLoading(false);
+    }
+  };
+
   return (
     <div className="tutor-chat-shell" aria-label="AI Tutor Chat">
       <header className="tutor-chat-header">
@@ -345,7 +388,17 @@ export function TutorPage({
         </div>
 
         <div className="tutor-chat-header-right">
-          <div className="tutor-header-revision-slot" />
+          <div className="tutor-header-revision-slot">
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => void openRevision()}
+              disabled={!canOpenChatRevision(conversation?.id ?? null, messages.length, streaming)}
+              title="Generate a concise revision sheet from this chat"
+            >
+              Revision
+            </button>
+          </div>
           <button
             type="button"
             className="workspace-mini-btn"
@@ -458,6 +511,69 @@ export function TutorPage({
         </div>
         {inputError && <div className="tutor-composer-error">{inputError}</div>}
       </form>
+
+      {revisionOpen && (
+        <div
+          className="tutor-revision-backdrop"
+          role="presentation"
+          onClick={() => setRevisionOpen(false)}
+        >
+          <div
+            className="tutor-revision-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chat Revision Sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="tutor-revision-header">
+              <div className="tutor-revision-title-group">
+                <h3>Chat Revision Sheet</h3>
+                {revisionData?.source === "deterministic_fallback" && (
+                  <span className="tutor-revision-badge">Offline summary</span>
+                )}
+              </div>
+              <div className="tutor-revision-actions">
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  onClick={() => void openRevision()}
+                  disabled={revisionLoading}
+                >
+                  {revisionLoading ? "Refreshing..." : "Refresh"}
+                </button>
+                <button
+                  type="button"
+                  className="workspace-mini-btn"
+                  onClick={() => setRevisionOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="tutor-revision-body">
+              {revisionLoading && !revisionData && (
+                <StatusState
+                  variant="loading"
+                  title="Generating revision sheet..."
+                  message="Summarizing key concepts, syntax, and pitfalls from this conversation."
+                />
+              )}
+              {revisionError && (
+                <StatusState
+                  variant="error"
+                  title="Could not generate revision sheet"
+                  message={revisionError}
+                  actionLabel="Retry"
+                  onAction={() => void openRevision()}
+                />
+              )}
+              {!revisionError && revisionData && (
+                <ChatMarkdown content={revisionData.markdown} />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

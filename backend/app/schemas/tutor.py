@@ -116,3 +116,11 @@ class ConversationSummaryResponse(BaseModel):
     summary_text: str
     provenance: AIProvenance
     created_at: datetime
+
+
+class ConversationRevisionResponse(BaseModel):
+    conversation_id: str
+    markdown: str
+    generated_at: datetime
+    source: Literal["ai", "deterministic_fallback"]
+    message_count: int

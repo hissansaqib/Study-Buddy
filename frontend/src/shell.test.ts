@@ -3740,3 +3740,38 @@ test("Enter-to-send, SSE chunk parsing, streaming accumulation, deleteConversati
   assert.equal(deleteUrl, "http://127.0.0.1:8000/api/tutor/conversations/conv-1");
   assert.deepEqual(delRes, { deleted: true });
 });
+
+test("Chat Revision helpers enablement, Escape close, and generateConversationRevision API call", async () => {
+  const { canOpenChatRevision, shouldCloseRevisionOnKey } = await import("./tutorState.ts");
+  const { generateConversationRevision } = await import("./api/client.ts");
+
+  assert.equal(canOpenChatRevision(null, 4, false), false);
+  assert.equal(canOpenChatRevision("conv-1", 1, false), false);
+  assert.equal(canOpenChatRevision("conv-1", 2, true), false);
+  assert.equal(canOpenChatRevision("conv-1", 2, false), true);
+
+  assert.equal(shouldCloseRevisionOnKey("Escape"), true);
+  assert.equal(shouldCloseRevisionOnKey("Enter"), false);
+
+  let calledUrl = "";
+  let calledMethod = "";
+  const rev = await generateConversationRevision("http://127.0.0.1:8000", "conv-1", (async (url, init) => {
+    calledUrl = String(url);
+    calledMethod = init?.method ?? "";
+    return new Response(
+      JSON.stringify({
+        conversation_id: "conv-1",
+        markdown: "## Key Concepts Covered\n- Loops",
+        generated_at: "2026-12-08T12:00:00Z",
+        source: "ai",
+        message_count: 2,
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch);
+
+  assert.equal(calledMethod, "POST");
+  assert.equal(calledUrl, "http://127.0.0.1:8000/api/tutor/conversations/conv-1/revision");
+  assert.equal(rev.source, "ai");
+  assert.equal(rev.message_count, 2);
+});

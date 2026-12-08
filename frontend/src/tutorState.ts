@@ -144,6 +144,18 @@ export function shouldSubmitOnEnter(event: {
   return event.key === "Enter" && !event.shiftKey && !event.isComposing;
 }
 
+export function canOpenChatRevision(
+  conversationId: string | null,
+  messageCount: number,
+  isStreaming = false,
+): boolean {
+  return Boolean(conversationId) && messageCount >= 2 && !isStreaming;
+}
+
+export function shouldCloseRevisionOnKey(key: string): boolean {
+  return key === "Escape";
+}
+
 export function parseSseChunk(buffer: string): {
   events: Array<Record<string, unknown>>;
   remainder: string;

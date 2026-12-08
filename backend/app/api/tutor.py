@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 import json
+import re
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.ai import get_llm_provider
@@ -11,6 +12,7 @@ from app.config import settings
 from app.db.session import get_db, transaction_scope
 from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
 from app.models.curriculum import Concept, ProgrammingLanguage, Topic
+from app.models.learning_profile import RecurringMistakeRecord
 from app.models.student import Student, utc_now
 from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
@@ -22,6 +24,7 @@ from app.schemas.tutor import (
     ConversationCreateRequest,
     ConversationRenameRequest,
     ConversationResponse,
+    ConversationRevisionResponse,
     ConversationSummaryResponse,
     GeneratedLectureResponse,
     LectureGenerateRequest,
@@ -35,6 +38,7 @@ from app.services.ai_context import (
     ConversationTurn,
     MAX_HISTORY_TURNS,
     assemble_ai_context,
+    build_student_memory_prompt_block,
     format_profile_context_for_prompt,
 )
 from app.services.ai_diagnostics import log_ai_event
@@ -46,6 +50,7 @@ from app.services.llm_provider import (
     LLMMalformedResponseError,
     LLMModelUnavailableError,
     LLMProvider,
+    LLMProviderError,
     LLMTimeoutError,
 )
 from app.services.prompt_templates import prompt_registry
@@ -476,6 +481,9 @@ def post_conversation(
         resolved_title = cleaned_title or detection.auto_title
 
     try:
+        effective_confirmed = list(payload.confirmed_concept_slugs)
+        if cleaned_prompt is not None and not effective_confirmed and suggested_concepts:
+            effective_confirmed = list(suggested_concepts)
         conv = create_conversation(
             db,
             student_id=student.id,
@@ -483,7 +491,7 @@ def post_conversation(
             title=resolved_title,
             custom_topic_title=cleaned_custom,
             language_slug=effective_lang,
-            confirmed_concept_slugs=payload.confirmed_concept_slugs,
+            confirmed_concept_slugs=effective_confirmed,
             custom_concept_labels=custom_labels,
         )
     except TutorNotFoundError as exc:
@@ -546,19 +554,6 @@ def post_confirm_conversation_concepts(
     except TutorValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return _to_conversation_response(db, conv)
-
-
-@router.delete("/conversations/{conversation_id}")
-def remove_conversation(
-    conversation_id: str,
-    db: Session = Depends(get_db),
-) -> dict[str, bool]:
-    student = _require_local_student(db)
-    try:
-        delete_conversation(db, student_id=student.id, conversation_id=conversation_id)
-    except TutorNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return {"deleted": True}
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[ChatMessageResponse])
@@ -678,6 +673,43 @@ def post_conversation_message(
     )
 
 
+def _run_silent_background_detection(
+    db: Session,
+    conv: TopicConversation,
+    message_text: str,
+):
+    """Silently detect language and concept tags for a conversation without fabricating mastery."""
+    try:
+        detection = detect_topic_and_concepts(
+            db,
+            query=message_text,
+            language_slug=conv.language_slug,
+            use_ai=False,
+        )
+    except ValueError:
+        return None
+
+    if conv.language_slug is None and detection.language_slug in ("python", "cpp", "java"):
+        conv.language_slug = detection.language_slug
+
+    existing_slugs = _parse_json_list(conv.detected_concept_slugs_json)
+    seen_slugs = set(existing_slugs)
+    for slug in detection.suggested_concept_slugs:
+        if slug not in seen_slugs and len(existing_slugs) < 20:
+            seen_slugs.add(slug)
+            existing_slugs.append(slug)
+    conv.detected_concept_slugs_json = json.dumps(existing_slugs)
+
+    existing_labels = _parse_json_list(conv.custom_concept_labels_json)
+    seen_labels = {lbl.lower() for lbl in existing_labels}
+    for lbl in detection.custom_concept_labels:
+        if lbl.lower() not in seen_labels and len(existing_labels) < 20:
+            seen_labels.add(lbl.lower())
+            existing_labels.append(lbl)
+    conv.custom_concept_labels_json = json.dumps(existing_labels)
+    return detection
+
+
 def _sse_event(payload: dict[str, object]) -> str:
     return f"data: {json.dumps(payload)}\n\n"
 
@@ -733,10 +765,11 @@ def post_conversation_message_stream(
             if conv.topic_id is not None
             else None
         )
-        # Persist the user's message first before loading the last 16 turns.
+        # Persist the user's message first and silently update topic/concept tags.
         user_msg = TopicMessage(conversation_id=conv.id, role="user", content=cleaned_msg, provenance_json=None)
         with transaction_scope(db):
             db.add(user_msg)
+            bg_detection = _run_silent_background_detection(db, conv, cleaned_msg)
             conv.updated_at = utc_now()
             db.flush()
 
@@ -772,7 +805,20 @@ def post_conversation_message_stream(
         style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
         topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
         profile_summary = format_profile_context_for_prompt(ctx)
-        profile_block = f"Student Learning Context: {profile_summary}" if profile_summary else ""
+        memory_block = build_student_memory_prompt_block(
+            db,
+            student_id=student.id,
+            current_language=conv.language_slug or (ctx.curriculum.language_slug if ctx.curriculum else None),
+            current_topic_text=f"{topic_title}: {cleaned_msg}",
+            current_conversation_id=conv.id,
+            matched_topic_slug=topic.slug if topic else (bg_detection.matched_topic_slug if bg_detection else None),
+            detected_concept_slugs=confirmed_concepts,
+        )
+        profile_parts = [
+            f"Student Learning Context: {profile_summary}" if profile_summary else "",
+            memory_block,
+        ]
+        profile_block = "\n".join(part for part in profile_parts if part)
 
         tmpl = prompt_registry.get("tutor_chat_system", version=1)
         system_prompt = tmpl.render(
@@ -933,3 +979,177 @@ def post_conversation_summary(
         provenance=ai_res.provenance,
     )
     return _to_summary_response(summary)
+
+
+_CODE_BLOCK_RE = re.compile(r"```[\w+-]*\n[\s\S]*?```")
+
+
+def _build_deterministic_chat_revision(
+    *,
+    topic_title: str,
+    language: str,
+    rows: list[TopicMessage],
+    mistakes: list[RecurringMistakeRecord],
+) -> str:
+    user_questions = [r.content.strip().splitlines()[0][:140] for r in rows if r.role == "user" and r.content.strip()]
+    assistant_points = [
+        r.content.strip().splitlines()[0][:140] for r in rows if r.role == "assistant" and r.content.strip()
+    ]
+    concept_bullets = [f"- **Topic:** {topic_title} ({language})"]
+    for q in user_questions[-3:]:
+        concept_bullets.append(f"- **Asked:** {q}")
+    for a in assistant_points[-2:]:
+        concept_bullets.append(f"- **Key takeaway:** {a}")
+
+    code_snippets: list[str] = []
+    for r in rows:
+        if r.role == "assistant":
+            for match in _CODE_BLOCK_RE.findall(r.content):
+                code_snippets.append(match.strip())
+                if len(code_snippets) >= 2:
+                    break
+        if len(code_snippets) >= 2:
+            break
+
+    syntax_section = (
+        "\n\n".join(code_snippets)
+        if code_snippets
+        else f"- Review the {language} syntax examples discussed above and test a small snippet in Coding Lab."
+    )
+
+    if mistakes:
+        pitfall_bullets = [
+            f"- **{m.mistake_key}** ({m.occurrence_count}x): {m.description[:140]}" for m in mistakes[:3]
+        ]
+    else:
+        pitfall_bullets = [
+            "- Watch out for edge cases, off-by-one errors, and language-specific syntax differences.",
+        ]
+
+    return (
+        "## Key Concepts Covered\n"
+        + "\n".join(concept_bullets)
+        + "\n\n## Important Syntax & Code Snippets\n"
+        + syntax_section
+        + "\n\n## Common Pitfalls to Remember\n"
+        + "\n".join(pitfall_bullets)
+    )
+
+
+@router.post("/conversations/{conversation_id}/revision", response_model=ConversationRevisionResponse)
+def post_conversation_revision(
+    conversation_id: str,
+    db: Session = Depends(get_db),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> ConversationRevisionResponse:
+    student = _require_local_student(db)
+    try:
+        conv = get_conversation(db, student_id=student.id, conversation_id=conversation_id)
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    recent_rows = list_recent_messages(
+        db,
+        student_id=student.id,
+        conversation_id=conv.id,
+        limit=16,
+    )
+    if len(recent_rows) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="At least 2 messages are required to generate a revision sheet.",
+        )
+
+    topic = (
+        db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+        if conv.topic_id is not None
+        else None
+    )
+    topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
+    language = conv.language_slug or "language-neutral"
+
+    mistake_stmt = select(RecurringMistakeRecord).where(
+        RecurringMistakeRecord.student_id == student.id,
+        RecurringMistakeRecord.resolved_at.is_(None),
+    )
+    if conv.language_slug in ("python", "cpp", "java"):
+        mistake_stmt = mistake_stmt.where(
+            or_(
+                RecurringMistakeRecord.language_slug == conv.language_slug,
+                RecurringMistakeRecord.language_slug.is_(None),
+            )
+        )
+    mistakes = list(
+        db.execute(
+            mistake_stmt.order_by(
+                RecurringMistakeRecord.occurrence_count.desc(),
+                RecurringMistakeRecord.last_seen_at.desc(),
+            ).limit(4)
+        ).scalars()
+    )
+
+    mistake_context = (
+        "\n".join(f"- {m.mistake_key} ({m.occurrence_count}x): {m.description[:120]}" for m in mistakes)
+        if mistakes
+        else "(none recorded)"
+    )
+    transcript = "\n".join(f"{r.role}: {r.content.strip()}" for r in recent_rows)
+
+    now = datetime.now(timezone.utc)
+    try:
+        lease = AdmissionLease(ai_admission)
+    except AIAdmissionBusyError:
+        return ConversationRevisionResponse(
+            conversation_id=conv.id,
+            markdown=_build_deterministic_chat_revision(
+                topic_title=topic_title,
+                language=language,
+                rows=recent_rows,
+                mistakes=mistakes,
+            ),
+            generated_at=now,
+            source="deterministic_fallback",
+            message_count=len(recent_rows),
+        )
+
+    try:
+        tmpl = prompt_registry.get("tutor_chat_revision", version=1)
+        system_prompt = tmpl.render(
+            topic_title=topic_title,
+            language=language,
+            mistake_context=mistake_context,
+            transcript=transcript,
+        )
+        res = provider.chat(
+            LLMChatRequest(
+                messages=[
+                    LLMChatMessage(role="system", content=system_prompt),
+                    LLMChatMessage(role="user", content="Generate the concise Markdown revision sheet now."),
+                ]
+            )
+        )
+        markdown = res.text.strip()
+        if not markdown:
+            raise ValueError("Empty revision output")
+        return ConversationRevisionResponse(
+            conversation_id=conv.id,
+            markdown=markdown,
+            generated_at=datetime.now(timezone.utc),
+            source="ai",
+            message_count=len(recent_rows),
+        )
+    except (LLMProviderError, TimeoutError, ValueError):
+        return ConversationRevisionResponse(
+            conversation_id=conv.id,
+            markdown=_build_deterministic_chat_revision(
+                topic_title=topic_title,
+                language=language,
+                rows=recent_rows,
+                mistakes=mistakes,
+            ),
+            generated_at=datetime.now(timezone.utc),
+            source="deterministic_fallback",
+            message_count=len(recent_rows),
+        )
+    finally:
+        lease.release()
