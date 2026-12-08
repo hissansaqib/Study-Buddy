@@ -605,10 +605,15 @@ class ContainerExecutionAdapter:
                 duration_ms=elapsed,
                 error_message=f"Execution timed out during {stage} ({timeout_seconds:.1f}s limit).",
             )
-        except Exception:
-            proc.kill()
-            proc.wait()
+        except BaseException:
+            try:
+                proc.kill()
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
             self._force_remove_container(runtime, container_name)
+            t_out.join(timeout=1.0)
+            t_err.join(timeout=1.0)
             raise
 
         t_out.join(timeout=1.0)

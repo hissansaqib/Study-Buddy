@@ -59,7 +59,14 @@ def execute_coding_lab(
             select(Topic).where(Topic.slug == req.topic_slug, Topic.is_active.is_(True))
         ).scalar_one_or_none()
         if topic:
-            topic_id = topic.id
+            if topic.language_id is None:
+                topic_id = topic.id
+            else:
+                topic_lang = db.execute(
+                    select(ProgrammingLanguage).where(ProgrammingLanguage.id == topic.language_id)
+                ).scalar_one_or_none()
+                if topic_lang and topic_lang.slug == req.language_slug:
+                    topic_id = topic.id
 
     concept_id: str | None = None
     if req.concept_slug:
@@ -68,13 +75,6 @@ def execute_coding_lab(
         ).scalar_one_or_none()
         if concept:
             concept_id = concept.id
-
-    language_id: str | None = None
-    lang = db.execute(
-        select(ProgrammingLanguage).where(ProgrammingLanguage.slug == req.language_slug)
-    ).scalar_one_or_none()
-    if lang:
-        language_id = lang.id
 
     if result.status == "passed":
         outcome = "passed"
@@ -98,9 +98,10 @@ def execute_coding_lab(
         LearningEventCreate(
             event_type="coding.execution.attempted",
             source_module="coding_lab",
+            evidence_origin="execution_result",
             topic_id=topic_id,
             concept_id=concept_id,
-            language_id=language_id,
+            language_slug=req.language_slug,
             outcome_status=outcome,
             idempotency_key=req.idempotency_key or new_uuid(),
             details=details,

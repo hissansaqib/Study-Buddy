@@ -442,7 +442,13 @@ def submit_challenge_solution(
     vis, hid = _extract_test_cases(expected)
     now = utc_now()
 
-    if not sandbox.available:
+    lang_supported = (not sandbox.supported_languages) or (lang_slug in sandbox.supported_languages)
+    if not sandbox.available or not lang_supported:
+        unavailable_reason = (
+            sandbox.reason
+            if not sandbox.available
+            else f"Required sandbox runtime image for '{lang_slug}' is not available."
+        )
         attempt = AssessmentAttempt(
             id=new_uuid(),
             session_id=session_row.id,
@@ -463,7 +469,7 @@ def submit_challenge_solution(
             is_correct=False,
             outcome_status="draft_unexecuted",
             feedback_text=(
-                "Execution Sandbox Unavailable — Host container runtime (Podman/Docker) is not installed. "
+                f"Execution Sandbox Unavailable — {unavailable_reason} "
                 "Your draft was not executed and no passing mastery was recorded."
             ),
             learning_event_id=None,
