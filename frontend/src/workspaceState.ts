@@ -28,6 +28,20 @@ export const CODING_STARTER_CODE: Record<CodingLanguage, string> = {
   java: 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, Study Buddy!");\n    }\n}\n',
 };
 
+export interface CodingLanguageMeta {
+  entryId: string | null;
+  title: string;
+  savedCode: string | null;
+}
+
+export function createInitialCodingMeta(): Record<CodingLanguage, CodingLanguageMeta> {
+  return {
+    python: { entryId: null, title: "", savedCode: null },
+    cpp: { entryId: null, title: "", savedCode: null },
+    java: { entryId: null, title: "", savedCode: null },
+  };
+}
+
 export interface WorkspaceState {
   pathname: string;
   activeRoute: AppRoute | null;
@@ -45,6 +59,7 @@ export interface WorkspaceState {
   activeRightTab: RightPanelTab;
   codingLanguage: CodingLanguage;
   codingBuffers: Record<CodingLanguage, string>;
+  codingMeta: Record<CodingLanguage, CodingLanguageMeta>;
   codingStdin: string;
   codingSaveTitle: string;
   mobileNavOpen: boolean;
@@ -71,7 +86,21 @@ export type WorkspaceAction =
   | { type: "OPEN_RIGHT_PANEL_TAB"; tab: RightPanelTab }
   | { type: "SET_CODING_LANGUAGE"; language: CodingLanguage }
   | { type: "SET_CODING_CODE"; language: CodingLanguage; code: string }
-  | { type: "APPLY_CODING_HANDOFF"; language: CodingLanguage; code: string; title: string }
+  | {
+      type: "APPLY_CODING_HANDOFF";
+      language: CodingLanguage;
+      code: string;
+      title: string;
+      entryId?: string | null;
+    }
+  | {
+      type: "SET_CODING_ENTRY_SAVED";
+      language: CodingLanguage;
+      entryId: string;
+      title: string;
+      savedCode: string;
+    }
+  | { type: "RESET_CODING_BUFFER"; language: CodingLanguage }
   | { type: "SET_CODING_STDIN"; stdin: string }
   | { type: "SET_CODING_SAVE_TITLE"; title: string }
   | { type: "SET_MOBILE_NAV_OPEN"; open: boolean }
@@ -134,6 +163,7 @@ export function createInitialWorkspaceState(
     activeRightTab: "temp-chat",
     codingLanguage,
     codingBuffers: { ...CODING_STARTER_CODE },
+    codingMeta: createInitialCodingMeta(),
     codingStdin: "",
     codingSaveTitle: "",
     mobileNavOpen: false,
@@ -279,7 +309,43 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.codingBuffers,
           [action.language]: action.code,
         },
+        codingMeta: {
+          ...state.codingMeta,
+          [action.language]: {
+            entryId: action.entryId ?? null,
+            title: action.title,
+            savedCode: action.entryId ? action.code : null,
+          },
+        },
         codingSaveTitle: action.title,
+      };
+    case "SET_CODING_ENTRY_SAVED":
+      return {
+        ...state,
+        codingMeta: {
+          ...state.codingMeta,
+          [action.language]: {
+            entryId: action.entryId,
+            title: action.title,
+            savedCode: action.savedCode,
+          },
+        },
+        codingSaveTitle:
+          action.language === state.codingLanguage ? action.title : state.codingSaveTitle,
+      };
+    case "RESET_CODING_BUFFER":
+      return {
+        ...state,
+        codingBuffers: {
+          ...state.codingBuffers,
+          [action.language]: CODING_STARTER_CODE[action.language],
+        },
+        codingMeta: {
+          ...state.codingMeta,
+          [action.language]: { entryId: null, title: "", savedCode: null },
+        },
+        codingSaveTitle:
+          action.language === state.codingLanguage ? "" : state.codingSaveTitle,
       };
     case "SET_CODING_STDIN":
       return {

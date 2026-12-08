@@ -1,17 +1,28 @@
-import { useEffect, useRef } from "react";
-import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { python } from "@codemirror/lang-python";
-import { cpp } from "@codemirror/lang-cpp";
-import { java } from "@codemirror/lang-java";
+import { useEffect, useRef, useState } from "react";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  buildCodeMirrorIdeExtensions,
+  buildCodeMirrorLanguageExtension,
+  buildCodeMirrorThemeExtension,
+} from "../codingLabHelpers.ts";
+import type { Theme } from "../theme.ts";
+import type { CodingLanguage } from "../workspaceState.ts";
 
-interface CodeMirrorEditorProps {
+export interface CodeMirrorEditorProps {
   value: string;
-  language: "python" | "cpp" | "java";
+  language: CodingLanguage;
   onChange: (nextValue: string) => void;
   disabled?: boolean;
+  theme?: Theme;
+  onRunShortcut?: () => void;
+  onSaveShortcut?: () => void;
+  fullHeight?: boolean;
+}
+
+function readDocumentTheme(): Theme {
+  if (typeof document === "undefined") return "light";
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
 export function CodeMirrorEditor({
@@ -19,26 +30,70 @@ export function CodeMirrorEditor({
   language,
   onChange,
   disabled = false,
+  theme,
+  onRunShortcut,
+  onSaveShortcut,
+  fullHeight = false,
 }: CodeMirrorEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onRunRef = useRef(onRunShortcut);
+  onRunRef.current = onRunShortcut;
+  const onSaveRef = useRef(onSaveShortcut);
+  onSaveRef.current = onSaveShortcut;
+
+  const [observedTheme, setObservedTheme] = useState<Theme>(() => theme ?? readDocumentTheme());
+  const activeTheme = theme ?? observedTheme;
+
+  const languageCompartmentRef = useRef<Compartment | null>(null);
+  const themeCompartmentRef = useRef<Compartment | null>(null);
+  const editableCompartmentRef = useRef<Compartment | null>(null);
+
+  useEffect(() => {
+    if (theme !== undefined || typeof document === "undefined") return;
+    setObservedTheme(readDocumentTheme());
+    const observer = new MutationObserver(() => {
+      setObservedTheme(readDocumentTheme());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, [theme]);
 
   useEffect(() => {
     const parent = containerRef.current;
     if (!parent) return;
 
-    const langExt = language === "cpp" ? cpp() : language === "java" ? java() : python();
+    const languageCompartment = new Compartment();
+    const themeCompartment = new Compartment();
+    const editableCompartment = new Compartment();
+    languageCompartmentRef.current = languageCompartment;
+    themeCompartmentRef.current = themeCompartment;
+    editableCompartmentRef.current = editableCompartment;
+
+    const baseExtensions = buildCodeMirrorIdeExtensions({
+      language,
+      theme: activeTheme,
+      disabled,
+      onRunShortcut: () => onRunRef.current?.(),
+      onSaveShortcut: () => onSaveRef.current?.(),
+    });
+
+    // Replace the static language, theme, and editable slots with compartments
+    // so theme/language/disabled updates reconfigure in place without losing history.
+    const staticExtensions = baseExtensions.slice(0, -3);
+
     const state = EditorState.create({
       doc: value,
       extensions: [
-        lineNumbers(),
-        history(),
-        keymap.of([...defaultKeymap, ...historyKeymap]),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        langExt,
-        EditorView.editable.of(!disabled),
+        ...staticExtensions,
+        languageCompartment.of(buildCodeMirrorLanguageExtension(language)),
+        themeCompartment.of(buildCodeMirrorThemeExtension(activeTheme)),
+        editableCompartment.of(EditorView.editable.of(!disabled)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -54,7 +109,34 @@ export function CodeMirrorEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, [language, disabled]);
+  }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const compartment = languageCompartmentRef.current;
+    if (!view || !compartment) return;
+    view.dispatch({
+      effects: compartment.reconfigure(buildCodeMirrorLanguageExtension(language)),
+    });
+  }, [language]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const compartment = themeCompartmentRef.current;
+    if (!view || !compartment) return;
+    view.dispatch({
+      effects: compartment.reconfigure(buildCodeMirrorThemeExtension(activeTheme)),
+    });
+  }, [activeTheme]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const compartment = editableCompartmentRef.current;
+    if (!view || !compartment) return;
+    view.dispatch({
+      effects: compartment.reconfigure(EditorView.editable.of(!disabled)),
+    });
+  }, [disabled]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -67,18 +149,13 @@ export function CodeMirrorEditor({
     }
   }, [value]);
 
+  const langLabel = language === "cpp" ? "C++" : language === "java" ? "Java" : "Python";
+
   return (
     <div
       ref={containerRef}
-      aria-label={`${language === "cpp" ? "C++" : language === "java" ? "Java" : "Python"} code editor`}
-      style={{
-        border: "1px solid var(--border-color, #ccc)",
-        borderRadius: "6px",
-        minHeight: "220px",
-        overflow: "auto",
-        fontFamily: "monospace",
-        fontSize: "0.95rem",
-      }}
+      className={fullHeight ? "cm-ide-container cm-ide-container--full" : "cm-ide-container"}
+      aria-label={`${langLabel} code editor`}
     />
   );
 }

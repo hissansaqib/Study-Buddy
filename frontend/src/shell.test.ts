@@ -3775,3 +3775,140 @@ test("Chat Revision helpers enablement, Escape close, and generateConversationRe
   assert.equal(rev.source, "ai");
   assert.equal(rev.message_count, 2);
 });
+
+test("CodeMirror IDE extensions, per-language Coding Lab isolation, sandbox check, and Code Library helpers", async () => {
+  const { EditorState } = await import("@codemirror/state");
+  const {
+    buildCodeLibraryOpenHandoff,
+    buildCodeMirrorIdeExtensions,
+    formatLibraryLanguageLabel,
+    formatSandboxBannerMessage,
+    getCodingFileBadgeLabel,
+    isCodingBufferDirty,
+    removeLibraryEntryById,
+    resolveSaveMode,
+  } = await import("./codingLabHelpers.ts");
+  const {
+    CODING_STARTER_CODE,
+    createInitialWorkspaceState,
+    workspaceReducer,
+  } = await import("./workspaceState.ts");
+  const { checkCodingLabSandbox } = await import("./api/client.ts");
+
+  // 1. CodeMirror IDE extensions instantiate cleanly for Python, C++, Java in both themes
+  for (const language of ["python", "cpp", "java"] as const) {
+    for (const theme of ["light", "dark"] as const) {
+      const state = EditorState.create({
+        doc: CODING_STARTER_CODE[language],
+        extensions: buildCodeMirrorIdeExtensions({
+          language,
+          theme,
+          onRunShortcut: () => {},
+          onSaveShortcut: () => {},
+        }),
+      });
+      assert.equal(state.doc.toString(), CODING_STARTER_CODE[language]);
+    }
+  }
+
+  // 2. Per-language independent buffers + Code Library metadata isolation
+  let ws = createInitialWorkspaceState("/coding-lab", { preferredLanguage: "python" });
+  assert.equal(getCodingFileBadgeLabel(ws.codingMeta.python), "Unsaved");
+  assert.equal(resolveSaveMode(ws.codingMeta.python), "create");
+  assert.equal(isCodingBufferDirty(ws.codingBuffers.python, "python", ws.codingMeta.python), false);
+
+  // Open a Python file from Code Library
+  const pyHandoff = buildCodeLibraryOpenHandoff({
+    id: "lib-py-1",
+    language_slug: "python",
+    code: "print(123)\n",
+    title: "Print 123",
+  });
+  ws = workspaceReducer(ws, {
+    type: "APPLY_CODING_HANDOFF",
+    language: pyHandoff.language_slug,
+    code: pyHandoff.code,
+    title: pyHandoff.title,
+    entryId: pyHandoff.entryId,
+  });
+  assert.equal(ws.codingMeta.python.entryId, "lib-py-1");
+  assert.equal(getCodingFileBadgeLabel(ws.codingMeta.python), "Print 123");
+  assert.equal(resolveSaveMode(ws.codingMeta.python), "update");
+  assert.equal(isCodingBufferDirty("print(123)\n", "python", ws.codingMeta.python), false);
+  assert.equal(isCodingBufferDirty("print(456)\n", "python", ws.codingMeta.python), true);
+
+  // Switch to C++: Python metadata and buffer remain isolated
+  ws = workspaceReducer(ws, { type: "SET_CODING_LANGUAGE", language: "cpp" });
+  assert.equal(ws.codingLanguage, "cpp");
+  assert.equal(ws.codingMeta.cpp.entryId, null);
+  assert.equal(getCodingFileBadgeLabel(ws.codingMeta.cpp), "Unsaved");
+  assert.equal(ws.codingMeta.python.entryId, "lib-py-1");
+  assert.equal(ws.codingBuffers.python, "print(123)\n");
+
+  // Save C++ entry, then reset C++ without affecting Python
+  ws = workspaceReducer(ws, {
+    type: "SET_CODING_ENTRY_SAVED",
+    language: "cpp",
+    entryId: "lib-cpp-1",
+    title: "Hello C++",
+    savedCode: "int main() { return 0; }",
+  });
+  assert.equal(ws.codingMeta.cpp.entryId, "lib-cpp-1");
+  ws = workspaceReducer(ws, { type: "RESET_CODING_BUFFER", language: "cpp" });
+  assert.equal(ws.codingMeta.cpp.entryId, null);
+  assert.equal(ws.codingBuffers.cpp, CODING_STARTER_CODE.cpp);
+  assert.equal(ws.codingMeta.python.entryId, "lib-py-1");
+
+  // 3. Sandbox status banner & checkCodingLabSandbox
+  assert.equal(
+    formatSandboxBannerMessage({
+      available: true,
+      runtime: "podman",
+      reason: "ok",
+      message: "Ready",
+      supported_languages: ["python", "cpp", "java"],
+      limits: {},
+    }),
+    null,
+  );
+  assert.equal(
+    formatSandboxBannerMessage({
+      available: false,
+      runtime: "podman",
+      reason: "vm_stopped",
+      message: "Start Podman VM with: podman machine start",
+      supported_languages: [],
+      limits: {},
+    }),
+    "Start Podman VM with: podman machine start",
+  );
+
+  let sandboxUrl = "";
+  let sandboxMethod = "";
+  const sandboxRes = await checkCodingLabSandbox("http://127.0.0.1:8000", (async (url, init) => {
+    sandboxUrl = String(url);
+    sandboxMethod = init?.method ?? "";
+    return new Response(
+      JSON.stringify({
+        available: true,
+        runtime: "podman",
+        reason: "ok",
+        message: "Sandbox ready",
+        supported_languages: ["python", "cpp", "java"],
+        limits: {},
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch);
+  assert.equal(sandboxMethod, "POST");
+  assert.equal(sandboxUrl, "http://127.0.0.1:8000/api/coding-lab/check-sandbox");
+  assert.equal(sandboxRes.available, true);
+
+  // 4. Code Library helpers
+  assert.equal(formatLibraryLanguageLabel("cpp"), "C++");
+  assert.equal(formatLibraryLanguageLabel("java"), "Java");
+  assert.deepEqual(
+    removeLibraryEntryById([{ id: "a" }, { id: "b" }], "a"),
+    [{ id: "b" }],
+  );
+});

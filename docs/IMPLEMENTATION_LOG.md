@@ -1340,3 +1340,23 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - Backend: `test_tutor_memory_and_revision.py` (`5/5` passed) alongside full `unittest discover -s tests -v` (`229` existing tests passed, `1` skipped Windows symlink privilege check).
 - Frontend: `npm test` (`56/56` passed) and `npm run build` (`tsc -b && vite build`, `330` modules) succeeded.
+
+---
+
+## Prompt 6 — VS Code-Style CodeMirror 6, Streamlined Coding Lab & Minimalist Code Library (2026-12-09)
+
+### Summary of Changes
+- **CodeMirror 6 IDE Upgrade (`frontend/package.json`, `frontend/src/codingLabHelpers.ts`, `frontend/src/components/CodeMirrorEditor.tsx`)**:
+  - Installed `@codemirror/theme-one-dark@6.1.3` with zero duplicate `@codemirror/state` instances (`6.7.6` deduped).
+  - Configured VS Code-style ergonomics for Python 3.12, C++20, and Java 25: `oneDark` in dark mode and custom `VSCODE_LIGHT_THEME` + `VSCODE_LIGHT_HIGHLIGHT_STYLE` in light mode (auto-synced to `data-theme` via `MutationObserver` or `theme` prop), `closeBrackets()`, `bracketMatching()`, `indentOnInput()`, `indentUnit.of("    ")`, `lineNumbers()`, `highlightActiveLine()`, `highlightActiveLineGutter()`, `foldGutter()`, `autocompletion()`, `indentWithTab`, `Mod-Enter` (`onRunShortcut`), and `Mod-s` (`onSaveShortcut`, `preventDefault: true`).
+- **Streamlined Coding Lab (`frontend/src/components/CodingLabPage.tsx`, `frontend/src/workspaceState.ts`, `frontend/src/workspaceContext.tsx`, `frontend/src/api/client.ts`)**:
+  - Removed `HintPanel`, challenge-picker UI, and verbose paragraphs; added compact IDE toolbar (`Python 3.12`/`C++20`/`Java 25` selector, file badge + dirty dot + `"Saved"` pill, `Run`, `Save`, `Reset`), full-height `CodeMirrorEditor`, and collapsible/resizable bottom console (`Output` and `Input (stdin)` tabs).
+  - Wired `GET /api/coding-lab/status` and `POST /api/coding-lab/check-sandbox` (`checkCodingLabSandbox()`): banner hidden when `available === true`, displays backend `message` and `Retry Status` button when unavailable.
+  - Added per-language `codingMeta` (`entryId`, `title`, `savedCode`) isolation in `workspaceState.ts` and one-click Save (`Ctrl+S` or `Save`): inline title popover (`Enter` confirm, `Escape` cancel) creating via `POST /api/code-library` for unsaved buffers, and direct `PATCH /api/code-library/{id}` updates for linked files.
+- **Minimalist Code Library (`frontend/src/components/CodeLibraryPage.tsx`, `frontend/src/App.tsx`, `frontend/src/index.css`)**:
+  - Removed manual create/edit form and verbose descriptions; kept search input, language filter pills (`All`, `Python`, `C++`, `Java`), scannable list with `Preview` toggle, `Open in Coding Lab` (passing `entryId`, `language_slug`, `code`, `title`), `Delete` with inline confirmation, and minimal empty state with `Open Coding Lab` button.
+
+### Verification
+- `npm ls @codemirror/state`: single deduped `@codemirror/state@6.7.6`.
+- `npm test`: `57/57` passing (`shell.test.ts`).
+- `npm run build`: `tsc -b && vite build` succeeded with 0 TypeScript errors.

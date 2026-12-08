@@ -68,6 +68,7 @@ function AppWorkspaceContent({
     selectedLanguage,
     codingLanguage,
     codingBuffers,
+    codingMeta,
     codingStdin,
     codingSaveTitle,
     setTopicSlug,
@@ -77,13 +78,14 @@ function AppWorkspaceContent({
     setCodingLanguage,
     setCodingCode,
     applyCodingHandoff,
+    setCodingEntrySaved,
+    resetCodingBuffer,
     setCodingStdin,
     setCodingSaveTitle,
     navigate,
   } = useWorkspace();
 
   const handleOpenInCodingLab = (handoff: CodingLabHandoff) => {
-    onOpenInCodingLab(handoff);
     applyCodingHandoff(handoff);
     navigate("/coding-lab");
   };
@@ -141,14 +143,16 @@ function AppWorkspaceContent({
         ) : activeRoute.path === "/coding-lab" ? (
           <CodingLabPage
             apiBase={API_BASE}
-            topicSlug={selectedTopicSlug}
-            conversationId={selectedConversationId}
+            theme={theme}
             handoffCode={pendingLabHandoff}
             onConsumeHandoff={onConsumeHandoff}
             language={codingLanguage}
             onLanguageChange={setCodingLanguage}
             code={codingBuffers[codingLanguage]}
             onCodeChange={(next, lang) => setCodingCode(lang ?? codingLanguage, next)}
+            codingMeta={codingMeta[codingLanguage]}
+            onEntrySaved={setCodingEntrySaved}
+            onResetBuffer={resetCodingBuffer}
             onApplyHandoff={applyCodingHandoff}
             stdin={codingStdin}
             onStdinChange={setCodingStdin}
@@ -159,6 +163,7 @@ function AppWorkspaceContent({
           <CodeLibraryPage
             apiBase={API_BASE}
             onOpenInCodingLab={handleOpenInCodingLab}
+            onOpenCodingLab={() => navigate("/coding-lab")}
           />
         ) : activeRoute.path === "/analytics" ? (
           <AnalyticsPage apiBase={API_BASE} />

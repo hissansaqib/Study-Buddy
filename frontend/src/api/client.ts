@@ -1069,7 +1069,10 @@ export interface CodingLabStatusResponse {
   available: boolean;
   runtime: string | null;
   reason: string;
+  status_reason?: string;
+  message?: string;
   supported_languages: string[];
+  missing_languages?: string[];
   limits: Record<string, unknown>;
 }
 
@@ -1095,6 +1098,19 @@ export interface CodingLabExecuteResponse {
 
 export async function fetchCodingLabStatus(apiBase: string): Promise<CodingLabStatusResponse> {
   return recRequestJson<CodingLabStatusResponse>(`${apiBase}/api/coding-lab/status`);
+}
+
+export async function checkCodingLabSandbox(
+  apiBase: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CodingLabStatusResponse> {
+  const res = await fetchImpl(`${apiBase}/api/coding-lab/check-sandbox`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    throw await parseApiErrorResponse(res);
+  }
+  return (await res.json()) as CodingLabStatusResponse;
 }
 
 export async function executeCodingLab(

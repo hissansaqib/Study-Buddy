@@ -43,7 +43,19 @@ export interface WorkspaceContextValue extends WorkspaceState {
   openRightPanelTab: (tab: RightPanelTab) => void;
   setCodingLanguage: (language: CodingLanguage) => void;
   setCodingCode: (language: CodingLanguage, code: string) => void;
-  applyCodingHandoff: (handoff: { language_slug: CodingLanguage; code: string; title: string }) => void;
+  applyCodingHandoff: (handoff: {
+    entryId?: string | null;
+    language_slug: CodingLanguage;
+    code: string;
+    title: string;
+  }) => void;
+  setCodingEntrySaved: (
+    language: CodingLanguage,
+    entryId: string,
+    title: string,
+    savedCode: string,
+  ) => void;
+  resetCodingBuffer: (language: CodingLanguage) => void;
   setCodingStdin: (stdin: string) => void;
   setCodingSaveTitle: (title: string) => void;
   setMobileNavOpen: (open: boolean) => void;
@@ -210,16 +222,39 @@ export function WorkspaceProvider({
   }, []);
 
   const applyCodingHandoff = useCallback(
-    (handoff: { language_slug: CodingLanguage; code: string; title: string }) => {
+    (handoff: {
+      entryId?: string | null;
+      language_slug: CodingLanguage;
+      code: string;
+      title: string;
+    }) => {
       dispatch({
         type: "APPLY_CODING_HANDOFF",
         language: handoff.language_slug,
         code: handoff.code,
         title: handoff.title,
+        entryId: handoff.entryId ?? null,
       });
     },
     [],
   );
+
+  const setCodingEntrySaved = useCallback(
+    (language: CodingLanguage, entryId: string, title: string, savedCode: string) => {
+      dispatch({
+        type: "SET_CODING_ENTRY_SAVED",
+        language,
+        entryId,
+        title,
+        savedCode,
+      });
+    },
+    [],
+  );
+
+  const resetCodingBuffer = useCallback((language: CodingLanguage) => {
+    dispatch({ type: "RESET_CODING_BUFFER", language });
+  }, []);
 
   const setCodingStdin = useCallback((stdin: string) => {
     dispatch({ type: "SET_CODING_STDIN", stdin });
@@ -286,6 +321,8 @@ export function WorkspaceProvider({
       setCodingLanguage,
       setCodingCode,
       applyCodingHandoff,
+      setCodingEntrySaved,
+      resetCodingBuffer,
       setCodingStdin,
       setCodingSaveTitle,
       setMobileNavOpen,
@@ -312,6 +349,8 @@ export function WorkspaceProvider({
       setCodingLanguage,
       setCodingCode,
       applyCodingHandoff,
+      setCodingEntrySaved,
+      resetCodingBuffer,
       setCodingStdin,
       setCodingSaveTitle,
       setMobileNavOpen,
