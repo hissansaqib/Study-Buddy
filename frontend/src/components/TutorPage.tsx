@@ -40,6 +40,7 @@ interface TutorPageProps {
   onConversationUpdated?: (conv: ConversationResponse) => void;
   onReviewPrerequisite?: (topicSlug: string) => void;
   onOpenCrossLanguage?: () => void;
+  onCheckUnderstanding?: () => void;
 }
 
 type TutorTab = "chat" | "explain" | "lecture";
@@ -76,6 +77,7 @@ export function TutorPage({
   onConversationUpdated,
   onReviewPrerequisite,
   onOpenCrossLanguage,
+  onCheckUnderstanding,
 }: TutorPageProps) {
   const [topics, setTopics] = useState<TopicSummary[]>([]);
   const [showCurriculumPicker, setShowCurriculumPicker] = useState<boolean>(false);
@@ -482,6 +484,15 @@ export function TutorPage({
         >
           Saved Lectures
         </button>
+        {onCheckUnderstanding && (
+          <button
+            type="button"
+            className="workspace-mini-btn"
+            onClick={onCheckUnderstanding}
+          >
+            Check Understanding
+          </button>
+        )}
       </div>
 
       {activeTab === "chat" && (

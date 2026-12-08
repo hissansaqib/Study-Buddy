@@ -199,6 +199,9 @@ export function WorkspaceHomeView({
           <button type="button" className="workspace-mini-btn" onClick={() => navigate("/topics")}>
             Browse Topics
           </button>
+          <button type="button" className="workspace-mini-btn" onClick={() => navigate("/assessments")}>
+            Check Understanding
+          </button>
         </nav>
       </div>
 

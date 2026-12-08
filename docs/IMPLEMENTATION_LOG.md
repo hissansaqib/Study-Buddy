@@ -1183,3 +1183,12 @@ Chronological, append-only record of implementation tasks.
   - Data Integrity: Pre- and post-browser read-only snapshots of `study_buddy.db` (`0009_open_topic_workspace`) were identical (`students=1`, `concept_mastery_records=0`, `topic_completions=0`, `learning_events=3`, `topic_conversations=4`, `PRAGMA integrity_check=ok`, `PRAGMA foreign_key_check=[]`).
   - Frontend Suite & Build: `npm test` (`51/51` passing, `772.465ms`); `npm run build` (`tsc -b && vite build` in `8.51s`, `89` modules).
   - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+
+### WS-04-T01 — Implement the Assessment Center (MCQ & Output Prediction)
+- **Status**: Complete
+- **Changes**:
+  - Added `AssessmentSession`, `AssessmentItem`, and `AssessmentAttempt` in `backend/app/models/assessment.py`, exported in `backend/app/models/__init__.py`, and created Alembic migration `0010_assessments` (`backend/alembic/versions/0010_assessments.py`).
+  - Updated `backend/tests/test_db_lifecycle.py` expected head to `0010_assessments` and extended `backend/app/services/curriculum_seed.py` with 15 curated canonical `question_item` records (MCQs and output-prediction items) across seeded topics.
+  - Registered `assessment_mcq_generate` v1 in `backend/app/services/prompt_templates.py`, created `backend/app/schemas/assessment.py`, `backend/app/services/assessment_service.py` (canonical-first MCQs, curated-only output prediction, strict Pydantic validation with zero-evidence rejection, authoritative deterministic grading, idempotent `LearningEvent` emission), and `backend/app/api/assessments.py`, registered in `backend/app/main.py`.
+  - Updated `frontend/src/api/client.ts`, created `frontend/src/assessmentHelpers.ts` and `frontend/src/components/AssessmentsPage.tsx`, and integrated into `App.tsx`, `TutorPage.tsx`, `TopicsPage.tsx`, `WorkspaceHomeView.tsx`, and `index.css`.
+  - Added `backend/tests/test_ws04_assessments.py` (5 tests) and `WS-04-T01` tests in `frontend/src/shell.test.ts` (`52/52` passing).

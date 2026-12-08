@@ -22,6 +22,7 @@ interface TopicsPageProps {
   topicSlug: string | null;
   preferredLanguage: string;
   onNavigateTopic: (slug: string | null) => void;
+  onCheckUnderstanding?: (slug: string) => void;
 }
 
 function renderContentBody(contentType: string, body: Record<string, unknown>) {
@@ -65,6 +66,7 @@ export function TopicsPage({
   topicSlug,
   preferredLanguage,
   onNavigateTopic,
+  onCheckUnderstanding,
 }: TopicsPageProps) {
   const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
   const [languages, setLanguages] = useState<LanguageSummary[]>([]);
@@ -203,6 +205,17 @@ export function TopicsPage({
           />
         )}
         <p>{detail.description}</p>
+        {onCheckUnderstanding && (
+          <div className="section-block">
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={() => onCheckUnderstanding(detail.slug)}
+            >
+              Check Understanding
+            </button>
+          </div>
+        )}
 
         {detail.prerequisites.length > 0 && (
           <div className="section-block">

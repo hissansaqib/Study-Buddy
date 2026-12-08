@@ -1843,3 +1843,183 @@ export async function createLocalBackup(
 ): Promise<LocalBackupResponse> {
   return apiRequest<LocalBackupResponse>("/api/backup", { method: "POST" }, baseUrl, fetchFn);
 }
+
+// --- WS-04: Assessment Center (MCQ & Output Prediction) ---
+
+export type AssessmentMode = "mcq" | "output_prediction";
+export type AssessmentStatus = "in_progress" | "completed" | "abandoned" | "expired";
+export type AssessmentItemSourceType = "canonical" | "ai_generated";
+
+export interface AssessmentSessionCreateRequest {
+  mode: AssessmentMode;
+  topic_slug?: string | null;
+  concept_slug?: string | null;
+  conversation_id?: string | null;
+  language_slug?: "python" | "cpp" | null;
+  custom_topic_title?: string | null;
+  difficulty_level?: DifficultyLevel;
+  question_count?: number;
+  allow_ai_fallback?: boolean;
+}
+
+export interface AssessmentSubmitRequest {
+  idempotency_key: string;
+  selected_option_index?: number | null;
+  predicted_output?: string | null;
+}
+
+export interface AssessmentAttemptResponse {
+  id: string;
+  item_id: string;
+  submitted_answer: Record<string, unknown>;
+  is_correct: boolean;
+  outcome_status: "correct" | "incorrect";
+  feedback_text: string;
+  learning_event_id: string | null;
+  submitted_at: string;
+}
+
+export interface AssessmentItemPublicResponse {
+  id: string;
+  item_index: number;
+  item_type: AssessmentMode;
+  source_type: AssessmentItemSourceType;
+  topic_id: string | null;
+  concept_id: string | null;
+  language_slug: "python" | "cpp" | null;
+  prompt_text: string;
+  code_snippet: string | null;
+  options: string[] | null;
+  provenance: Record<string, unknown>;
+  answered: boolean;
+  expected_answer: Record<string, unknown> | null;
+  explanation_text: string | null;
+  misconception_note: string | null;
+  attempt: AssessmentAttemptResponse | null;
+}
+
+export interface AssessmentFeedbackMistakeItem {
+  error_category: string;
+  language_slug: string | null;
+  occurrence_count: number;
+  summary_text: string;
+}
+
+export interface AssessmentFeedbackNextStep {
+  action_label: string;
+  route_path: string;
+  description: string;
+}
+
+export interface AssessmentFeedbackResponse {
+  summary_text: string;
+  recurring_mistakes: AssessmentFeedbackMistakeItem[];
+  next_steps: AssessmentFeedbackNextStep[];
+}
+
+export interface AssessmentSessionSummaryResponse {
+  id: string;
+  assessment_mode: AssessmentMode;
+  status: AssessmentStatus;
+  topic_id: string | null;
+  topic_slug: string | null;
+  topic_title: string | null;
+  concept_id: string | null;
+  concept_slug: string | null;
+  conversation_id: string | null;
+  language_slug: "python" | "cpp" | null;
+  custom_topic_title: string | null;
+  difficulty_level: DifficultyLevel;
+  total_items: number;
+  answered_items: number;
+  correct_items: number;
+  score_pct: number | null;
+  started_at: string;
+  expires_at: string | null;
+  completed_at: string | null;
+  updated_at: string;
+}
+
+export interface AssessmentSessionDetailResponse {
+  session: AssessmentSessionSummaryResponse;
+  items: AssessmentItemPublicResponse[];
+  feedback: AssessmentFeedbackResponse | null;
+}
+
+export interface AssessmentSessionListResponse {
+  items: AssessmentSessionSummaryResponse[];
+}
+
+export interface AssessmentSubmissionResponse {
+  replayed: boolean;
+  session: AssessmentSessionSummaryResponse;
+  item: AssessmentItemPublicResponse;
+  feedback: AssessmentFeedbackResponse | null;
+}
+
+export async function createAssessmentSession(
+  payload: AssessmentSessionCreateRequest,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AssessmentSessionDetailResponse> {
+  return apiRequest<AssessmentSessionDetailResponse>(
+    "/api/assessments/sessions",
+    { method: "POST", body: JSON.stringify(payload) },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function listAssessmentSessions(
+  limit: number = 20,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AssessmentSessionListResponse> {
+  return apiRequest<AssessmentSessionListResponse>(
+    `/api/assessments/sessions?limit=${encodeURIComponent(String(limit))}`,
+    { method: "GET" },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function fetchAssessmentSession(
+  sessionId: string,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AssessmentSessionDetailResponse> {
+  return apiRequest<AssessmentSessionDetailResponse>(
+    `/api/assessments/sessions/${encodeURIComponent(sessionId)}`,
+    { method: "GET" },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function submitAssessmentAnswer(
+  sessionId: string,
+  itemId: string,
+  payload: AssessmentSubmitRequest,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AssessmentSubmissionResponse> {
+  return apiRequest<AssessmentSubmissionResponse>(
+    `/api/assessments/sessions/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(itemId)}/submit`,
+    { method: "POST", body: JSON.stringify(payload) },
+    baseUrl,
+    fetchFn,
+  );
+}
+
+export async function completeAssessmentSession(
+  sessionId: string,
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<AssessmentSessionDetailResponse> {
+  return apiRequest<AssessmentSessionDetailResponse>(
+    `/api/assessments/sessions/${encodeURIComponent(sessionId)}/complete`,
+    { method: "POST" },
+    baseUrl,
+    fetchFn,
+  );
+}

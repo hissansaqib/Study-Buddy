@@ -5,6 +5,9 @@ import { getInitialTheme, resolveTheme, saveTheme, THEME_STORAGE_KEY } from "./t
 import {
   ApiError,
   createLocalBackup,
+  createAssessmentSession,
+  submitAssessmentAnswer,
+  completeAssessmentSession,
   ensureLocalStudentAndSettings,
   fetchLearningAnalyticsOverview,
   fetchPersonalizedRevisionQueue,
@@ -3327,4 +3330,202 @@ test("WS-03-T01: readiness helpers, cross-language transfer helpers, and typed A
   assert.equal(eligible.length, 1);
   assert.equal(eligible[0].concept_slug, "concept-control-flow");
   assert.equal(eligible[0].target_language_mastery.evidence_count, 0);
+});
+
+test("WS-04-T01: assessment helpers, /assessments route, and typed assessment client", async () => {
+  const {
+    canSubmitAnswer,
+    formatAssessmentModeLabel,
+    formatAssessmentScore,
+    generateAssessmentIdempotencyKey,
+    getAssessmentOutcomeBadgeClass,
+    getNextUnansweredItemIndex,
+  } = await import("./assessmentHelpers.ts");
+
+  assert.equal(matchRoute("/assessments")?.label, "Assessments");
+  assert.equal(formatAssessmentModeLabel("mcq"), "Conceptual MCQ");
+  assert.equal(formatAssessmentModeLabel("output_prediction"), "Output Prediction");
+  assert.equal(getAssessmentOutcomeBadgeClass(true), "assessment-badge-correct");
+  assert.equal(getAssessmentOutcomeBadgeClass(false), "assessment-badge-incorrect");
+
+  const k1 = generateAssessmentIdempotencyKey("sess-1234", "item-5678");
+  const k2 = generateAssessmentIdempotencyKey("sess-1234", "item-5678");
+  assert.ok(k1.startsWith("assess-sess-123-item-567-"));
+  assert.notEqual(k1, k2);
+
+  assert.equal(
+    formatAssessmentScore({
+      id: "s1",
+      assessment_mode: "mcq",
+      status: "completed",
+      topic_id: null,
+      topic_slug: null,
+      topic_title: null,
+      concept_id: null,
+      concept_slug: null,
+      conversation_id: null,
+      language_slug: "python",
+      custom_topic_title: null,
+      difficulty_level: "beginner",
+      total_items: 2,
+      answered_items: 2,
+      correct_items: 1,
+      score_pct: 50,
+      started_at: "2026-12-08T10:00:00Z",
+      expires_at: null,
+      completed_at: "2026-12-08T10:05:00Z",
+      updated_at: "2026-12-08T10:05:00Z",
+    }),
+    "1/2 (50%)",
+  );
+
+  const mcqItem = {
+    id: "i1",
+    item_index: 0,
+    item_type: "mcq" as const,
+    source_type: "canonical" as const,
+    topic_id: null,
+    concept_id: null,
+    language_slug: "python" as const,
+    prompt_text: "Question?",
+    code_snippet: null,
+    options: ["A", "B", "C", "D"],
+    provenance: {},
+    answered: false,
+    expected_answer: null,
+    explanation_text: null,
+    misconception_note: null,
+    attempt: null,
+  };
+  assert.equal(canSubmitAnswer(mcqItem, null, ""), false);
+  assert.equal(canSubmitAnswer(mcqItem, 2, ""), true);
+  assert.equal(getNextUnansweredItemIndex([{ ...mcqItem, answered: true }, { ...mcqItem, id: "i2" }]), 1);
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (url.endsWith("/api/assessments/sessions") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          session: {
+            id: "sess-1",
+            assessment_mode: "mcq",
+            status: "in_progress",
+            topic_id: "t1",
+            topic_slug: "python-variables-and-types",
+            topic_title: "Variables & Types (Python)",
+            concept_id: "c1",
+            concept_slug: "concept-variables-and-data-types",
+            conversation_id: null,
+            language_slug: "python",
+            custom_topic_title: null,
+            difficulty_level: "beginner",
+            total_items: 1,
+            answered_items: 0,
+            correct_items: 0,
+            score_pct: null,
+            started_at: "2026-12-08T10:00:00Z",
+            expires_at: null,
+            completed_at: null,
+            updated_at: "2026-12-08T10:00:00Z",
+          },
+          items: [mcqItem],
+          feedback: null,
+        }),
+        { status: 201 },
+      );
+    }
+    if (url.endsWith("/api/assessments/sessions/sess-1/items/i1/submit") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          replayed: false,
+          session: {
+            id: "sess-1",
+            assessment_mode: "mcq",
+            status: "completed",
+            topic_id: "t1",
+            topic_slug: "python-variables-and-types",
+            topic_title: "Variables & Types (Python)",
+            concept_id: "c1",
+            concept_slug: "concept-variables-and-data-types",
+            conversation_id: null,
+            language_slug: "python",
+            custom_topic_title: null,
+            difficulty_level: "beginner",
+            total_items: 1,
+            answered_items: 1,
+            correct_items: 1,
+            score_pct: 100,
+            started_at: "2026-12-08T10:00:00Z",
+            expires_at: null,
+            completed_at: "2026-12-08T10:01:00Z",
+            updated_at: "2026-12-08T10:01:00Z",
+          },
+          item: {
+            ...mcqItem,
+            answered: true,
+            expected_answer: { correct_option_index: 1 },
+            explanation_text: "Because B.",
+          },
+          feedback: {
+            summary_text: "Strong work.",
+            recurring_mistakes: [],
+            next_steps: [],
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/assessments/sessions/sess-1/complete") && init?.method === "POST") {
+      return new Response(
+        JSON.stringify({
+          session: {
+            id: "sess-1",
+            assessment_mode: "mcq",
+            status: "completed",
+            topic_id: "t1",
+            topic_slug: "python-variables-and-types",
+            topic_title: "Variables & Types (Python)",
+            concept_id: "c1",
+            concept_slug: "concept-variables-and-data-types",
+            conversation_id: null,
+            language_slug: "python",
+            custom_topic_title: null,
+            difficulty_level: "beginner",
+            total_items: 1,
+            answered_items: 1,
+            correct_items: 1,
+            score_pct: 100,
+            started_at: "2026-12-08T10:00:00Z",
+            expires_at: null,
+            completed_at: "2026-12-08T10:01:00Z",
+            updated_at: "2026-12-08T10:01:00Z",
+          },
+          items: [],
+          feedback: null,
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const created = await createAssessmentSession(
+    { mode: "mcq", topic_slug: "python-variables-and-types", language_slug: "python" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(created.items[0].expected_answer, null);
+
+  const submitted = await submitAssessmentAnswer(
+    "sess-1",
+    "i1",
+    { idempotency_key: "k1", selected_option_index: 1 },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(submitted.session.status, "completed");
+  assert.equal(submitted.item.explanation_text, "Because B.");
+
+  const completed = await completeAssessmentSession("sess-1", "http://127.0.0.1:8000", mockFetch);
+  assert.equal(completed.session.status, "completed");
 });

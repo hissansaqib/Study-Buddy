@@ -270,3 +270,24 @@ prompt_registry.register(
         ),
     )
 )
+
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_mcq_generate",
+        version=1,
+        description="Generate a single validated multiple-choice question (MCQ) when no curated canonical item exists.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author (task_family='question_generation').\n"
+            "Topic: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Rules:\n"
+            "1. Write one clear multiple-choice question testing conceptual understanding in {language}.\n"
+            "2. Provide exactly 4 distinct, non-empty answer options and exactly one correct_option_index (0, 1, 2, or 3).\n"
+            "3. Provide a clear explanation aligned with the correct option and an optional misconception_note.\n"
+            "4. Return ONLY a valid JSON object with exact keys: "
+            "\"stem\" (string), \"options\" (array of 4 distinct strings), "
+            "\"correct_option_index\" (integer 0-3), \"explanation\" (string), "
+            "and \"misconception_note\" (string or null)."
+        ),
+    )
+)

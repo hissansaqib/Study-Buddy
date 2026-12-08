@@ -54,7 +54,7 @@ class DatabaseLifecycleTests(unittest.TestCase):
                 self.assertIn("student_settings", tables)
                 self.assertIn("alembic_version", tables)
                 ver = conn.execute(text("SELECT version_num FROM alembic_version;")).fetchone()[0]
-                self.assertEqual(ver, "0009_open_topic_workspace")
+                self.assertEqual(ver, "0010_assessments")
                 self.assertEqual(conn.execute(text("PRAGMA journal_mode;")).fetchone()[0].lower(), "wal")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys;")).fetchone()[0], 1)
 
@@ -92,7 +92,7 @@ class DatabaseLifecycleTests(unittest.TestCase):
         try:
             with eng2.connect() as conn:
                 ver = conn.execute(text("SELECT version_num FROM alembic_version;")).fetchone()[0]
-                self.assertEqual(ver, "0009_open_topic_workspace")
+                self.assertEqual(ver, "0010_assessments")
                 name = conn.execute(text("SELECT display_name FROM students;")).fetchone()[0]
                 self.assertEqual(name, "Existing Learner")
                 self.assertEqual(conn.execute(text("PRAGMA integrity_check;")).fetchone()[0], "ok")

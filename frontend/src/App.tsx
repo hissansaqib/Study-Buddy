@@ -13,6 +13,7 @@ import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibrary
 import { CrossLanguagePage } from "./components/CrossLanguagePage.tsx";
 import { RevisionPage } from "./components/RevisionPage.tsx";
 import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
+import { AssessmentsPage } from "./components/AssessmentsPage.tsx";
 import { WorkspaceShell } from "./components/workspace/WorkspaceShell.tsx";
 import { WorkspaceHomeView } from "./components/workspace/WorkspaceHomeView.tsx";
 import { WorkspaceProvider, useWorkspace } from "./workspaceContext.tsx";
@@ -138,6 +139,10 @@ function AppWorkspaceContent({
               const target = slug ? `/topics/${encodeURIComponent(slug)}` : "/topics";
               navigate(target);
             }}
+            onCheckUnderstanding={(slug) => {
+              setTopicSlug(slug);
+              navigate("/assessments");
+            }}
           />
         ) : activeRoute.path === "/cross-language" ? (
           <CrossLanguagePage
@@ -166,6 +171,7 @@ function AppWorkspaceContent({
               openRightPanelTab("revision");
             }}
             onOpenCrossLanguage={() => navigate("/cross-language")}
+            onCheckUnderstanding={() => navigate("/assessments")}
           />
         ) : activeRoute.path === "/temp-chat" ? (
           <TempChatPage apiBase={API_BASE} />
@@ -211,6 +217,11 @@ function AppWorkspaceContent({
           />
         ) : activeRoute.path === "/analytics" ? (
           <AnalyticsPage apiBase={API_BASE} />
+        ) : activeRoute.path === "/assessments" ? (
+          <AssessmentsPage
+            apiBase={API_BASE}
+            defaultDifficulty={settings?.preferred_difficulty ?? "beginner"}
+          />
         ) : (
           <StatusState
             variant="empty"

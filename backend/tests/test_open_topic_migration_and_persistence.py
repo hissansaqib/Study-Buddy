@@ -124,7 +124,7 @@ class OpenTopicMigrationAndPersistenceTests(unittest.TestCase):
             eng_pre.dispose()
 
         # Upgrade to 0009_open_topic_workspace
-        command.upgrade(self.alembic_cfg, "head")
+        command.upgrade(self.alembic_cfg, "0009_open_topic_workspace")
         eng_post = create_sqlite_engine(self.paths.database_url)
         try:
             self._assert_sqlite_integrity(eng_post)
