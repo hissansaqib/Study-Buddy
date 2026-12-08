@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-02` Complete — Open-Topic Conversations & Usability Improvements)  
-**Last Updated:** `2026-12-08` (`WS-02-T04`)
+**Current Phase:** Workspace Integration (`WS-03` Complete — Prerequisite Awareness & Cross-Language Knowledge Transfer)  
+**Last Updated:** `2026-12-08` (`WS-03-T02`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -128,6 +128,8 @@
 | `WS-02-T02` | Topic/concept detection, profile-aware context & open-topic APIs (`e04e748`) | **Verified** | Deterministic-first + optional AI enrichment, auto-titles, `ai_context.py` profile/mistake summaries, `/api/tutor/*` & `/api/temp-chat/*` context extensions |
 | `WS-02-T03` | Integrated open-topic workspace UI & cross-module usability (`3f604af`) | **Verified** | Frictionless `/tutor` start, debounced Left Panel search, inline rename, explicit concept confirmation, Temp Chat/Hint/Coding Lab/HomeView streamlining |
 | `WS-02-T04` | Complete WS-02 integration, regression & browser verification | **PASS** | `193` backend tests (`1` skipped), `50/50` frontend tests, `tsc -b && vite build`, live Ollama (`ai_enriched`), & live Chrome verification passed; **WS-02 — CLOSED** |
+| `WS-03-T01` | Implement prerequisite awareness & cross-language knowledge transfer (`1f373da`) | **Verified** | Authoritative 4-state readiness (`GET /api/curriculum/topics/{slug}/readiness`), read-only transfer (`GET /api/cross-language/transfer`), AI context `transfer_notes`, `PrerequisiteReadinessBanner` & `CrossLanguageTransferCard` in `TutorPage`/`TopicsPage` |
+| `WS-03-T02` | Final WS-03 integration & live browser verification | **PASS** | `199` backend tests (`1` skipped), disposable-DB checks, `51/51` frontend tests, `tsc -b && vite build`, & live Chrome verification passed; **WS-03 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |
