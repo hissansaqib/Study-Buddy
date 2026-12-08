@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Phase 1 — Repository, Application Skeleton and Navigation Shell  
-**Last Updated:** `2026-12-06` (`P01-T03`)
+**Current Phase:** Workspace Integration (`WS-02` Complete — Open-Topic Conversations & Usability Improvements)  
+**Last Updated:** `2026-12-08` (`WS-02-T04`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -123,6 +123,11 @@
 | `P17-T02` | Implement settings and preferences backend | **Verified** | Hardened `StudentCreate`/`StudentUpdate`/`SettingsUpdate` (`extra="forbid"`, safe path validation), `GET /api/settings/runtime`, `POST /api/settings/reset`, `test_settings_preferences_api.py` (`4/4`); `172` backend tests (`1` skipped) |
 | `P17-T03` | Implement settings and preferences frontend | **Verified** | Upgraded `SettingsPage.tsx` (identity, preferences, read-only AI/sandbox runtime + Test Local AI, safe backup + Reset Preferences confirmation, persistent vs. temp privacy notice), `settingsHelpers.ts`, typed client methods; `28/28` frontend tests + `vite build` |
 | `P17-T04` | Settings and Preferences final verification & Phase 17 exit gate | **PASS** | Full backend (`172` tests, `1` skipped), frontend (`28/28`), `vite build` (`4.39s`) passed; zero Phase 17 DB migrations (`0008_code_library`); **P17-T04 — PASS; Phase 17 — CLOSED** |
+| `WS-01` | Unified 3-pane workspace shell, AI status indicator & Today's Focus (`47cbc4e`) | **Verified** | 3-pane responsive shell, Left Panel search/Code Library, Coding Drawer, Right Panel tools, Top Bar local AI status pill, Today's Focus landing view, and `WS-01-T06-V` + `WS-01-F1` |
+| `WS-02-T01` | Open-topic DB schema, migration `0009_open_topic_workspace` & persistence (`65c0bcc`) | **Verified** | Nullable `topic_id`, open-topic descriptors, `conversation_id` lecture linkage, fail-closed `downgrade()`, rename/search/concept confirmation persistence |
+| `WS-02-T02` | Topic/concept detection, profile-aware context & open-topic APIs (`e04e748`) | **Verified** | Deterministic-first + optional AI enrichment, auto-titles, `ai_context.py` profile/mistake summaries, `/api/tutor/*` & `/api/temp-chat/*` context extensions |
+| `WS-02-T03` | Integrated open-topic workspace UI & cross-module usability (`3f604af`) | **Verified** | Frictionless `/tutor` start, debounced Left Panel search, inline rename, explicit concept confirmation, Temp Chat/Hint/Coding Lab/HomeView streamlining |
+| `WS-02-T04` | Complete WS-02 integration, regression & browser verification | **PASS** | `193` backend tests (`1` skipped), `50/50` frontend tests, `tsc -b && vite build`, live Ollama (`ai_enriched`), & live Chrome verification passed; **WS-02 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |

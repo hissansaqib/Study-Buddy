@@ -1149,3 +1149,13 @@ Chronological, append-only record of implementation tasks.
   - Frontend tests: `npm test` — `50/50` passing (`264.5ms`).
   - Production build: `npm run build` (`tsc -b && vite build`) — succeeded (`3.91s`).
   - Backend / DB / Migrations: Untouched.
+
+### WS-02-T04 — Complete Integration, Regression & Browser Verification
+- **Status**: Complete (**WS-02-T04 — PASS; WS-02 — CLOSED**)
+- **Verification**:
+  - Database & Migrations: Alembic head confirmed `0009_open_topic_workspace`; local runtime DB upgraded cleanly from `0008_code_library` to `0009_open_topic_workspace` (`PRAGMA integrity_check=ok`, `PRAGMA foreign_key_check=[]`); disposable-DB upgrade/downgrade and fail-closed `RuntimeError` guard verified.
+  - Full Backend Suite: `Ran 193 tests in 64.197s — OK (skipped=1)`.
+  - Live Local Ollama (`qwen2.5-coder:7b`): `check_status()` `ready`; `detect_topic_and_concepts(..., use_ai=True)` returned `ai_enriched` (cold `20.28s`, warm `7.57s`) with zero canonical curriculum writes.
+  - Frontend Suite & Build: `npm test` (`50/50` passing); `npm run build` (`tsc -b && vite build` in `10.06s`).
+  - Live Chrome Verification: Open-topic & canonical creation, search/filter, inline rename, explicit concept confirmation, Temporary Chat context inheritance/override/ephemerality, Hint/Coding Lab/HomeView usability improvements, responsive layout (`1440x900`, `1024x768`, `390x844`), privacy (`localStorage` theme + layout only, `sessionStorage` empty), and zero Study Buddy console errors or form-field advisories passed. (`POST /api/tutor/lectures` hit a live Ollama `504` timeout during browser check; covered by automated tests.)
+  - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
