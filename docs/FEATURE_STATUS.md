@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-03` Complete — Prerequisite Awareness & Cross-Language Knowledge Transfer)  
-**Last Updated:** `2026-12-08` (`WS-03-T02`)
+**Current Phase:** Workspace Integration (`WS-04` Complete — Assessment Center: MCQ & Output Prediction)  
+**Last Updated:** `2026-12-08` (`WS-04-T02`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -130,6 +130,8 @@
 | `WS-02-T04` | Complete WS-02 integration, regression & browser verification | **PASS** | `193` backend tests (`1` skipped), `50/50` frontend tests, `tsc -b && vite build`, live Ollama (`ai_enriched`), & live Chrome verification passed; **WS-02 — CLOSED** |
 | `WS-03-T01` | Implement prerequisite awareness & cross-language knowledge transfer (`1f373da`) | **Verified** | Authoritative 4-state readiness (`GET /api/curriculum/topics/{slug}/readiness`), read-only transfer (`GET /api/cross-language/transfer`), AI context `transfer_notes`, `PrerequisiteReadinessBanner` & `CrossLanguageTransferCard` in `TutorPage`/`TopicsPage` |
 | `WS-03-T02` | Final WS-03 integration & live browser verification | **PASS** | `199` backend tests (`1` skipped), disposable-DB checks, `51/51` frontend tests, `tsc -b && vite build`, & live Chrome verification passed; **WS-03 — CLOSED** |
+| `WS-04-T01` | Implement Assessment Center (`700df5b`) | **Verified** | `0010_assessments` (`assessment_sessions`, `assessment_items`, `assessment_attempts`), 15 curated canonical questions, canonical-first MCQs, curated-only output prediction, deterministic grading & `LearningEvent` emission, `AssessmentsPage` & workspace integration |
+| `WS-04-T02` | Final Assessment Center integration & live browser verification | **PASS** | `204` backend tests (`1` skipped), disposable `0009↔0010` migration cycle, `52/52` frontend tests, `tsc -b && vite build`, & live Chrome verification passed; **WS-04 — CLOSED** |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |
@@ -141,7 +143,7 @@
 | 5 | Temporary AI Chat (`/temp-chat`) | **Implemented (Live Ollama Unverified)** | Ephemeral in-memory chat + explicit insight extraction; automated tests passing |
 | 6 | Learning Profile (`/profile`) | **Implemented & Automated-Tested** | Deterministic derivation, 8 skill dimensions, concept mastery, recurring mistakes, snapshots |
 | 7 | Personalization Engine (`/recommendations`) | **Implemented & Automated-Tested** | 5-tier deterministic recommendations + optional local AI explanation |
-| 8 | Assessment Center (`/assessments`) | **Deferred / Placeholder** | Shell route `/assessments` only; dedicated Assessment Center not yet implemented |
+| 8 | Assessment Center (`/assessments`) | **Implemented & Live-Verified (WS-04)** | Canonical-first MCQs & curated-only Output Prediction, key hiding, idempotent grading, & `AssessmentsPage` (`WS-05` Practical Coding pending) |
 | 9 | Hint System (`/tutor`, `/coding-lab`) | **Implemented (Live Ollama Unverified)** | 4-level progressive disclosure with Level 4 confirmation & deterministic fallback |
 | 10 | Coding Lab (`/coding-lab`) | **Implemented (Live Sandbox Unverified)** | CodeMirror 6 + `ContainerExecutionAdapter` (fail-closed `sandbox_unavailable` when WSL2/Podman absent) |
 | 11 | AI Code Analyzer | **Deferred / Post-MVP** | Not yet implemented |

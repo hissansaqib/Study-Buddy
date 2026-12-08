@@ -1192,3 +1192,13 @@ Chronological, append-only record of implementation tasks.
   - Registered `assessment_mcq_generate` v1 in `backend/app/services/prompt_templates.py`, created `backend/app/schemas/assessment.py`, `backend/app/services/assessment_service.py` (canonical-first MCQs, curated-only output prediction, strict Pydantic validation with zero-evidence rejection, authoritative deterministic grading, idempotent `LearningEvent` emission), and `backend/app/api/assessments.py`, registered in `backend/app/main.py`.
   - Updated `frontend/src/api/client.ts`, created `frontend/src/assessmentHelpers.ts` and `frontend/src/components/AssessmentsPage.tsx`, and integrated into `App.tsx`, `TutorPage.tsx`, `TopicsPage.tsx`, `WorkspaceHomeView.tsx`, and `index.css`.
   - Added `backend/tests/test_ws04_assessments.py` (5 tests) and `WS-04-T01` tests in `frontend/src/shell.test.ts` (`52/52` passing).
+
+### WS-04-T02 — Final Assessment Center Integration & Browser Verification
+- **Status**: Complete (**WS-04-T02 — PASS; WS-04 — CLOSED**)
+- **Verification**:
+  - Database & Migration: Alembic head `0010_assessments`; disposable `0009 -> 0010 -> 0009 -> 0010` cycle passed preserving legacy rows; active `study_buddy.db` upgraded cleanly to `0010_assessments` (`content_items=22`, `PRAGMA integrity_check=ok`, `PRAGMA foreign_key_check=[]`).
+  - Full Backend Suite: `Ran 204 tests in 157.189s — OK (skipped=1)` (1 skipped Windows symlink privilege check); zero `eval`/`exec`/`subprocess` in `assessment_service.py`.
+  - Live Chrome Verification: Verified workspace entry points, pre-submission key hiding (`expected_answer=null`), MCQ & normalized output-prediction grading, graceful `503 NO_CURATED_OUTPUT_PREDICTION` fallback, `"Need a Hint?"`, next-step navigation, `F5` reload & session review, zero horizontal overflow (`1440x900`, `1024x768`, `390x844`), keyboard accessibility, and privacy (`localStorage` chrome-only, `sessionStorage` empty).
+  - Evidence Audit: Post-browser SQLite audit confirmed 5 graded attempts matched 5 `LearningEvent`s (zero events for unanswered items), theoretical/tracing skill dimensions only (zero `code_execution`/`code_construction`), and Python-only `ConceptMasteryRecord` separation.
+  - Frontend Suite & Build: `npm test` (`52/52` passing, `319.8401ms`); `npm run build` (`tsc -b && vite build` in `4.56s`, `91` modules).
+  - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
