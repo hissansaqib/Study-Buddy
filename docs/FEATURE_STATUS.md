@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** Workspace Integration (`WS-05` Complete — Practical Coding Challenges & Coding Lab Integration)  
-**Last Updated:** `2026-12-08` (`WS-05-F1`)
+**Current Phase:** Workspace Integration (`WS-06-T01` Complete — Sandbox Infrastructure Assessment & Java Integration Plan; Awaiting Approval)  
+**Last Updated:** `2026-12-08` (`WS-06-T01`)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -135,6 +135,7 @@
 | `WS-05-T01` | Implement practical coding challenges (`102bece`) | **Verified** | `0011_practical_challenges`, 6 curated Python/C++ challenges (visible + hidden tests), fail-closed `ContainerExecutionAdapter`, Coding Lab Drawer integration, & WS-04 topic/language fix |
 | `WS-05-T02` | Final practical coding challenge verification | **Verified (Defect Caught)** | `209` backend tests (`1` skipped), `0010↔0011` fail-closed migration, `53/53` frontend tests, `tsc -b && vite build`, Coding Lab/Draft Mode/privacy browser checks passed; caught `/api/assessments/sessions` practical-row regression |
 | `WS-05-F1` | Fix assessment listing for practical sessions | **PASS** | Filtered `list_assessment_sessions()` & `_load_owned_session()` in SQL to `('mcq', 'output_prediction')`; `210` backend tests (`1` skipped), `53/53` frontend tests, `tsc -b && vite build`, & live Chrome regression passed; **WS-05 — CLOSED** |
+| `WS-06-T01` | Sandbox infrastructure assessment & Java integration plan | **Verified (Awaiting Approval)** | Read-only host inspection (`Win 11 Home 26300`, WSL2/Podman/Docker absent, `C:` `49.26 GB` / `D:` `227.17 GB` free), `ContainerExecutionAdapter` audit (8 gaps), WSL2+Podman recommendation, and Java 25 LTS plan (`docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`, `docs/WS06_JAVA_INTEGRATION_PLAN.md`); no system/code/DB changes |
 
 ## Learning Modules (17 Consolidated Modules — MVP Audit at `P17-T04`)
 | # | Module | Status | Notes |

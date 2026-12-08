@@ -1225,3 +1225,12 @@ Chronological, append-only record of implementation tasks.
   - Frontend suite & build: `npm test` (`53/53` passing, `831.8324ms`); `npm run build` (`tsc -b && vite build` in `8.86s`, `92` modules).
   - Live Chrome regression: Verified practical challenge loading (`POST /api/challenges/sessions` `201`), `/assessments` (`GET /api/assessments/sessions?limit=15` `200`, MCQ & output-prediction history only), `"Start MCQ Check"` (`201`, WS-04 language fix), `"Start Output Prediction"` (`201`), `"Practice Coding Challenge"` drawer handoff, `/coding-lab` Non-Executing Draft Mode, and zero failed API requests across 34 requests.
   - Documentation updated: `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, and `docs/IMPLEMENTATION_LOG.md`.
+
+
+### WS-06-T01 — Sandbox Infrastructure Assessment and Java Integration Plan
+- **Status**: Complete (Documentation-Only — Awaiting Owner Approval)
+- **Changes**:
+  - Created `docs/WS06_INFRASTRUCTURE_ASSESSMENT.md`: recorded read-only host environment inspection (`Windows 11 Home 10.0.26300`, `15.70 GiB` RAM / `5.08 GiB` free, `AMB-001` masked WMI virtualization flags with `HypervisorPresent: True`, WSL2/Podman/Docker not installed, `C:` `49.26 GB` free vs. `D:` `227.17 GB` free, host CPython `3.12.10` venv, MSYS2 GCC `14.2.0`, Oracle JDK `25.0.2`), audited `ContainerExecutionAdapter` and related services/tests/docs (identifying 8 hardening/production gaps for `WS-06-T03`), recommended **WSL2 + Podman (CLI)** on `D:` (`~4.5–5.8 GB` total footprint, `.wslconfig` `2GB` RAM cap) over Docker Desktop, and defined runtime image/safeguard specs for Python 3.12, C++20 (`gcc:14`), and Java 25 LTS (`eclipse-temurin:25-jdk`).
+  - Created `docs/WS06_JAVA_INTEGRATION_PLAN.md`: audited all affected backend models (5 `CHECK` constraints across 4 tables), 13 schema modules, 11+ backend services/APIs, and 27 frontend files; specified Alembic `0012_java_language_support.py` (with fail-closed `downgrade()`), `Main.java` two-stage `javac`/`java` execution with JVM container limits, curated Java curriculum/challenges, `@codemirror/lang-java` offline integration, separated Java mastery/analytics/revision, 3-language pairwise cross-language transfer, and a phased `WS-06-T02`–`WS-06-T06` sequence.
+  - Updated `docs/FEATURE_STATUS.md` and `docs/IMPLEMENTATION_LOG.md`.
+- **Strict Boundaries Respected**: Zero system/WSL2/Podman/Docker/JDK installations, zero Windows/BIOS changes, zero DB migrations, zero source-code edits, and AI Code Analyzer remains deferred.
