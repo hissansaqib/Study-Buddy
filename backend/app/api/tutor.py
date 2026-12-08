@@ -1,4 +1,5 @@
 import json
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.ai import get_llm_provider
 from app.db.session import get_db, transaction_scope
 from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
-from app.models.curriculum import Concept, Topic
+from app.models.curriculum import Concept, ProgrammingLanguage, Topic
 from app.models.student import Student, utc_now
 from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
@@ -14,25 +15,38 @@ from app.schemas.tutor import (
     ChatMessageCreateRequest,
     ChatMessageResponse,
     ChatTurnResponse,
+    ConversationConfirmConceptsRequest,
     ConversationCreateRequest,
+    ConversationRenameRequest,
     ConversationResponse,
     ConversationSummaryResponse,
     GeneratedLectureResponse,
     LectureGenerateRequest,
+    TopicDetectRequest,
+    TopicDetectResponse,
     TutorExplainRequest,
 )
-from app.services.ai_context import ConversationTurn, MAX_HISTORY_TURNS, assemble_ai_context
+from app.services.ai_context import (
+    AIRequestContext,
+    ConversationTurn,
+    MAX_HISTORY_TURNS,
+    assemble_ai_context,
+    format_profile_context_for_prompt,
+)
 from app.services.llm_provider import LLMProvider
+from app.services.topic_detection import detect_topic_and_concepts, generate_auto_title
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
 from app.services.tutor_persistence import (
     TutorNotFoundError,
     TutorValidationError,
     add_summary,
+    confirm_conversation_concepts,
     create_conversation,
     get_conversation,
     list_conversations,
     list_generated_lectures,
     list_messages,
+    rename_conversation,
     save_generated_lecture,
 )
 
@@ -55,16 +69,40 @@ def _require_active_topic(db: Session, topic_slug: str) -> Topic:
     return topic
 
 
+def _parse_json_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(item) for item in parsed if isinstance(item, str)]
+    except Exception:
+        pass
+    return []
+
+
 def _format_history(turns: tuple[ConversationTurn, ...]) -> str:
     if not turns:
         return "(no prior messages)"
     return "\n".join(f"{t.role}: {t.content}" for t in turns)
 
 
+def _format_question_with_profile(question: str, ctx: AIRequestContext) -> str:
+    summary = format_profile_context_for_prompt(ctx)
+    if not summary:
+        return question
+    return f"{question}\n\n[Student Learning Context: {summary}]"
+
+
 def _to_lecture_response(row: GeneratedLecture) -> GeneratedLectureResponse:
     return GeneratedLectureResponse(
         id=row.id,
         topic_id=row.topic_id,
+        conversation_id=row.conversation_id,
+        custom_topic_title=row.custom_topic_title,
+        language_slug=row.language_slug,
+        confirmed_concept_slugs=_parse_json_list(row.detected_concept_slugs_json),
+        custom_concept_labels=_parse_json_list(row.custom_concept_labels_json),
         difficulty_level=row.difficulty_level,
         content=json.loads(row.content_json),
         provenance=AIProvenance.model_validate_json(row.provenance_json),
@@ -72,11 +110,25 @@ def _to_lecture_response(row: GeneratedLecture) -> GeneratedLectureResponse:
     )
 
 
-def _to_conversation_response(row: TopicConversation) -> ConversationResponse:
+def _to_conversation_response(
+    db: Session,
+    row: TopicConversation,
+    *,
+    suggested_concept_slugs: list[str] | None = None,
+) -> ConversationResponse:
+    topic_slug: str | None = None
+    if row.topic_id is not None:
+        topic_slug = db.execute(select(Topic.slug).where(Topic.id == row.topic_id)).scalar_one_or_none()
     return ConversationResponse(
         id=row.id,
         topic_id=row.topic_id,
+        topic_slug=topic_slug,
+        custom_topic_title=row.custom_topic_title,
+        language_slug=row.language_slug,
         title=row.title,
+        confirmed_concept_slugs=_parse_json_list(row.detected_concept_slugs_json),
+        suggested_concept_slugs=suggested_concept_slugs or [],
+        custom_concept_labels=_parse_json_list(row.custom_concept_labels_json),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -103,6 +155,36 @@ def _to_summary_response(row: TopicConversationSummary) -> ConversationSummaryRe
     )
 
 
+@router.post("/detect-topic", response_model=TopicDetectResponse)
+def detect_topic_preview(
+    payload: TopicDetectRequest,
+    db: Session = Depends(get_db),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> TopicDetectResponse:
+    _require_local_student(db)
+    try:
+        res = detect_topic_and_concepts(
+            db,
+            query=payload.query,
+            language_slug=payload.language_slug,
+            provider=provider if payload.use_ai else None,
+            use_ai=payload.use_ai,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return TopicDetectResponse(
+        matched_topic_id=res.matched_topic_id,
+        matched_topic_slug=res.matched_topic_slug,
+        matched_topic_title=res.matched_topic_title,
+        custom_topic_title=res.custom_topic_title,
+        language_slug=res.language_slug,  # type: ignore[arg-type]
+        suggested_concept_slugs=list(res.suggested_concept_slugs),
+        custom_concept_labels=list(res.custom_concept_labels),
+        auto_title=res.auto_title,
+        detection_source=res.detection_source,
+    )
+
+
 @router.post("/explain", response_model=AITaskResponse)
 def explain_concept(
     payload: TutorExplainRequest,
@@ -110,7 +192,16 @@ def explain_concept(
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> AITaskResponse:
     _require_local_student(db)
-    topic = _require_active_topic(db, payload.topic_slug)
+    topic: Topic | None = None
+    cleaned_custom = (payload.custom_topic_title or "").strip() or None
+    if payload.topic_slug is not None:
+        topic = _require_active_topic(db, payload.topic_slug)
+    elif cleaned_custom is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Either topic_slug or custom_topic_title is required.",
+        )
+
     if payload.concept_slug is not None:
         concept = db.execute(
             select(Concept).where(Concept.slug == payload.concept_slug, Concept.is_active.is_(True))
@@ -121,14 +212,25 @@ def explain_concept(
     ctx = assemble_ai_context(
         db,
         context_type="concept_explanation",
-        topic_slug=topic.slug,
+        topic_slug=topic.slug if topic else None,
+        custom_topic_title=cleaned_custom,
+        language_slug=payload.language_slug,
+        confirmed_concept_slugs=[payload.concept_slug] if payload.concept_slug else None,
         include_student_preferences=True,
+        include_learning_profile=True,
     )
-    language = (ctx.curriculum.language_slug if ctx.curriculum else None) or (
-        ctx.preferences.preferred_language if ctx.preferences else "language-neutral"
+    language = (
+        payload.language_slug
+        or (ctx.curriculum.language_slug if ctx.curriculum else None)
+        or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
     )
-    difficulty = ctx.preferences.preferred_difficulty if ctx.preferences else topic.difficulty_level
+    difficulty = (
+        ctx.preferences.preferred_difficulty
+        if ctx.preferences
+        else (topic.difficulty_level if topic else "beginner")
+    )
     style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
+    topic_title = topic.title if topic else (cleaned_custom or "Programming Topic")
 
     try:
         return run_tutor_generation(
@@ -137,13 +239,13 @@ def explain_concept(
             template_id="tutor_explain",
             template_version=1,
             render_vars={
-                "topic_title": topic.title,
+                "topic_title": topic_title,
                 "language": language,
                 "difficulty": difficulty,
                 "explanation_style": style,
-                "question": payload.question.strip(),
+                "question": _format_question_with_profile(payload.question.strip(), ctx),
             },
-            topic_slug=topic.slug,
+            topic_slug=topic.slug if topic else None,
             concept_slug=payload.concept_slug,
         )
     except TutorOrchestrationError as exc:
@@ -157,18 +259,51 @@ def generate_lecture(
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> GeneratedLectureResponse:
     student = _require_local_student(db)
-    topic = _require_active_topic(db, payload.topic_slug)
+    conv: TopicConversation | None = None
+    if payload.conversation_id is not None:
+        try:
+            conv = get_conversation(db, student_id=student.id, conversation_id=payload.conversation_id)
+        except TutorNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    topic: Topic | None = None
+    cleaned_custom = (payload.custom_topic_title or "").strip() or None
+    if payload.topic_slug is not None:
+        topic = _require_active_topic(db, payload.topic_slug)
+    elif conv is not None and conv.topic_id is not None:
+        topic = db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+    elif conv is not None and conv.custom_topic_title:
+        cleaned_custom = conv.custom_topic_title
+    elif cleaned_custom is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Either topic_slug, custom_topic_title, or conversation_id is required.",
+        )
+
+    effective_lang = payload.language_slug or (conv.language_slug if conv else None)
+    confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json) if conv else []
+    custom_labels = _parse_json_list(conv.custom_concept_labels_json) if conv else []
 
     ctx = assemble_ai_context(
         db,
         context_type="lecture_generation",
-        topic_slug=topic.slug,
+        topic_slug=topic.slug if topic else None,
+        custom_topic_title=cleaned_custom,
+        language_slug=effective_lang,
+        confirmed_concept_slugs=confirmed_concepts,
+        custom_concept_labels=custom_labels,
         include_student_preferences=True,
+        include_learning_profile=True,
     )
-    language = (ctx.curriculum.language_slug if ctx.curriculum else None) or (
-        ctx.preferences.preferred_language if ctx.preferences else "language-neutral"
+    language = (
+        effective_lang
+        or (ctx.curriculum.language_slug if ctx.curriculum else None)
+        or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
     )
     style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
+    topic_title = topic.title if topic else (cleaned_custom or "Programming Topic")
+    profile_note = format_profile_context_for_prompt(ctx)
+    style_with_profile = f"{style} ({profile_note})" if profile_note else style
 
     try:
         ai_res = run_tutor_generation(
@@ -177,12 +312,12 @@ def generate_lecture(
             template_id="lecture_generate",
             template_version=1,
             render_vars={
-                "topic_title": topic.title,
+                "topic_title": topic_title,
                 "language": language,
                 "difficulty": payload.difficulty_level,
-                "explanation_style": style,
+                "explanation_style": style_with_profile,
             },
-            topic_slug=topic.slug,
+            topic_slug=topic.slug if topic else None,
         )
     except TutorOrchestrationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error_code": exc.error_code, "message": exc.message}) from exc
@@ -204,7 +339,12 @@ def generate_lecture(
     lecture = save_generated_lecture(
         db,
         student_id=student.id,
-        topic_id=topic.id,
+        topic_id=topic.id if topic else None,
+        conversation_id=conv.id if conv else None,
+        custom_topic_title=None if topic else cleaned_custom,
+        language_slug=effective_lang if effective_lang in ("python", "cpp") else None,
+        confirmed_concept_slugs=confirmed_concepts,
+        custom_concept_labels=custom_labels,
         difficulty_level=payload.difficulty_level,
         content={
             "summary_text": ai_res.summary_text,
@@ -217,18 +357,27 @@ def generate_lecture(
 
 @router.get("/lectures", response_model=list[GeneratedLectureResponse])
 def get_saved_lectures(
-    topic_slug: str = Query(min_length=1, max_length=120),
-    difficulty_level: str | None = Query(default=None),
+    topic_slug: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+    conversation_id: Annotated[str | None, Query(min_length=1, max_length=36)] = None,
+    difficulty_level: Annotated[str | None, Query()] = None,
     db: Session = Depends(get_db),
 ) -> list[GeneratedLectureResponse]:
     student = _require_local_student(db)
-    topic = _require_active_topic(db, topic_slug)
+    topic_id: str | None = None
+    if topic_slug is not None:
+        topic_id = _require_active_topic(db, topic_slug).id
+    if conversation_id is not None:
+        try:
+            get_conversation(db, student_id=student.id, conversation_id=conversation_id)
+        except TutorNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if difficulty_level is not None and difficulty_level not in ("beginner", "intermediate", "advanced"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid difficulty_level.")
     rows = list_generated_lectures(
         db,
         student_id=student.id,
-        topic_id=topic.id,
+        topic_id=topic_id,
+        conversation_id=conversation_id,
         difficulty_level=difficulty_level,
     )
     return [_to_lecture_response(r) for r in rows]
@@ -236,31 +385,137 @@ def get_saved_lectures(
 
 @router.get("/conversations", response_model=list[ConversationResponse])
 def get_conversations(
-    topic_slug: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    topic_slug: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    language_slug: Annotated[Literal["python", "cpp"] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
 ) -> list[ConversationResponse]:
     student = _require_local_student(db)
     topic_id: str | None = None
     if topic_slug is not None:
         topic_id = _require_active_topic(db, topic_slug).id
-    rows = list_conversations(db, student_id=student.id, topic_id=topic_id, limit=limit, offset=offset)
-    return [_to_conversation_response(r) for r in rows]
+    rows = list_conversations(
+        db,
+        student_id=student.id,
+        topic_id=topic_id,
+        language_slug=language_slug,
+        q=q,
+        limit=limit,
+        offset=offset,
+    )
+    return [_to_conversation_response(db, r) for r in rows]
 
 
 @router.post("/conversations", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
 def post_conversation(
     payload: ConversationCreateRequest,
     db: Session = Depends(get_db),
+    provider: LLMProvider = Depends(get_llm_provider),
 ) -> ConversationResponse:
     student = _require_local_student(db)
-    topic = _require_active_topic(db, payload.topic_slug)
+    cleaned_custom = (payload.custom_topic_title or "").strip() or None
+    cleaned_prompt = (payload.prompt or "").strip() or None
+    cleaned_title = (payload.title or "").strip() or None
+
+    topic_id: str | None = None
+    effective_lang: str | None = payload.language_slug
+    suggested_concepts: list[str] = []
+    custom_labels: list[str] = list(payload.custom_concept_labels)
+
+    if payload.topic_slug is not None:
+        topic = _require_active_topic(db, payload.topic_slug)
+        topic_id = topic.id
+        if effective_lang is None and topic.language_id is not None:
+            effective_lang = db.execute(
+                select(ProgrammingLanguage.slug).where(ProgrammingLanguage.id == topic.language_id)
+            ).scalar_one_or_none()
+        resolved_title = cleaned_title or generate_auto_title(
+            topic.title,
+            language_slug=effective_lang,
+            prompt_text=cleaned_prompt,
+        )
+    else:
+        query_text = cleaned_custom or cleaned_prompt
+        if query_text is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Provide topic_slug, custom_topic_title, or prompt to start a conversation.",
+            )
+        detection = detect_topic_and_concepts(
+            db,
+            query=query_text,
+            language_slug=effective_lang,
+            provider=provider if payload.use_ai_detection else None,
+            use_ai=payload.use_ai_detection,
+        )
+        topic_id = detection.matched_topic_id
+        cleaned_custom = None if topic_id is not None else (cleaned_custom or detection.custom_topic_title)
+        effective_lang = effective_lang or detection.language_slug
+        suggested_concepts = list(detection.suggested_concept_slugs)
+        if not custom_labels:
+            custom_labels = list(detection.custom_concept_labels)
+        resolved_title = cleaned_title or detection.auto_title
+
     try:
-        conv = create_conversation(db, student_id=student.id, topic_id=topic.id, title=payload.title)
+        conv = create_conversation(
+            db,
+            student_id=student.id,
+            topic_id=topic_id,
+            title=resolved_title,
+            custom_topic_title=cleaned_custom,
+            language_slug=effective_lang,
+            confirmed_concept_slugs=payload.confirmed_concept_slugs,
+            custom_concept_labels=custom_labels,
+        )
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TutorValidationError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    return _to_conversation_response(conv)
+    return _to_conversation_response(db, conv, suggested_concept_slugs=suggested_concepts)
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationResponse)
+def patch_conversation_title(
+    conversation_id: str,
+    payload: ConversationRenameRequest,
+    db: Session = Depends(get_db),
+) -> ConversationResponse:
+    student = _require_local_student(db)
+    try:
+        conv = rename_conversation(
+            db,
+            student_id=student.id,
+            conversation_id=conversation_id,
+            title=payload.title,
+        )
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TutorValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return _to_conversation_response(db, conv)
+
+
+@router.post("/conversations/{conversation_id}/confirm-concepts", response_model=ConversationResponse)
+def post_confirm_conversation_concepts(
+    conversation_id: str,
+    payload: ConversationConfirmConceptsRequest,
+    db: Session = Depends(get_db),
+) -> ConversationResponse:
+    student = _require_local_student(db)
+    try:
+        conv = confirm_conversation_concepts(
+            db,
+            student_id=student.id,
+            conversation_id=conversation_id,
+            concept_slugs=payload.concept_slugs,
+        )
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TutorValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return _to_conversation_response(db, conv)
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[ChatMessageResponse])
@@ -299,23 +554,41 @@ def post_conversation_message(
     except TutorNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
-    topic = db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one()
+    topic = (
+        db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+        if conv.topic_id is not None
+        else None
+    )
     prior_rows = list_messages(db, student_id=student.id, conversation_id=conv.id, limit=MAX_HISTORY_TURNS)
     turns = [
         ConversationTurn(role=r.role, content=r.content, created_at=r.created_at.isoformat())
         for r in prior_rows
     ]
+    confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json)
+    custom_labels = _parse_json_list(conv.custom_concept_labels_json)
     ctx = assemble_ai_context(
         db,
         context_type="conversation_response",
-        topic_slug=topic.slug,
+        topic_slug=topic.slug if topic else None,
+        custom_topic_title=conv.custom_topic_title,
+        language_slug=conv.language_slug,
+        confirmed_concept_slugs=confirmed_concepts,
+        custom_concept_labels=custom_labels,
         include_student_preferences=True,
+        include_learning_profile=True,
         conversation_history=turns,
     )
-    language = (ctx.curriculum.language_slug if ctx.curriculum else None) or (
-        ctx.preferences.preferred_language if ctx.preferences else "language-neutral"
+    language = (
+        conv.language_slug
+        or (ctx.curriculum.language_slug if ctx.curriculum else None)
+        or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
     )
-    difficulty = ctx.preferences.preferred_difficulty if ctx.preferences else topic.difficulty_level
+    difficulty = (
+        ctx.preferences.preferred_difficulty
+        if ctx.preferences
+        else (topic.difficulty_level if topic else "beginner")
+    )
+    topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
 
     try:
         ai_res = run_tutor_generation(
@@ -324,13 +597,13 @@ def post_conversation_message(
             template_id="chat_reply",
             template_version=1,
             render_vars={
-                "topic_title": topic.title,
+                "topic_title": topic_title,
                 "language": language,
                 "difficulty": difficulty,
                 "history": _format_history(ctx.conversation_history),
-                "message": cleaned_msg,
+                "message": _format_question_with_profile(cleaned_msg, ctx),
             },
-            topic_slug=topic.slug,
+            topic_slug=topic.slug if topic else None,
         )
     except TutorOrchestrationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error_code": exc.error_code, "message": exc.message}) from exc
@@ -378,7 +651,11 @@ def post_conversation_summary(
     except TutorNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
-    topic = db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one()
+    topic = (
+        db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+        if conv.topic_id is not None
+        else None
+    )
     prior_rows = list_messages(db, student_id=student.id, conversation_id=conv.id, limit=MAX_HISTORY_TURNS)
     turns = [
         ConversationTurn(role=r.role, content=r.content, created_at=r.created_at.isoformat())
@@ -387,9 +664,12 @@ def post_conversation_summary(
     ctx = assemble_ai_context(
         db,
         context_type="summary_revision",
-        topic_slug=topic.slug,
+        topic_slug=topic.slug if topic else None,
+        custom_topic_title=conv.custom_topic_title,
+        language_slug=conv.language_slug,
         conversation_history=turns,
     )
+    topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
 
     try:
         ai_res = run_tutor_generation(
@@ -398,10 +678,10 @@ def post_conversation_summary(
             template_id="chat_summarize",
             template_version=1,
             render_vars={
-                "topic_title": topic.title,
+                "topic_title": topic_title,
                 "history": _format_history(ctx.conversation_history),
             },
-            topic_slug=topic.slug,
+            topic_slug=topic.slug if topic else None,
         )
     except TutorOrchestrationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error_code": exc.error_code, "message": exc.message}) from exc

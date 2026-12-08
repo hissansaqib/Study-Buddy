@@ -41,6 +41,13 @@ def _resolve_optional_topic(db: Session, topic_slug: str | None) -> Topic | None
     return topic
 
 
+def _resolve_effective_topic_title(topic: Topic | None, topic_title: str | None) -> str:
+    if topic is not None:
+        return topic.title
+    cleaned = (topic_title or "").strip()
+    return cleaned if cleaned else "General Programming"
+
+
 def _format_ephemeral_history(turns: list[TempChatTurn]) -> str:
     if not turns:
         return "(no prior messages)"
@@ -59,16 +66,21 @@ def temp_chat_reply(
         db,
         context_type="conversation_response",
         topic_slug=topic.slug if topic else None,
+        custom_topic_title=payload.topic_title if topic is None else None,
+        language_slug=payload.language_slug,
         include_student_preferences=True,
     )
-    language = (ctx.curriculum.language_slug if ctx.curriculum else None) or (
-        ctx.preferences.preferred_language if ctx.preferences else "language-neutral"
+    language = (
+        payload.language_slug
+        or (ctx.curriculum.language_slug if ctx.curriculum else None)
+        or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
     )
     difficulty = (
         ctx.preferences.preferred_difficulty
         if ctx.preferences
         else (topic.difficulty_level if topic else "beginner")
     )
+    effective_topic_title = _resolve_effective_topic_title(topic, payload.topic_title)
 
     try:
         return run_tutor_generation(
@@ -77,7 +89,7 @@ def temp_chat_reply(
             template_id="temp_chat_reply",
             template_version=1,
             render_vars={
-                "topic_title": topic.title if topic else "General Programming",
+                "topic_title": effective_topic_title,
                 "language": language,
                 "difficulty": difficulty,
                 "history": _format_ephemeral_history(payload.history),
@@ -100,6 +112,7 @@ def temp_chat_extract_insights(
 ) -> AITaskResponse:
     _require_local_student(db)
     topic = _resolve_optional_topic(db, payload.topic_slug)
+    effective_topic_title = _resolve_effective_topic_title(topic, payload.topic_title)
 
     try:
         return run_tutor_generation(
@@ -108,7 +121,7 @@ def temp_chat_extract_insights(
             template_id="temp_chat_extract_insights",
             template_version=1,
             render_vars={
-                "topic_title": topic.title if topic else "General Programming",
+                "topic_title": effective_topic_title,
                 "history": _format_ephemeral_history(payload.history),
             },
             topic_slug=topic.slug if topic else None,
@@ -125,7 +138,7 @@ def temp_chat_approve_insights(
     payload: TempChatApproveInsightsRequest,
     db: Session = Depends(get_db),
 ) -> LearningEventResponse:
-    student = _require_local_student(db)
+    _require_local_student(db)
     topic = _resolve_optional_topic(db, payload.topic_slug)
     cleaned = [item.strip() for item in payload.insights if item.strip()]
     if not cleaned:
@@ -134,13 +147,22 @@ def temp_chat_approve_insights(
             detail="At least one non-empty insight is required.",
         )
 
+    details: dict[str, object] = {
+        "approval_status": "approved",
+        "approved_insights": cleaned,
+    }
+    cleaned_title = (payload.topic_title or "").strip()
+    if topic is None and cleaned_title:
+        details["topic_title"] = cleaned_title[:200]
+
     event_payload = LearningEventCreate(
         event_type="tutor.temporary_chat.signal_approved",
         idempotency_key=payload.idempotency_key,
         source_module="temp_chat",
         evidence_origin="approved_chat_signal",
         topic_id=topic.id if topic else None,
-        details={"approval_status": "approved", "approved_insights": cleaned},
+        language_slug=payload.language_slug,
+        details=details,
     )
     _status, event = record_learning_event(db, event_payload)
     return LearningEventResponse.model_validate(event, from_attributes=True)

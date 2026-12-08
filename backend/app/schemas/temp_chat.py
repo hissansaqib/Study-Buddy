@@ -9,16 +9,22 @@ class TempChatTurn(BaseModel):
 
 class TempChatReplyRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
+    topic_title: str | None = Field(default=None, max_length=200)
+    language_slug: Literal["python", "cpp"] | None = None
     message: str = Field(min_length=1, max_length=2000)
     history: list[TempChatTurn] = Field(default_factory=list, max_length=20)
 
 
 class TempChatExtractRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
+    topic_title: str | None = Field(default=None, max_length=200)
+    language_slug: Literal["python", "cpp"] | None = None
     history: list[TempChatTurn] = Field(min_length=1, max_length=20)
 
 
 class TempChatApproveInsightsRequest(BaseModel):
     topic_slug: str | None = Field(default=None, max_length=120)
+    topic_title: str | None = Field(default=None, max_length=200)
+    language_slug: Literal["python", "cpp"] | None = None
     idempotency_key: str = Field(min_length=1, max_length=128)
     insights: list[str] = Field(min_length=1, max_length=10)

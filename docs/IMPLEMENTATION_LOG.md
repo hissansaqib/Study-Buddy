@@ -1122,3 +1122,15 @@ Chronological, append-only record of implementation tasks.
 - **Verification**:
   - Focused suite (`test_open_topic_migration_and_persistence`, `test_tutor_persistence`, `test_db_lifecycle`): `10/10` passing (`3.802s`).
   - Full backend suite (`unittest discover -s tests`): `Ran 187 tests in 60.865s — OK (skipped=1)`.
+
+### WS-02-T02 — Topic Detection, Profile-Aware Context & Tutor APIs
+- **Status**: Complete
+- **Changes**:
+  - Created `backend/app/services/topic_detection.py` (`detect_topic_and_concepts()`, `generate_auto_title()`, `infer_language_slug()`): deterministic-first matching against active `topics`/`concepts` without mutating canonical tables, optional non-blocking AI enrichment with clean fallback on unavailable/timeout/malformed responses, and separation of unconfirmed `suggested_concept_slugs` from confirmed concepts and `custom_concept_labels`.
+  - Extended `backend/app/services/ai_context.py` (`OpenTopicContextRef`, `ProfileContextSummary`, `format_profile_context_for_prompt()`) with bounded `ConceptMasteryRecord` and unresolved `RecurringMistakeRecord` summaries preserving theoretical vs. practical scores, Python vs. C++ language isolation, student ownership, and Temporary Chat exclusion.
+  - Extended `backend/app/schemas/tutor.py` and `backend/app/api/tutor.py` for open-topic conversations (`POST /api/tutor/conversations` with auto-titling and optional prompt/custom topic), `GET /api/tutor/conversations` (`q` + `language_slug` search), `PATCH /api/tutor/conversations/{id}` (rename), `POST /api/tutor/conversations/{id}/confirm-concepts` (explicit confirmation), `POST /api/tutor/detect-topic`, open-topic `/explain` and `/lectures` (with `conversation_id` linkage and `GET /lectures?conversation_id=...`), and open-topic message/summary turns.
+  - Extended `backend/app/schemas/temp_chat.py` and `backend/app/api/temp_chat.py` to accept optional `topic_title` and `language_slug` across `/reply`, `/extract-insights`, and `/approve-insights` while preserving zero SQLite transcript persistence and zero transcript logging.
+  - Added `backend/tests/test_ws02_open_topic_apis.py` (6 tests).
+- **Verification**:
+  - Focused suite (`test_ws02_open_topic_apis`, `test_tutor_api`, `test_temp_chat_api`, `test_open_topic_migration_and_persistence`, `test_db_lifecycle`): `20/20` passing (`7.157s`).
+  - Full backend suite (`unittest discover -s tests`): `Ran 193 tests in 62.755s — OK (skipped=1)`.
