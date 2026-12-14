@@ -99,6 +99,70 @@ class ConversationResponse(BaseModel):
 
 class ChatMessageCreateRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
+    prerequisite_instruction: str | None = Field(default=None, max_length=600)
+
+
+PrerequisiteResolveAction = Literal["teach_brief", "teach_detailed", "already_know", "skip"]
+
+
+class PrerequisiteCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=2000)
+    language_slug: Literal["python", "cpp", "java"] | None = None
+    conversation_id: str | None = Field(default=None, max_length=36)
+
+
+class PrerequisiteTargetTopicInfo(BaseModel):
+    slug: str
+    title: str
+    language_slug: str | None = None
+    stage: str
+
+
+class MissingPrerequisiteItem(BaseModel):
+    slug: str
+    title: str
+    mastery_percent: float
+    required_type: str
+
+
+class CrossLanguageSatisfiedPrerequisite(BaseModel):
+    slug: str
+    title: str
+    source_language: str
+    source_percent: float
+
+
+class PrerequisiteCheckResponse(BaseModel):
+    should_prompt: bool
+    target_topic: PrerequisiteTargetTopicInfo | None = None
+    missing_prerequisites: list[MissingPrerequisiteItem] = Field(default_factory=list)
+    satisfied_via_cross_language: list[CrossLanguageSatisfiedPrerequisite] = Field(default_factory=list)
+
+
+class PrerequisiteResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str = Field(min_length=1, max_length=36)
+    target_topic_slug: str = Field(min_length=1, max_length=120)
+    prerequisite_topic_slugs: list[str] = Field(default_factory=list, max_length=20)
+    action: PrerequisiteResolveAction
+
+
+class PrerequisiteUpdatedMasteryItem(BaseModel):
+    topic_slug: str
+    topic_title: str
+    mastery_percent: float
+
+
+class PrerequisiteResolveResponse(BaseModel):
+    conversation_id: str
+    target_topic_slug: str
+    action: PrerequisiteResolveAction
+    resolved_prerequisites: list[str] = Field(default_factory=list)
+    updated_topic_mastery: list[PrerequisiteUpdatedMasteryItem] = Field(default_factory=list)
+    prompt_instruction: str | None = None
 
 
 class ChatMessageResponse(BaseModel):

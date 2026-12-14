@@ -129,6 +129,7 @@ def create_conversation(
     student_id: str,
     title: str,
     topic_id: str | None = None,
+    subtopic_id: str | None = None,
     custom_topic_title: str | None = None,
     language_slug: str | None = None,
     confirmed_concept_slugs: list[str] | None = None,
@@ -150,6 +151,7 @@ def create_conversation(
     conv = TopicConversation(
         student_id=student_id,
         topic_id=topic_id,
+        subtopic_id=subtopic_id,
         title=cleaned_title,
         custom_topic_title=cleaned_custom_topic,
         language_slug=normalized_lang,

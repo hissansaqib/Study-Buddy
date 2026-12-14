@@ -349,6 +349,7 @@ def build_student_memory_prompt_block(
     matched_topic_slug: str | None = None,
     matched_subtopic_id: str | None = None,
     detected_concept_slugs: list[str] | tuple[str, ...] | None = None,
+    resolved_prerequisite_slugs: set[str] | None = None,
 ) -> str:
     """Build a compact (<= 1,100-char) cross-language memory, mastery, and prerequisite prompt block."""
     from app.services.prerequisite_readiness import TopicNotFoundError, resolve_topic_readiness
@@ -589,14 +590,20 @@ def build_student_memory_prompt_block(
     if resolved_topic_slug:
         try:
             readiness = resolve_topic_readiness(db, student_id=student_id, topic_slug=resolved_topic_slug)
-            unmet = [it for it in readiness.prerequisites if it.is_blocker]
+            resolved_set = resolved_prerequisite_slugs or set()
+            unmet = [
+                it
+                for it in readiness.prerequisites
+                if it.is_blocker and it.topic_slug not in resolved_set
+            ]
             if not unmet:
                 unmet = [
                     it
                     for it in readiness.prerequisites
                     if it.readiness_state in ("unknown", "insufficient_evidence")
+                    and it.topic_slug not in resolved_set
                 ]
-            if unmet:
+            if unmet and not bridge_injected:
                 names = ", ".join(it.topic_title for it in unmet[:3])
                 sections.append(
                     f"Prerequisite Check: Unmet prerequisite(s) for {readiness.topic_title}: {names}. "

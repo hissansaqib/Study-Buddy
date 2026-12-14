@@ -4617,3 +4617,182 @@ test("Upgraded Assessments helpers, Grand Quiz / adaptive difficulty client, par
   assert.equal(calledUrl, "http://127.0.0.1:8000/api/curriculum/filter-options");
   assert.equal(opts.languages[0].slug, "python");
 });
+
+test("Prerequisite check/resolve clients, Chat History cascading filters, curriculum pills, and pendingTutorTopic", async () => {
+  const {
+    checkTutorPrerequisites,
+    listConversations,
+    resolveTutorPrerequisites,
+    streamTutorMessage,
+  } = await import("./api/client.ts");
+  const {
+    buildConversationCurriculumPills,
+    filterSubtopicsForTopic,
+    filterTopicsForLanguage,
+    hasActiveChatHistoryFilters,
+  } = await import("./chatHistoryHelpers.ts");
+  const { buildTutorPrefillPrompt } = await import("./tutorState.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  // 1. Cascading Language -> Topic -> Subtopic filters & curriculum pills
+  const sampleTopics = [
+    {
+      slug: "python-loops",
+      title: "Loops & Iteration (Python)",
+      language_slug: "python" as const,
+      stage: "foundations",
+      subtopics: [
+        { slug: "py-for-loops-range", title: "for Loops & range()", mcq_weight: 30, coding_weight: 40 },
+      ],
+    },
+    {
+      slug: "cpp-pointers",
+      title: "Pointers & References (C++)",
+      language_slug: "cpp" as const,
+      stage: "core",
+      subtopics: [
+        { slug: "cpp-raw-pointers", title: "Raw Pointers", mcq_weight: 30, coding_weight: 40 },
+      ],
+    },
+  ];
+  assert.equal(filterTopicsForLanguage(sampleTopics, "").length, 2);
+  assert.equal(filterTopicsForLanguage(sampleTopics, "python").length, 1);
+  assert.equal(filterSubtopicsForTopic(sampleTopics, "python-loops").length, 1);
+  assert.equal(filterSubtopicsForTopic(sampleTopics, "").length, 0);
+
+  assert.equal(
+    hasActiveChatHistoryFilters({ q: "", languageSlug: "", topicSlug: "", subtopicSlug: "" }),
+    false,
+  );
+  assert.equal(
+    hasActiveChatHistoryFilters({ q: "", languageSlug: "python", topicSlug: "", subtopicSlug: "" }),
+    true,
+  );
+
+  const pills = buildConversationCurriculumPills({
+    id: "c1",
+    topic_id: "t1",
+    topic_slug: "python-loops",
+    topic_title: "Loops & Iteration (Python)",
+    subtopic_id: "s1",
+    subtopic_slug: "py-for-loops-range",
+    subtopic_title: "for Loops & range()",
+    language_slug: "python",
+    title: "Python Loops Chat",
+    created_at: "2026-12-14T00:00:00Z",
+    updated_at: "2026-12-14T00:00:00Z",
+  });
+  assert.deepEqual(pills, ["Python 3.12", "Loops & Iteration (Python)", "for Loops & range()"]);
+
+  // 2. React-memory-only pendingTutorTopic handoff
+  const initState = createInitialWorkspaceState("/analytics");
+  assert.equal(initState.pendingTutorTopic, null);
+  const openedTutor = workspaceReducer(initState, {
+    type: "OPEN_TUTOR_TOPIC",
+    topic: {
+      languageSlug: "java",
+      topicTitle: "OOP & Inheritance (Java)",
+      subtopicTitle: "Interfaces & Abstract Classes",
+    },
+  });
+  assert.equal(openedTutor.pathname, "/");
+  assert.equal(openedTutor.selectedLanguage, "java");
+  assert.equal(openedTutor.selectedConversationId, null);
+  assert.equal(
+    buildTutorPrefillPrompt(openedTutor.pendingTutorTopic!),
+    "Teach me Interfaces & Abstract Classes (OOP & Inheritance (Java)) in Java 25",
+  );
+  const clearedTutor = workspaceReducer(openedTutor, {
+    type: "SET_PENDING_TUTOR_TOPIC",
+    pending: null,
+  });
+  assert.equal(clearedTutor.pendingTutorTopic, null);
+
+  // 3. Prerequisite API client functions, subtopic_slug listConversations, and streamTutorMessage instruction
+  const calls: { url: string; body: Record<string, unknown> | null }[] = [];
+  const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+    calls.push({ url: u, body });
+
+    if (u.endsWith("/api/tutor/check-prerequisites")) {
+      return new Response(
+        JSON.stringify({
+          should_prompt: true,
+          target_topic: {
+            slug: "python-functions",
+            title: "Functions & Recursion (Python)",
+            language_slug: "python",
+            stage: "core",
+          },
+          missing_prerequisites: [
+            { slug: "python-loops", title: "Loops & Iteration (Python)", mastery_percent: 0, required_type: "mandatory" },
+          ],
+          satisfied_via_cross_language: [],
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.endsWith("/api/tutor/resolve-prerequisites")) {
+      return new Response(
+        JSON.stringify({
+          conversation_id: "conv-1",
+          target_topic_slug: "python-functions",
+          action: "teach_brief",
+          resolved_prerequisites: ["python-loops"],
+          updated_topic_mastery: [],
+          prompt_instruction: "Give a brief refresher on Loops first.",
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.includes("/api/tutor/conversations?")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"type":"done","message_id":"m1"}\n\n'));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  }) as typeof fetch;
+
+  const checkRes = await checkTutorPrerequisites(
+    { message: "Teach me Python recursion", language_slug: "python" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(checkRes.should_prompt, true);
+  assert.equal(checkRes.missing_prerequisites[0].slug, "python-loops");
+
+  const resolveRes = await resolveTutorPrerequisites(
+    {
+      conversation_id: "conv-1",
+      target_topic_slug: "python-functions",
+      prerequisite_topic_slugs: ["python-loops"],
+      action: "teach_brief",
+    },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(resolveRes.prompt_instruction, "Give a brief refresher on Loops first.");
+
+  await listConversations(
+    { language_slug: "python", topic_slug: "python-loops", subtopic_slug: "py-for-loops-range" },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.match(calls[2].url, /subtopic_slug=py-for-loops-range/);
+
+  await streamTutorMessage(
+    "http://127.0.0.1:8000",
+    "conv-1",
+    "Teach me Python recursion",
+    { onToken: () => {}, onDone: () => {}, onError: () => {} },
+    undefined,
+    mockFetch,
+    resolveRes.prompt_instruction,
+  );
+  assert.equal(calls[3].body?.prerequisite_instruction, "Give a brief refresher on Loops first.");
+});

@@ -4,6 +4,7 @@ import {
   type ConversationSummaryResponse,
   type GeneratedLectureResponse,
 } from "./api/client.ts";
+import type { PendingTutorTopic } from "./workspaceState.ts";
 
 export type TutorErrorKind = "offline" | "busy" | "unavailable" | "validation" | "error";
 
@@ -183,4 +184,17 @@ export function parseSseChunk(buffer: string): {
     }
   }
   return { events, remainder };
+}
+
+export function buildTutorPrefillPrompt(topic: PendingTutorTopic): string {
+  const langName =
+    topic.languageSlug === "cpp"
+      ? "C++20"
+      : topic.languageSlug === "java"
+        ? "Java 25"
+        : "Python 3.12";
+  if (topic.subtopicTitle && topic.subtopicTitle.trim()) {
+    return `Teach me ${topic.subtopicTitle.trim()} (${topic.topicTitle.trim()}) in ${langName}`;
+  }
+  return `Teach me ${topic.topicTitle.trim()} in ${langName}`;
 }

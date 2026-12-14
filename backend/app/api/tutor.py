@@ -30,9 +30,19 @@ from app.schemas.tutor import (
     ConversationSummaryResponse,
     GeneratedLectureResponse,
     LectureGenerateRequest,
+    PrerequisiteCheckRequest,
+    PrerequisiteCheckResponse,
+    PrerequisiteResolveRequest,
+    PrerequisiteResolveResponse,
     TopicDetectRequest,
     TopicDetectResponse,
     TutorExplainRequest,
+)
+from app.services.prerequisite_readiness import (
+    PrerequisiteConversationNotFoundError,
+    TopicNotFoundError,
+    check_tutor_prerequisites,
+    resolve_tutor_prerequisites,
 )
 from app.services.ai_admission import AIAdmissionBusyError, AdmissionLease, ai_admission
 from app.services.ai_context import (
@@ -232,6 +242,43 @@ def detect_topic_preview(
         auto_title=res.auto_title,
         detection_source=res.detection_source,
     )
+
+
+@router.post("/check-prerequisites", response_model=PrerequisiteCheckResponse)
+def post_check_prerequisites(
+    payload: PrerequisiteCheckRequest,
+    db: Session = Depends(get_db),
+) -> PrerequisiteCheckResponse:
+    student = _require_local_student(db)
+    try:
+        return check_tutor_prerequisites(
+            db,
+            student_id=student.id,
+            message=payload.message,
+            language_slug=payload.language_slug,
+            conversation_id=payload.conversation_id,
+        )
+    except PrerequisiteConversationNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/resolve-prerequisites", response_model=PrerequisiteResolveResponse)
+def post_resolve_prerequisites(
+    payload: PrerequisiteResolveRequest,
+    db: Session = Depends(get_db),
+) -> PrerequisiteResolveResponse:
+    student = _require_local_student(db)
+    try:
+        return resolve_tutor_prerequisites(
+            db,
+            student_id=student.id,
+            conversation_id=payload.conversation_id,
+            target_topic_slug=payload.target_topic_slug,
+            prerequisite_topic_slugs=payload.prerequisite_topic_slugs,
+            action=payload.action,
+        )
+    except (PrerequisiteConversationNotFoundError, TopicNotFoundError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.post("/explain", response_model=AITaskResponse)
@@ -479,6 +526,7 @@ def post_conversation(
     cleaned_title = (payload.title or "").strip() or None
 
     topic_id: str | None = None
+    subtopic_id: str | None = None
     effective_lang: str | None = payload.language_slug
     suggested_concepts: list[str] = []
     custom_labels: list[str] = list(payload.custom_concept_labels)
@@ -510,6 +558,7 @@ def post_conversation(
             use_ai=payload.use_ai_detection,
         )
         topic_id = detection.matched_topic_id
+        subtopic_id = detection.matched_subtopic_id
         cleaned_custom = None if topic_id is not None else (cleaned_custom or detection.custom_topic_title)
         effective_lang = effective_lang or detection.language_slug
         suggested_concepts = list(detection.suggested_concept_slugs)
@@ -525,6 +574,7 @@ def post_conversation(
             db,
             student_id=student.id,
             topic_id=topic_id,
+            subtopic_id=subtopic_id,
             title=resolved_title,
             custom_topic_title=cleaned_custom,
             language_slug=effective_lang,
@@ -925,12 +975,16 @@ def post_conversation_message_stream(
             matched_topic_slug=topic.slug if topic else (bg_detection.matched_topic_slug if bg_detection else None),
             matched_subtopic_id=conv.subtopic_id,
             detected_concept_slugs=confirmed_concepts,
+            resolved_prerequisite_slugs=set(_parse_json_list(conv.resolved_prerequisites_json)),
         )
         profile_parts = [
             f"Student Learning Context: {profile_summary}" if profile_summary else "",
             memory_block,
         ]
         profile_block = "\n".join(part for part in profile_parts if part)
+        cleaned_prereq_instruction = re.sub(
+            r"[\r\n]+", " ", (payload.prerequisite_instruction or "")
+        ).strip()[:600]
 
         if conv.pdf_document_id is not None:
             pdf_title, pdf_summary, pdf_excerpts = _build_pdf_grounding_vars(
@@ -958,6 +1012,8 @@ def post_conversation_message_stream(
                 explanation_style=style,
                 profile_context=profile_block,
             )
+            if cleaned_prereq_instruction:
+                system_prompt = f"{system_prompt}\n\n{cleaned_prereq_instruction}"
         chat_messages: list[LLMChatMessage] = [LLMChatMessage(role="system", content=system_prompt)]
         for row in recent_rows:
             role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"

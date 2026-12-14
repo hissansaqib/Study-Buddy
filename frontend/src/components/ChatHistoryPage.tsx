@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   deleteConversation,
+  fetchCurriculumFilterOptions,
   listConversations,
   renameConversation,
   type ConversationResponse,
+  type FilterTopicOption,
+  type ProgrammingLanguage,
 } from "../api/client.ts";
+import {
+  buildConversationCurriculumPills,
+  filterSubtopicsForTopic,
+  filterTopicsForLanguage,
+  hasActiveChatHistoryFilters,
+} from "../chatHistoryHelpers.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
 import { getConversationOpenTarget, isPdfLinkedConversation } from "../pdfHelpers.ts";
 import { classifyTutorError } from "../tutorState.ts";
@@ -18,13 +27,6 @@ interface ChatHistoryPageProps {
   onOpenPdfConversation?: (pdfId: string) => void;
   onManagePdfs?: () => void;
   onConversationUpdated?: (conv: ConversationResponse) => void;
-}
-
-function formatLanguageLabel(slug: string | null): string | null {
-  if (slug === "python") return "Python 3.12";
-  if (slug === "cpp") return "C++20";
-  if (slug === "java") return "Java 25";
-  return null;
 }
 
 function formatDateLabel(iso: string): string {
@@ -44,6 +46,11 @@ export function ChatHistoryPage({
 }: ChatHistoryPageProps) {
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [search, setSearch] = useState<string>("");
+  const [selectedLang, setSelectedLang] = useState<string>("");
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>("");
+  const [selectedSubtopicSlug, setSelectedSubtopicSlug] = useState<string>("");
+  const [filterTopics, setFilterTopics] = useState<FilterTopicOption[]>([]);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,13 +61,59 @@ export function ChatHistoryPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurriculumFilterOptions(apiBase)
+      .then((res) => {
+        if (!cancelled) {
+          setFilterTopics(res.topics);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: search remains usable if filter options fail
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase]);
+
+  const availableTopics = useMemo(
+    () => filterTopicsForLanguage(filterTopics, selectedLang),
+    [filterTopics, selectedLang],
+  );
+
+  const availableSubtopics = useMemo(
+    () => filterSubtopicsForTopic(availableTopics, selectedTopicSlug),
+    [availableTopics, selectedTopicSlug],
+  );
+
+  const filtersActive = hasActiveChatHistoryFilters({
+    q: search,
+    languageSlug: selectedLang,
+    topicSlug: selectedTopicSlug,
+    subtopicSlug: selectedSubtopicSlug,
+  });
+
   const load = useCallback(
-    async (query: string = search) => {
+    async (
+      query: string = search,
+      lang: string = selectedLang,
+      topicSlug: string = selectedTopicSlug,
+      subtopicSlug: string = selectedSubtopicSlug,
+    ) => {
       setLoading(true);
       setError(null);
       try {
         const rows = await listConversations(
-          { ...(query.trim() ? { q: query.trim() } : {}), limit: 100 },
+          {
+            ...(query.trim() ? { q: query.trim() } : {}),
+            ...(lang === "python" || lang === "cpp" || lang === "java"
+              ? { language_slug: lang as ProgrammingLanguage }
+              : {}),
+            ...(topicSlug ? { topic_slug: topicSlug } : {}),
+            ...(subtopicSlug ? { subtopic_slug: subtopicSlug } : {}),
+            limit: 100,
+          },
           apiBase,
         );
         setConversations(rows);
@@ -70,15 +123,22 @@ export function ChatHistoryPage({
         setLoading(false);
       }
     },
-    [apiBase, search],
+    [apiBase, search, selectedLang, selectedTopicSlug, selectedSubtopicSlug],
   );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void load(search);
+      void load(search, selectedLang, selectedTopicSlug, selectedSubtopicSlug);
     }, search.trim() ? 200 : 0);
     return () => window.clearTimeout(timer);
-  }, [search, load]);
+  }, [search, selectedLang, selectedTopicSlug, selectedSubtopicSlug, load]);
+
+  const handleClearFilters = () => {
+    setSearch("");
+    setSelectedLang("");
+    setSelectedTopicSlug("");
+    setSelectedSubtopicSlug("");
+  };
 
   const handleOpen = (conv: ConversationResponse) => {
     const target = getConversationOpenTarget(conv);
@@ -143,6 +203,75 @@ export function ChatHistoryPage({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+
+        <div className="chat-history-filters" role="group" aria-label="Curriculum filters">
+          <label htmlFor="chat-history-lang-filter" className="workspace-sr-label">
+            Filter by language
+          </label>
+          <select
+            id="chat-history-lang-filter"
+            className="workspace-select chat-history-filter-select"
+            value={selectedLang}
+            onChange={(e) => {
+              setSelectedLang(e.target.value);
+              setSelectedTopicSlug("");
+              setSelectedSubtopicSlug("");
+            }}
+          >
+            <option value="">All Languages</option>
+            <option value="python">Python 3.12</option>
+            <option value="cpp">C++20</option>
+            <option value="java">Java 25</option>
+          </select>
+
+          <label htmlFor="chat-history-topic-filter" className="workspace-sr-label">
+            Filter by topic
+          </label>
+          <select
+            id="chat-history-topic-filter"
+            className="workspace-select chat-history-filter-select"
+            value={selectedTopicSlug}
+            onChange={(e) => {
+              setSelectedTopicSlug(e.target.value);
+              setSelectedSubtopicSlug("");
+            }}
+          >
+            <option value="">All Topics</option>
+            {availableTopics.map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.title}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="chat-history-subtopic-filter" className="workspace-sr-label">
+            Filter by subtopic
+          </label>
+          <select
+            id="chat-history-subtopic-filter"
+            className="workspace-select chat-history-filter-select"
+            value={selectedSubtopicSlug}
+            disabled={!selectedTopicSlug || availableSubtopics.length === 0}
+            onChange={(e) => setSelectedSubtopicSlug(e.target.value)}
+          >
+            <option value="">All Subtopics</option>
+            {availableSubtopics.map((s) => (
+              <option key={s.slug} value={s.slug}>
+                {s.title}
+              </option>
+            ))}
+          </select>
+
+          {filtersActive && (
+            <button
+              type="button"
+              className="workspace-mini-btn"
+              onClick={handleClearFilters}
+            >
+              Clear
+            </button>
+          )}
+        </div>
       </div>
 
       {actionError && (
@@ -159,17 +288,17 @@ export function ChatHistoryPage({
           title="Could Not Load Chat History"
           message={error}
           actionLabel="Retry"
-          onAction={() => void load(search)}
+          onAction={() => void load(search, selectedLang, selectedTopicSlug, selectedSubtopicSlug)}
         />
       )}
 
       {!loading && !error && conversations.length === 0 && (
         <StatusState
           variant="empty"
-          title={search.trim() ? "No Matching Conversations" : "No Saved Conversations Yet"}
+          title={filtersActive ? "No Matching Conversations" : "No Saved Conversations Yet"}
           message={
-            search.trim()
-              ? "Try a different search term."
+            filtersActive
+              ? "Try clearing filters or using a different search term."
               : "Start a conversation in AI Tutor and it will be saved here automatically."
           }
         />
@@ -178,9 +307,9 @@ export function ChatHistoryPage({
       {!loading && !error && conversations.length > 0 && (
         <ul className="chat-history-list">
           {conversations.map((conv) => {
-            const langLabel = formatLanguageLabel(conv.language_slug ?? null);
             const isPdf = isPdfLinkedConversation(conv);
             const isActive = initialConversationId === conv.id;
+            const pills = buildConversationCurriculumPills(conv);
             return (
               <li
                 key={conv.id}
@@ -226,7 +355,14 @@ export function ChatHistoryPage({
                       <span className="chat-history-title">{conv.title}</span>
                       <span className="chat-history-meta">
                         {isPdf && <span className="badge badge-pdf">PDF</span>}
-                        {langLabel && <span className="badge">{langLabel}</span>}
+                        {pills.map((pill, idx) => (
+                          <span
+                            key={`${conv.id}-pill-${idx}`}
+                            className={`badge${idx === 2 ? " badge--subtopic" : ""}`}
+                          >
+                            {pill}
+                          </span>
+                        ))}
                         <span className="muted">{formatDateLabel(conv.updated_at)}</span>
                       </span>
                     </button>

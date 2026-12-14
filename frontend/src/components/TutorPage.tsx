@@ -7,20 +7,25 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
+  checkTutorPrerequisites,
   createConversation,
   generateConversationRevision,
   listConversationMessages,
   listConversations,
   renameConversation,
+  resolveTutorPrerequisites,
   streamTutorMessage,
   type ChatMessageResponse,
   type ConversationResponse,
   type ConversationRevisionResponse,
+  type PrerequisiteCheckResponse,
+  type PrerequisiteResolveAction,
   type ProgrammingLanguage,
   type StudentSettings,
 } from "../api/client.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
 import {
+  buildTutorPrefillPrompt,
   canOpenChatRevision,
   classifyTutorError,
   shouldCloseRevisionOnKey,
@@ -28,10 +33,11 @@ import {
   sortMessagesChronologically,
   validateMessageInput,
 } from "../tutorState.ts";
-import type { WorkspaceLanguage } from "../workspaceState.ts";
+import type { PendingTutorTopic, WorkspaceLanguage } from "../workspaceState.ts";
 import { useSpeechToText } from "../useSpeechToText.ts";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { MicDictateButton } from "./MicDictateButton.tsx";
+import { PrerequisiteModal } from "./PrerequisiteModal.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface TutorPageProps {
@@ -39,6 +45,8 @@ interface TutorPageProps {
   settings: StudentSettings | null;
   workspaceLanguage?: WorkspaceLanguage;
   activeConversationId?: string | null;
+  pendingTutorTopic?: PendingTutorTopic | null;
+  onConsumePendingTutorTopic?: () => void;
   onSelectConversation?: (conversationId: string | null) => void;
   onTopicChange?: (slug: string | null) => void;
   onConversationCreated?: (conv: ConversationResponse) => void;
@@ -78,6 +86,8 @@ export function TutorPage({
   apiBase,
   workspaceLanguage = "python",
   activeConversationId = null,
+  pendingTutorTopic = null,
+  onConsumePendingTutorTopic,
   onSelectConversation,
   onConversationCreated,
   onConversationUpdated,
@@ -91,6 +101,12 @@ export function TutorPage({
   const [inputError, setInputError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [checkingPrereq, setCheckingPrereq] = useState<boolean>(false);
+  const [resolvingPrereq, setResolvingPrereq] = useState<boolean>(false);
+  const [pendingPrereqPrompt, setPendingPrereqPrompt] = useState<{
+    pendingMessage: string;
+    checkResult: PrerequisiteCheckResponse;
+  } | null>(null);
 
   const [renaming, setRenaming] = useState<boolean>(false);
   const [renameDraft, setRenameDraft] = useState<string>("");
@@ -196,6 +212,25 @@ export function TutorPage({
   }, [revisionOpen]);
 
   useEffect(() => {
+    if (!pendingTutorTopic) return;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setStreamError(null);
+    setInputError(null);
+    setPendingPrereqPrompt(null);
+    setConversation(null);
+    setMessages([]);
+    setInput(buildTutorPrefillPrompt(pendingTutorTopic));
+    onSelectConversation?.(null);
+    onConsumePendingTutorTopic?.();
+    requestAnimationFrame(() => {
+      resizeTextarea();
+      textareaRef.current?.focus();
+    });
+  }, [pendingTutorTopic, onConsumePendingTutorTopic, onSelectConversation, resizeTextarea]);
+
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
@@ -236,16 +271,11 @@ export function TutorPage({
     );
   };
 
-  const sendText = async (rawText: string) => {
-    if (streaming) return;
-    stt.abortListening();
-    stt.clearError();
-    const validationErr = validateMessageInput(rawText);
-    if (validationErr) {
-      setInputError(validationErr);
-      return;
-    }
-    const text = rawText.trim();
+  const executeSend = async (
+    text: string,
+    convOverride: ConversationResponse | null = conversation,
+    prerequisiteInstruction: string | null = null,
+  ) => {
     setInput("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -267,7 +297,7 @@ export function TutorPage({
     abortRef.current = controller;
 
     try {
-      let targetConv = conversation;
+      let targetConv = convOverride;
       if (!targetConv) {
         const created = await createConversation(
           {
@@ -310,6 +340,8 @@ export function TutorPage({
           },
         },
         controller.signal,
+        fetch,
+        prerequisiteInstruction,
       );
     } catch (err) {
       if ((err as { name?: string })?.name !== "AbortError") {
@@ -323,6 +355,108 @@ export function TutorPage({
       setStreaming(false);
       setMessages((prev) => prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
     }
+  };
+
+  const sendText = async (rawText: string) => {
+    if (streaming || checkingPrereq || resolvingPrereq) return;
+    stt.abortListening();
+    stt.clearError();
+    const validationErr = validateMessageInput(rawText);
+    if (validationErr) {
+      setInputError(validationErr);
+      return;
+    }
+    const text = rawText.trim();
+
+    setCheckingPrereq(true);
+    let checkRes: PrerequisiteCheckResponse | null = null;
+    try {
+      const timeoutPromise = new Promise<null>((resolve) =>
+        window.setTimeout(() => resolve(null), 2500),
+      );
+      checkRes = await Promise.race([
+        checkTutorPrerequisites(
+          {
+            message: text,
+            language_slug: toLangSlug(workspaceLanguage) ?? null,
+            conversation_id: conversation?.id ?? null,
+          },
+          apiBase,
+        ),
+        timeoutPromise,
+      ]);
+    } catch {
+      // Fail open: proceed directly to normal streaming if prerequisite check fails
+      checkRes = null;
+    } finally {
+      setCheckingPrereq(false);
+    }
+
+    if (
+      checkRes &&
+      checkRes.should_prompt &&
+      checkRes.target_topic &&
+      checkRes.missing_prerequisites.length > 0
+    ) {
+      setPendingPrereqPrompt({ pendingMessage: text, checkResult: checkRes });
+      return;
+    }
+
+    await executeSend(text, conversation, null);
+  };
+
+  const handleResolvePrerequisiteAction = async (action: PrerequisiteResolveAction) => {
+    if (!pendingPrereqPrompt || resolvingPrereq) return;
+    const { pendingMessage, checkResult } = pendingPrereqPrompt;
+    if (!checkResult.target_topic) {
+      setPendingPrereqPrompt(null);
+      await executeSend(pendingMessage, conversation, null);
+      return;
+    }
+
+    setResolvingPrereq(true);
+    let targetConv = conversation;
+    let promptInstruction: string | null = null;
+    try {
+      if (!targetConv) {
+        const created = await createConversation(
+          {
+            prompt: pendingMessage,
+            language_slug: toLangSlug(workspaceLanguage),
+          },
+          apiBase,
+        );
+        targetConv = created;
+        skipNextLoadIdRef.current = created.id;
+        setConversation(created);
+        onSelectConversation?.(created.id);
+        onConversationCreated?.(created);
+      }
+
+      const resolved = await resolveTutorPrerequisites(
+        {
+          conversation_id: targetConv.id,
+          target_topic_slug: checkResult.target_topic.slug,
+          prerequisite_topic_slugs: checkResult.missing_prerequisites.map((p) => p.slug),
+          action,
+        },
+        apiBase,
+      );
+      promptInstruction = resolved.prompt_instruction;
+    } catch {
+      // Fail open so student can still receive a Tutor response
+    } finally {
+      setResolvingPrereq(false);
+      setPendingPrereqPrompt(null);
+    }
+
+    await executeSend(pendingMessage, targetConv, promptInstruction);
+  };
+
+  const handleCancelPrereqModal = () => {
+    if (resolvingPrereq) return;
+    setPendingPrereqPrompt(null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -529,11 +663,11 @@ export function TutorPage({
             onKeyDown={handleKeyDown}
             placeholder="Ask a programming question... (Enter to send, Shift+Enter for new line)"
             maxLength={2000}
-            disabled={streaming}
+            disabled={streaming || checkingPrereq || resolvingPrereq}
           />
           <MicDictateButton
             status={stt.status}
-            disabled={streaming}
+            disabled={streaming || checkingPrereq || resolvingPrereq}
             onToggle={stt.toggleListening}
           />
           {streaming ? (
@@ -548,9 +682,9 @@ export function TutorPage({
             <button
               type="submit"
               className="workspace-primary-btn"
-              disabled={!input.trim()}
+              disabled={!input.trim() || checkingPrereq || resolvingPrereq}
             >
-              Send
+              {checkingPrereq ? "Checking..." : "Send"}
             </button>
           )}
         </div>
@@ -623,6 +757,15 @@ export function TutorPage({
             </div>
           </div>
         </div>
+      )}
+      {pendingPrereqPrompt && pendingPrereqPrompt.checkResult.target_topic && (
+        <PrerequisiteModal
+          targetTopic={pendingPrereqPrompt.checkResult.target_topic}
+          missingPrerequisites={pendingPrereqPrompt.checkResult.missing_prerequisites}
+          resolving={resolvingPrereq}
+          onSelectAction={(action) => void handleResolvePrerequisiteAction(action)}
+          onCancel={handleCancelPrereqModal}
+        />
       )}
     </div>
   );

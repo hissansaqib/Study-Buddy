@@ -23,6 +23,7 @@ import {
   type CodingLanguage,
   type PendingAssessmentPrefill,
   type PendingPdfOpen,
+  type PendingTutorTopic,
   type WorkspaceLanguage,
   type WorkspaceState,
 } from "./workspaceState.ts";
@@ -38,6 +39,8 @@ export interface WorkspaceContextValue extends WorkspaceState {
   openPdfWorkspace: (pdfId: string, mode?: "read" | "split") => void;
   setPendingAssessmentPrefill: (pending: PendingAssessmentPrefill | null) => void;
   openAssessmentPrefill: (prefill: PendingAssessmentPrefill) => void;
+  setPendingTutorTopic: (pending: PendingTutorTopic | null) => void;
+  openTutorWithTopic: (topic: PendingTutorTopic) => void;
   bumpConversationRefresh: () => void;
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
@@ -197,6 +200,17 @@ export function WorkspaceProvider({
     dispatch({ type: "OPEN_ASSESSMENT_PREFILL", prefill });
   }, []);
 
+  const setPendingTutorTopic = useCallback((pending: PendingTutorTopic | null) => {
+    dispatch({ type: "SET_PENDING_TUTOR_TOPIC", pending });
+  }, []);
+
+  const openTutorWithTopic = useCallback((topic: PendingTutorTopic) => {
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      window.history.pushState({}, "", "/");
+    }
+    dispatch({ type: "OPEN_TUTOR_TOPIC", topic });
+  }, []);
+
   const bumpConversationRefresh = useCallback(() => {
     dispatch({ type: "BUMP_CONVERSATION_REFRESH" });
   }, []);
@@ -341,6 +355,8 @@ export function WorkspaceProvider({
       openPdfWorkspace,
       setPendingAssessmentPrefill,
       openAssessmentPrefill,
+      setPendingTutorTopic,
+      openTutorWithTopic,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,
@@ -373,6 +389,8 @@ export function WorkspaceProvider({
       openPdfWorkspace,
       setPendingAssessmentPrefill,
       openAssessmentPrefill,
+      setPendingTutorTopic,
+      openTutorWithTopic,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,

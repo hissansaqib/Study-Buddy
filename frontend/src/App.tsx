@@ -67,6 +67,7 @@ function AppWorkspaceContent({
     selectedTopicSlug,
     selectedConversationId,
     pendingPdfOpen,
+    pendingTutorTopic,
     selectedLanguage,
     codingLanguage,
     codingBuffers,
@@ -77,6 +78,7 @@ function AppWorkspaceContent({
     setCustomTopicTitle,
     setConversationId,
     setPendingPdfOpen,
+    setPendingTutorTopic,
     openPdfWorkspace,
     bumpConversationRefresh,
     setCodingLanguage,
@@ -109,6 +111,8 @@ function AppWorkspaceContent({
             settings={settings}
             workspaceLanguage={selectedLanguage}
             activeConversationId={selectedConversationId}
+            pendingTutorTopic={pendingTutorTopic}
+            onConsumePendingTutorTopic={() => setPendingTutorTopic(null)}
             onSelectConversation={setConversationId}
             onTopicChange={setTopicSlug}
             onConversationCreated={(conv) => {

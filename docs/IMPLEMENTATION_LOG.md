@@ -1545,3 +1545,27 @@ Chronological, append-only record of implementation tasks.
 - `backend/tests/test_adaptive_and_grand_assessments.py` (`3/3` passing): verified 15-question Grand Language Quiz per-item `subtopic_id` persistence & multi-subtopic `SubtopicMasteryRecord` updates, adaptive difficulty progression `beginner -> intermediate -> advanced`, and Podman `compile_error` / Python `SyntaxError` bounded partial logic credit (`<= 0.65`, status `"failed"`, graceful `0%` Ollama fallback, and zero partial credit when `draft_unexecuted`).
 - Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `269` tests ran (`267` passed, `1` skipped Windows symlink privilege check, `1` pre-existing random UUID substring flake `"-15"` in `test_ws05_practical_challenges.py` which passed `6/6` in isolation).
 - Frontend suite (`npm test` & `npm run build` in `frontend/`): `65/65` tests passing in `frontend/src/shell.test.ts` and `tsc -b && vite build` (`362` modules) succeeded cleanly.
+
+
+---
+
+## Interactive Prerequisite Check Popup & Curriculum-Filtered Chat History (2026-12-14)
+
+### Summary of Changes
+- **Smart Prerequisite Check & Resolution Endpoints (`backend/app/api/tutor.py`, `backend/app/schemas/tutor.py`, `backend/app/services/prerequisite_readiness.py`, `backend/app/services/ai_context.py`, `backend/app/services/tutor_persistence.py`)**:
+  - Added `POST /api/tutor/check-prerequisites`: deterministic fast check (`< 20ms`, zero LLM calls) detecting the target curriculum topic while enforcing PDF-chat exclusion (`pdf_document_id IS NOT NULL`), no repeat prompts for `resolved_prerequisites_json` or the active conversation's `target_topic`, `>= 15%` target-language mastery satisfaction, and `>= 45%` cross-language shared `Concept` satisfaction (`satisfied_via_cross_language`).
+  - Added `POST /api/tutor/resolve-prerequisites`: records `prerequisite_topic_slugs` into `conversation.resolved_prerequisites_json` and applies `already_know` (idempotent `curriculum.prerequisite.self_declared` `LearningEvent`s granting `15%` `self_declared` theory credit), `teach_brief`, `teach_detailed`, or `skip` (`0%` credit).
+  - Extended `POST /api/tutor/conversations/{id}/messages/stream` (`ChatMessageCreateRequest.prerequisite_instruction`, `max_length=600`) to inject sanitized prerequisite teaching guidance into the system prompt on non-PDF chats, and updated `build_student_memory_prompt_block()` to skip prerequisite hints once resolved.
+  - Added optional `subtopic_id` persistence when creating permanent conversations via `POST /api/tutor/conversations`.
+- **Interactive 4-Option Prerequisite Modal & Tutor Handoff (`frontend/src/components/PrerequisiteModal.tsx`, `frontend/src/components/TutorPage.tsx`, `frontend/src/tutorState.ts`, `frontend/src/workspaceState.ts`, `frontend/src/workspaceContext.tsx`, `frontend/src/App.tsx`, `frontend/src/index.css`)**:
+  - Built accessible `PrerequisiteModal.tsx` (`Escape` cancels without losing typed text) with 4 clear choices: *Brief Refresher First*, *Learn Prerequisites in Detail*, *I Already Know These*, and *Skip & Continue Anyway*.
+  - Wired fail-open pre-send check in `TutorPage.tsx` (2.5s timeout, skipping Temporary Chat and PDF Split-Screen Chat), auto-creating a conversation when new, calling `resolveTutorPrerequisites()`, and streaming immediately with any returned `prerequisite_instruction`.
+  - Added React-memory-only `pendingTutorTopic` (`openTutorWithTopic` / `setPendingTutorTopic`) consumed by `TutorPage.tsx` with language + topic/subtopic starter prompt support.
+- **Upgraded Curriculum-Filtered Chat History (`frontend/src/components/ChatHistoryPage.tsx`, `frontend/src/chatHistoryHelpers.ts`, `frontend/src/api/client.ts`, `frontend/src/index.css`)**:
+  - Loaded `/api/curriculum/filter-options` for cascading **Language** (`All | Python 3.12 | C++20 | Java 25`) -> **Topic** -> **Subtopic** filters plus search (`q`) and a compact `Clear` button.
+  - Added crisp curriculum pills (`Python 3.12` / `C++20` / `Java 25`, topic, subtopic, or `PDF` badge) alongside title, date, inline rename, delete, and `"Manage in PDFs"`.
+
+### Verification
+- `backend/tests/test_prerequisite_popup.py` (`3/3` passing): verified unmet prerequisite detection, no repeat prompts once resolved or on matching topic, PDF-linked conversation exclusion, cross-language `>= 45%` exemption, `"already_know"` granting `15%` `self_declared` theory credit, `"skip"` granting `0%`, and `"teach_brief"` / `"teach_detailed"` prompt injection into `/messages/stream`.
+- Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `272` tests ran (`271` passed, `1` skipped Windows symlink privilege check).
+- Frontend suite (`npm test` & `npm run build` in `frontend/`): `66/66` tests passing in `frontend/src/shell.test.ts` and `tsc -b && vite build` (`364` modules) succeeded cleanly.

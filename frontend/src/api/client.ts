@@ -404,6 +404,10 @@ export interface ConversationResponse {
   id: string;
   topic_id: string | null;
   topic_slug?: string | null;
+  topic_title?: string | null;
+  subtopic_id?: string | null;
+  subtopic_slug?: string | null;
+  subtopic_title?: string | null;
   pdf_document_id?: string | null;
   custom_topic_title?: string | null;
   language_slug?: string | null;
@@ -417,6 +421,65 @@ export interface ConversationResponse {
 
 export interface ChatMessageCreateRequest {
   content: string;
+  prerequisite_instruction?: string | null;
+}
+
+export type PrerequisiteResolveAction = "teach_brief" | "teach_detailed" | "already_know" | "skip";
+
+export interface PrerequisiteCheckRequest {
+  message: string;
+  language_slug?: ProgrammingLanguage | null;
+  conversation_id?: string | null;
+}
+
+export interface PrerequisiteTargetTopicInfo {
+  slug: string;
+  title: string;
+  language_slug?: string | null;
+  stage: string;
+}
+
+export interface MissingPrerequisiteItem {
+  slug: string;
+  title: string;
+  mastery_percent: number;
+  required_type: string;
+}
+
+export interface CrossLanguageSatisfiedPrerequisite {
+  slug: string;
+  title: string;
+  source_language: string;
+  source_percent: number;
+}
+
+export interface PrerequisiteCheckResponse {
+  should_prompt: boolean;
+  target_topic: PrerequisiteTargetTopicInfo | null;
+  missing_prerequisites: MissingPrerequisiteItem[];
+  satisfied_via_cross_language: CrossLanguageSatisfiedPrerequisite[];
+}
+
+export interface PrerequisiteResolveRequest {
+  conversation_id: string;
+  target_topic_slug: string;
+  prerequisite_topic_slugs: string[];
+  action: PrerequisiteResolveAction;
+}
+
+export interface PrerequisiteUpdatedMasteryItem {
+  topic_slug: string;
+  topic_title: string;
+  mastery_percent: number;
+}
+
+export interface PrerequisiteResolveResponse {
+  conversation_id: string;
+  target_topic_slug: string;
+  action: PrerequisiteResolveAction;
+  resolved_prerequisites: string[];
+  updated_topic_mastery: PrerequisiteUpdatedMasteryItem[];
+  prompt_instruction: string | null;
 }
 
 export interface ChatMessageResponse {
@@ -497,6 +560,7 @@ export async function listLectures(
 
 export interface ConversationListOptions {
   topic_slug?: string;
+  subtopic_slug?: string;
   q?: string;
   language_slug?: ProgrammingLanguage;
   limit?: number;
@@ -513,6 +577,7 @@ export async function listConversations(
     qs.set("topic_slug", optionsOrTopicSlug);
   } else if (optionsOrTopicSlug && typeof optionsOrTopicSlug === "object") {
     if (optionsOrTopicSlug.topic_slug) qs.set("topic_slug", optionsOrTopicSlug.topic_slug);
+    if (optionsOrTopicSlug.subtopic_slug) qs.set("subtopic_slug", optionsOrTopicSlug.subtopic_slug);
     if (optionsOrTopicSlug.q && optionsOrTopicSlug.q.trim()) qs.set("q", optionsOrTopicSlug.q.trim());
     if (optionsOrTopicSlug.language_slug) qs.set("language_slug", optionsOrTopicSlug.language_slug);
     if (typeof optionsOrTopicSlug.limit === "number") qs.set("limit", String(optionsOrTopicSlug.limit));
@@ -522,6 +587,32 @@ export async function listConversations(
   return apiRequest<ConversationResponse[]>(
     `/api/tutor/conversations${query ? `?${query}` : ""}`,
     {},
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function checkTutorPrerequisites(
+  payload: PrerequisiteCheckRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<PrerequisiteCheckResponse> {
+  return apiRequest<PrerequisiteCheckResponse>(
+    "/api/tutor/check-prerequisites",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function resolveTutorPrerequisites(
+  payload: PrerequisiteResolveRequest,
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<PrerequisiteResolveResponse> {
+  return apiRequest<PrerequisiteResolveResponse>(
+    "/api/tutor/resolve-prerequisites",
+    { method: "POST", body: JSON.stringify(payload) },
     apiBase,
     fetchFn,
   );
@@ -768,10 +859,17 @@ export async function streamTutorMessage(
   callbacks: SseStreamCallbacks,
   signal?: AbortSignal,
   fetchFn: typeof fetch = fetch,
+  prerequisiteInstruction?: string | null,
 ): Promise<void> {
+  const payload: ChatMessageCreateRequest = {
+    content: message,
+    ...(prerequisiteInstruction && prerequisiteInstruction.trim()
+      ? { prerequisite_instruction: prerequisiteInstruction.trim() }
+      : {}),
+  };
   return consumeSseResponse(
     `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
-    { content: message },
+    payload,
     callbacks,
     apiBase,
     signal,

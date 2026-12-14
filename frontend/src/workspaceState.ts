@@ -56,6 +56,12 @@ export interface PendingAssessmentPrefill {
   scope?: "subtopic" | "topic" | "language_grand";
 }
 
+export interface PendingTutorTopic {
+  languageSlug: CodingLanguage;
+  topicTitle: string;
+  subtopicTitle?: string;
+}
+
 export interface WorkspaceState {
   pathname: string;
   activeRoute: AppRoute | null;
@@ -67,6 +73,7 @@ export interface WorkspaceState {
   selectedConversationId: string | null;
   pendingPdfOpen: PendingPdfOpen | null;
   pendingAssessmentPrefill: PendingAssessmentPrefill | null;
+  pendingTutorTopic: PendingTutorTopic | null;
   conversationRefreshToken: number;
   leftCollapsed: boolean;
   leftWidth: number;
@@ -95,6 +102,8 @@ export type WorkspaceAction =
   | { type: "OPEN_PDF_WORKSPACE"; pdfId: string; mode: "read" | "split" }
   | { type: "SET_PENDING_ASSESSMENT_PREFILL"; pending: PendingAssessmentPrefill | null }
   | { type: "OPEN_ASSESSMENT_PREFILL"; prefill: PendingAssessmentPrefill }
+  | { type: "SET_PENDING_TUTOR_TOPIC"; pending: PendingTutorTopic | null }
+  | { type: "OPEN_TUTOR_TOPIC"; topic: PendingTutorTopic }
   | { type: "BUMP_CONVERSATION_REFRESH" }
   | { type: "TOGGLE_LEFT_PANEL" }
   | { type: "SET_LEFT_COLLAPSED"; collapsed: boolean }
@@ -177,6 +186,7 @@ export function createInitialWorkspaceState(
     selectedConversationId: null,
     pendingPdfOpen: null,
     pendingAssessmentPrefill: null,
+    pendingTutorTopic: null,
     conversationRefreshToken: 0,
     leftCollapsed,
     leftWidth,
@@ -250,6 +260,23 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         activeRoute: resolved.route,
         activeMode: resolved.mode,
         pendingAssessmentPrefill: action.prefill,
+        mobileNavOpen: false,
+        mobileRightOpen: false,
+      };
+    }
+    case "SET_PENDING_TUTOR_TOPIC":
+      return { ...state, pendingTutorTopic: action.pending };
+    case "OPEN_TUTOR_TOPIC": {
+      const resolved = resolveWorkspaceLocation("/");
+      return {
+        ...state,
+        pathname: resolved.normalizedPath,
+        activeRoute: resolved.route,
+        activeMode: resolved.mode,
+        selectedLanguage: action.topic.languageSlug,
+        codingLanguage: action.topic.languageSlug,
+        selectedConversationId: null,
+        pendingTutorTopic: action.topic,
         mobileNavOpen: false,
         mobileRightOpen: false,
       };

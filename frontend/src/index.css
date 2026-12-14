@@ -1993,6 +1993,85 @@ body {
   flex: 1 1 auto;
 }
 
+.prereq-modal {
+  width: min(620px, 100%);
+}
+
+.prereq-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.prereq-modal-intro {
+  margin: 0;
+}
+
+.prereq-missing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.prereq-missing-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-canvas);
+}
+
+.prereq-missing-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.prereq-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.6rem;
+}
+
+.prereq-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.3rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.prereq-action-card:hover:not(:disabled) {
+  border-color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 10%, var(--bg-surface));
+}
+
+.prereq-action-card:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.prereq-action-card strong {
+  font-size: 0.92rem;
+}
+
+.prereq-action-card span {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
 .coding-challenge-tests ul,
 .coding-challenge-results {
   margin: 0.35rem 0 0;
@@ -2304,16 +2383,30 @@ body {
 
 .chat-history-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
 }
 
 .chat-history-search {
-  flex: 1;
+  flex: 1 1 220px;
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface);
   color: var(--text-primary);
+}
+
+.chat-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.chat-history-filter-select {
+  min-width: 145px;
+  max-width: 220px;
 }
 
 .chat-history-list {
