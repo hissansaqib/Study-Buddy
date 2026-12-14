@@ -13,14 +13,23 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.api.temp_chat import temp_chat_reply_stream
-from app.api.tutor import post_conversation, post_conversation_message_stream, remove_conversation
+from app.api.tutor import (
+    post_conversation,
+    post_conversation_message_continue_stream,
+    post_conversation_message_stream,
+    remove_conversation,
+)
 from app.db.session import create_sqlite_engine, transaction_scope
 from app.models.ai_tutor import TopicConversation, TopicConversationSummary, TopicMessage
 from app.models.learning_event import LearningEvent
 from app.models.student import Student
 from app.repositories.student_repo import create_local_student
 from app.schemas.temp_chat import TempChatReplyRequest, TempChatTurn
-from app.schemas.tutor import ChatMessageCreateRequest, ConversationCreateRequest
+from app.schemas.tutor import (
+    ChatMessageContinueRequest,
+    ChatMessageCreateRequest,
+    ConversationCreateRequest,
+)
 from app.services.ai_admission import ai_admission
 from app.services.curriculum_seed import seed_representative_curriculum
 from app.services.llm_provider import (
@@ -385,6 +394,112 @@ class ChatStreamingTests(unittest.TestCase):
             token_events = [e for e in events if e["type"] == "token"]
             self.assertEqual(len(token_events), 3)
             self.assertEqual(ai_admission.active_count, 0)
+
+    def test_done_reason_length_continue_endpoint_and_rolling_summary_retention(self) -> None:
+        class _ReasonProvider:
+            provider_name = "ollama"
+            default_model = "qwen2.5-coder:3b"
+
+            def __init__(self, chunks: list[str], reason: str) -> None:
+                self.chunks = chunks
+                self.reason = reason
+                self.requests: list[LLMChatRequest] = []
+
+            def chat_stream(self, request: LLMChatRequest):
+                self.requests.append(request)
+                for c in self.chunks:
+                    yield c
+                if request.on_done_reason is not None:
+                    request.on_done_reason(self.reason)
+
+        with self.Session() as db:
+            # 1. done_reason="length" -> truncated=True in SSE done
+            long_prov = _ReasonProvider(chunks=["First part of C++ explanation."], reason="length")
+            conv = post_conversation(
+                ConversationCreateRequest(custom_topic_title="C++ Loops", language_slug="cpp"),
+                db=db,
+                provider=long_prov,  # type: ignore[arg-type]
+            )
+            resp1 = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="Explain C++ loops in detail"),
+                db=db,
+                provider=long_prov,  # type: ignore[arg-type]
+            )
+            events1 = _collect_sse_events(resp1)
+            done1 = events1[-1]
+            self.assertEqual(done1["type"], "done")
+            self.assertEqual(done1["done_reason"], "length")
+            self.assertTrue(done1["truncated"])
+            msg_id = done1["assistant_message_id"]
+
+            events_before_cont = db.execute(select(func.count()).select_from(LearningEvent)).scalar_one()
+
+            # 2. In-place continuation appends cleanly, sets truncated=False, emits 0 extra study events
+            cont_prov = _ReasonProvider(chunks=["Second part completing the explanation."], reason="stop")
+            resp_cont = post_conversation_message_continue_stream(
+                conv.id,
+                ChatMessageContinueRequest(message_id=msg_id),
+                db=db,
+                provider=cont_prov,  # type: ignore[arg-type]
+            )
+            events_cont = _collect_sse_events(resp_cont)
+            done_cont = events_cont[-1]
+            self.assertEqual(done_cont["type"], "done")
+            self.assertEqual(done_cont["done_reason"], "stop")
+            self.assertFalse(done_cont["truncated"])
+            self.assertEqual(done_cont["assistant_message_id"], msg_id)
+
+            msgs = list(
+                db.execute(
+                    select(TopicMessage)
+                    .where(TopicMessage.conversation_id == conv.id)
+                    .order_by(TopicMessage.created_at.asc(), TopicMessage.id.asc())
+                ).scalars()
+            )
+            self.assertEqual(len(msgs), 2)
+            self.assertIn("First part of C++ explanation.", msgs[1].content)
+            self.assertIn("Second part completing the explanation.", msgs[1].content)
+
+            events_after_cont = db.execute(select(func.count()).select_from(LearningEvent)).scalar_one()
+            self.assertEqual(events_after_cont, events_before_cont)
+
+            # 3. Ownership / non-latest message rejected with 409
+            with self.assertRaises(HTTPException) as conflict_ctx:
+                post_conversation_message_continue_stream(
+                    conv.id,
+                    ChatMessageContinueRequest(message_id=msgs[0].id),  # user message, not latest assistant
+                    db=db,
+                    provider=cont_prov,  # type: ignore[arg-type]
+                )
+            self.assertEqual(conflict_ctx.exception.status_code, 409)
+
+            # 4. Long-chat trimming injects deterministic rolling summary without blocking event: done
+            with transaction_scope(db):
+                for i in range(10):
+                    db.add(
+                        TopicMessage(
+                            conversation_id=conv.id,
+                            role="user" if i % 2 == 0 else "assistant",
+                            content=f"Earlier turn {i}: " + ("detail " * 700),
+                        )
+                    )
+            trim_prov = _ReasonProvider(chunks=["Final answer using earlier summary."], reason="stop")
+            resp_trim = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="Summarize what we covered earlier"),
+                db=db,
+                provider=trim_prov,  # type: ignore[arg-type]
+            )
+            events_trim = _collect_sse_events(resp_trim)
+            self.assertEqual(events_trim[-1]["type"], "done")
+            self.assertFalse(events_trim[-1]["truncated"])
+            sent_system = trim_prov.requests[0].messages[0].content
+            self.assertIn("Earlier Conversation Summary:", sent_system)
+            summaries_count = db.execute(
+                select(func.count()).select_from(TopicConversationSummary).where(TopicConversationSummary.conversation_id == conv.id)
+            ).scalar_one()
+            self.assertGreaterEqual(summaries_count, 1)
 
 
 if __name__ == "__main__":

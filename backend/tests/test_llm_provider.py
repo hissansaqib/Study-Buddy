@@ -383,6 +383,56 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertEqual(emitted, "abcdefghij")
         self.assertTrue(s_cap)
 
+        # Adaptive output token budgets & done_reason callback
+        from app.services.llm_provider import resolve_chat_max_output_tokens
+
+        self.assertEqual(resolve_chat_max_output_tokens("concise", "explain pointers", 1024), 768)
+        self.assertEqual(resolve_chat_max_output_tokens("balanced", "explain pointers", 1024), 1536)
+        self.assertEqual(resolve_chat_max_output_tokens("detailed", "explain pointers", 1024), 2560)
+        self.assertEqual(
+            resolve_chat_max_output_tokens("detailed", "briefly explain pointers in 2 sentences", 1024),
+            640,
+        )
+        self.assertEqual(
+            resolve_chat_max_output_tokens("balanced", "explain pointers in detail with full code", 1024),
+            2304,
+        )
+        self.assertEqual(
+            resolve_chat_max_output_tokens("detailed", "explain pointers", 1024, is_continuation=True),
+            3072,
+        )
+
+        # done_reason propagation from Ollama NDJSON final chunk
+        reasons: list[str] = []
+
+        class _LengthDoneResponse:
+            def __iter__(self):
+                return iter(
+                    [
+                        json.dumps({"message": {"role": "assistant", "content": "Part"}, "done": False}).encode("utf-8") + b"\n",
+                        json.dumps({"message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "length"}).encode("utf-8") + b"\n",
+                    ]
+                )
+
+            def close(self) -> None:
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> None:
+                pass
+
+        list(
+            OllamaProvider(urlopen_fn=lambda req, timeout=None: _LengthDoneResponse()).chat_stream(
+                LLMChatRequest(
+                    messages=[LLMChatMessage(role="user", content="Hi")],
+                    on_done_reason=reasons.append,
+                )
+            )
+        )
+        self.assertEqual(reasons, ["length"])
+
         # Mid-stream cancellation closes response cleanly
         seen = 0
 

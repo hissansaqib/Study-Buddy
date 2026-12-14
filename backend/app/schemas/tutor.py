@@ -119,6 +119,12 @@ class ChatMessageCreateRequest(BaseModel):
     prerequisite_instruction: str | None = Field(default=None, max_length=600)
 
 
+class ChatMessageContinueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: str = Field(min_length=1, max_length=36)
+
+
 PrerequisiteResolveAction = Literal["teach_brief", "teach_detailed", "already_know", "skip"]
 
 

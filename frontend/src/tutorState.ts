@@ -110,6 +110,19 @@ export function formatTutorMessageWithCode(
   return trimmedMessage ? `${trimmedMessage}\n\n${fencedBlock}` : fencedBlock;
 }
 
+export function appendContinuationChunk(existingContent: string, chunk: string): string {
+  if (!chunk) return existingContent;
+  if (!existingContent) return chunk;
+  const base = existingContent;
+  const startsPunctOrBreak = /^[.,;:)\]}\r\n]/.test(chunk);
+  const endsSpaceOrTick = /[\s`]$/.test(base);
+  if (startsPunctOrBreak || endsSpaceOrTick) {
+    return `${base}${chunk}`;
+  }
+  const needsGap = /[A-Za-z0-9]$/.test(base) && /^[A-Za-z0-9#*]/.test(chunk);
+  return needsGap ? `${base} ${chunk}` : `${base}${chunk}`;
+}
+
 export function sortMessagesChronologically(messages: ChatMessageResponse[]): ChatMessageResponse[] {
   return [...messages].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }

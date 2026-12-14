@@ -434,6 +434,51 @@ def list_recent_messages(
     return rows
 
 
+def get_latest_message(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+) -> TopicMessage | None:
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    return db.execute(
+        select(TopicMessage)
+        .where(TopicMessage.conversation_id == conv.id)
+        .order_by(TopicMessage.created_at.desc(), TopicMessage.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def get_latest_summary(
+    db: Session,
+    *,
+    student_id: str,
+    conversation_id: str,
+) -> TopicConversationSummary | None:
+    conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    return db.execute(
+        select(TopicConversationSummary)
+        .where(TopicConversationSummary.conversation_id == conv.id)
+        .order_by(TopicConversationSummary.created_at.desc(), TopicConversationSummary.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def merge_continuation_text(existing: str, continuation: str) -> str:
+    """Append continuation text onto an existing assistant message cleanly."""
+    base = existing.rstrip()
+    add = continuation.lstrip("\r\n")
+    if not add:
+        return existing
+    if not base:
+        return add
+    if base.endswith((" ", "\t", "`")) or add.startswith((".", ",", ";", ":", ")", "]", "}", "\n")):
+        return f"{base}{add}"
+    if existing.endswith("\n"):
+        return f"{base}\n{add}"
+    return f"{base}\n\n{add}" if base.endswith((".", "!", "?", "```")) else f"{base} {add}"
+
+
 def delete_conversation_records_in_tx(db: Session, conv: TopicConversation) -> None:
     """Unlink dependent lectures/assessments and delete messages, summaries, and the conversation row inside an open tx."""
     db.execute(

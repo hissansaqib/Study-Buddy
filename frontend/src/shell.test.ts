@@ -5200,3 +5200,95 @@ test("Prompt 2: Unified Chat History filters, multi-tag pills, Assessments launc
   );
 });
 
+test("Continue generating: SSE done_reason/truncated parsing, streamContinueTutorMessage, and in-place append", async () => {
+  const { streamContinueTutorMessage, streamTutorMessage } = await import("./api/client.ts");
+  const { appendContinuationChunk } = await import("./tutorState.ts");
+
+  assert.equal(
+    appendContinuationChunk("Loops repeat code", "in C++ cleanly."),
+    "Loops repeat code in C++ cleanly.",
+  );
+  assert.equal(appendContinuationChunk("Hello", ", world!"), "Hello, world!");
+  assert.equal(appendContinuationChunk("```cpp\nint x = 0;", "\nreturn 0;\n```"), "```cpp\nint x = 0;\nreturn 0;\n```");
+
+  const encoder = new TextEncoder();
+  let capturedUrl = "";
+  let capturedBody = "";
+  const mockSseFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(url);
+    capturedBody = String(init?.body ?? "");
+    const payload =
+      'data: {"type":"token","text":"Part 1"}\n\n' +
+      'data: {"type":"done","message_id":"m1","assistant_message_id":"m1","conversation_id":"c1","done_reason":"length","truncated":true,"max_output_tokens":1536}\n\n';
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(payload));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    );
+  }) as typeof fetch;
+
+  let doneMeta: Record<string, unknown> | null = null;
+  await streamTutorMessage(
+    "http://127.0.0.1:8000",
+    "c1",
+    "Explain pointers in detail",
+    {
+      onToken: () => {},
+      onDone: (meta) => {
+        doneMeta = meta as Record<string, unknown>;
+      },
+      onError: () => {},
+    },
+    undefined,
+    mockSseFetch,
+  );
+  assert.equal(doneMeta?.done_reason, "length");
+  assert.equal(doneMeta?.truncated, true);
+  assert.equal(doneMeta?.assistant_message_id, "m1");
+
+  let contText = "Part 1";
+  let contMeta: Record<string, unknown> | null = null;
+  const mockContFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(url);
+    capturedBody = String(init?.body ?? "");
+    const payload =
+      'data: {"type":"token","text":"and Part 2."}\n\n' +
+      'data: {"type":"done","message_id":"m1","assistant_message_id":"m1","conversation_id":"c1","done_reason":"stop","truncated":false,"max_output_tokens":2304}\n\n';
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(payload));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "text/event-stream" } },
+    );
+  }) as typeof fetch;
+
+  await streamContinueTutorMessage(
+    "http://127.0.0.1:8000",
+    "c1",
+    "m1",
+    {
+      onToken: (t) => {
+        contText = appendContinuationChunk(contText, t);
+      },
+      onDone: (meta) => {
+        contMeta = meta as Record<string, unknown>;
+      },
+      onError: () => {},
+    },
+    undefined,
+    mockContFetch,
+  );
+  assert.equal(capturedUrl, "http://127.0.0.1:8000/api/tutor/conversations/c1/messages/continue/stream");
+  assert.equal(capturedBody, JSON.stringify({ message_id: "m1" }));
+  assert.equal(contText, "Part 1 and Part 2.");
+  assert.equal(contMeta?.truncated, false);
+  assert.equal(contMeta?.done_reason, "stop");
+});
+

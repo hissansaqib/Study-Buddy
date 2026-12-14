@@ -73,7 +73,63 @@ class LLMChatRequest:
     stop: Sequence[str] | None = None
     cancel_check: Callable[[], bool] | None = None
     register_abort: Callable[[Callable[[], None]], None] | None = None
+    on_done_reason: Callable[[str], None] | None = None
     response_format: Literal["json"] | dict[str, Any] | None = None
+
+
+@dataclass
+class StreamMetadata:
+    done_reason: str | None = None
+
+
+_BRIEF_CUES = (
+    "briefly",
+    "short answer",
+    "in 1 sentence",
+    "in 2 sentences",
+    "one line",
+    "tldr",
+    "tl;dr",
+    "quick summary",
+)
+
+_DEEP_CUES = (
+    "in detail",
+    "step by step",
+    "full code",
+    "complete code",
+    "complete program",
+    "explain thoroughly",
+    "deep dive",
+    "comprehensive",
+)
+
+
+def resolve_chat_max_output_tokens(
+    explanation_style: str | None,
+    user_message: str,
+    configured_default: int,
+    is_continuation: bool = False,
+) -> int:
+    """Resolve an adaptive num_predict token budget from Explanation Style and prompt cues."""
+    style = (explanation_style or "balanced").strip().lower()
+    if style == "concise":
+        base = 768
+    elif style == "detailed":
+        base = max(2560, configured_default)
+    else:
+        base = max(1536, configured_default)
+
+    upper_ceiling = min(4096, max(3072, configured_default))
+    lowered = (user_message or "").lower()
+
+    if not is_continuation and any(cue in lowered for cue in _BRIEF_CUES):
+        return max(128, min(base, 640))
+
+    if is_continuation or any(cue in lowered for cue in _DEEP_CUES):
+        return min(upper_ceiling, base + 768)
+
+    return min(upper_ceiling, base)
 
 
 @dataclass(frozen=True)
@@ -400,6 +456,14 @@ class OllamaProvider:
                         if isinstance(msg, dict) and isinstance(msg.get("content"), str) and msg["content"]:
                             yield msg["content"]
                         if chunk.get("done") is True:
+                            raw_reason = chunk.get("done_reason")
+                            reason = (
+                                raw_reason.strip().lower()
+                                if isinstance(raw_reason, str) and raw_reason.strip()
+                                else "stop"
+                            )
+                            if request.on_done_reason is not None:
+                                request.on_done_reason(reason)
                             break
                 finally:
                     if close_fn is not None:
@@ -425,7 +489,9 @@ class StreamOutputGuard:
         max_consecutive_blank_lines: int = 8,
         max_repeated_lines: int = 6,
     ) -> None:
-        self.max_chars = max_chars if max_chars is not None else max(6000, settings.ai_max_output_tokens * 8)
+        self.max_chars = (
+            max_chars if max_chars is not None else max(12_000, settings.ai_max_output_tokens * 6)
+        )
         self.max_consecutive_blank_lines = max_consecutive_blank_lines
         self.max_repeated_lines = max_repeated_lines
         self._total_chars = 0
@@ -484,6 +550,7 @@ async def iter_chat_stream_with_disconnect(
     http_request: Any | None = None,
     *,
     poll_interval: float = 0.25,
+    meta: StreamMetadata | None = None,
 ) -> AsyncIterator[str]:
     """Bridge synchronous provider.chat_stream() into async SSE with disconnect abort."""
     loop = asyncio.get_running_loop()
@@ -494,6 +561,7 @@ async def iter_chat_stream_with_disconnect(
 
     orig_cancel = request.cancel_check
     orig_register = request.register_abort
+    orig_done_reason = request.on_done_reason
 
     def _is_cancelled() -> bool:
         return cancel_event.is_set() or (orig_cancel() if orig_cancel is not None else False)
@@ -510,6 +578,12 @@ async def iter_chat_stream_with_disconnect(
             except Exception:
                 pass
 
+    def _on_done_reason(reason: str) -> None:
+        if meta is not None:
+            meta.done_reason = reason
+        if orig_done_reason is not None:
+            orig_done_reason(reason)
+
     def _trigger_abort() -> None:
         cancel_event.set()
         with abort_lock:
@@ -520,7 +594,12 @@ async def iter_chat_stream_with_disconnect(
             except Exception:
                 pass
 
-    bridged_request = replace(request, cancel_check=_is_cancelled, register_abort=_register_abort)
+    bridged_request = replace(
+        request,
+        cancel_check=_is_cancelled,
+        register_abort=_register_abort,
+        on_done_reason=_on_done_reason,
+    )
 
     def _worker() -> None:
         stream_iter: Iterator[str] | None = None
@@ -562,6 +641,8 @@ async def iter_chat_stream_with_disconnect(
                     return
                 yield str(payload)
             elif kind == "done":
+                if meta is not None and meta.done_reason is None:
+                    meta.done_reason = "stop"
                 return
             elif kind == "error":
                 raise payload

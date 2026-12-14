@@ -2,14 +2,14 @@ from datetime import datetime, timezone
 import json
 import re
 from typing import Annotated, Literal
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.ai import get_llm_provider
 from app.config import settings
-from app.db.session import get_db, transaction_scope
+from app.db.session import SessionLocal, get_db, transaction_scope
 from app.models.ai_tutor import (
     ConversationTag,
     GENERAL_CATEGORIES,
@@ -26,6 +26,7 @@ from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
 from app.schemas.learning_event import LearningEventCreate
 from app.schemas.tutor import (
+    ChatMessageContinueRequest,
     ChatMessageCreateRequest,
     ChatMessageResponse,
     ChatTurnResponse,
@@ -63,6 +64,7 @@ from app.services.ai_context import (
     estimate_tokens_conservative,
     format_profile_context_for_prompt,
     trim_chat_history_for_context,
+    trim_chat_history_with_summary,
 )
 from app.services.ai_diagnostics import log_ai_event
 from app.services.learning_event_service import record_learning_event
@@ -76,8 +78,10 @@ from app.services.llm_provider import (
     LLMProvider,
     LLMProviderError,
     LLMTimeoutError,
+    StreamMetadata,
     StreamOutputGuard,
     iter_chat_stream_with_disconnect,
+    resolve_chat_max_output_tokens,
 )
 from app.services.pdf_service import (
     PDF_EXCERPTS_MAX_CHARS,
@@ -102,11 +106,14 @@ from app.services.tutor_persistence import (
     create_conversation,
     delete_conversation,
     get_conversation,
+    get_latest_message,
+    get_latest_summary,
     list_conversations,
     list_generated_lectures,
     list_messages,
     list_recent_messages,
     list_tags_for_conversations,
+    merge_continuation_text,
     rename_conversation,
     save_generated_lecture,
     upsert_conversation_tag,
@@ -1042,11 +1049,84 @@ def _map_stream_error(exc: Exception) -> tuple[str, str]:
     return "provider_error", "Local AI generation failed."
 
 
+def _refresh_rolling_summary_background(
+    student_id: str,
+    conversation_id: str,
+    older_turns: list[tuple[str, str]],
+    existing_summary: str | None,
+) -> None:
+    """Cooperatively refresh TopicConversationSummary in the background without blocking SSE done."""
+    if not older_turns:
+        return
+    try:
+        lease = AdmissionLease(ai_admission, wait_seconds=0.0, background=True)
+    except AIAdmissionBusyError:
+        return
+
+    try:
+        transcript_lines = []
+        if existing_summary and existing_summary.strip():
+            transcript_lines.append(f"Previous summary: {existing_summary.strip()[:400]}")
+        for role, content in older_turns[-10:]:
+            snippet = re.sub(r"\s+", " ", content).strip()[:300]
+            if snippet:
+                transcript_lines.append(f"{role}: {snippet}")
+        if not transcript_lines:
+            return
+
+        from app.services.llm_provider import OllamaProvider
+
+        provider = OllamaProvider()
+        resp = provider.chat(
+            LLMChatRequest(
+                messages=[
+                    LLMChatMessage(
+                        role="system",
+                        content=(
+                            "Summarize the earlier programming conversation turns concisely in 3-5 bullet points "
+                            "(under 700 characters), preserving key concepts, code symbols, and student questions."
+                        ),
+                    ),
+                    LLMChatMessage(role="user", content="\n".join(transcript_lines)),
+                ],
+                temperature=0.2,
+                max_tokens=256,
+                timeout_seconds=25.0,
+                cancel_check=lambda: ai_admission.has_interactive_waiters(),
+            )
+        )
+        cleaned_summary = resp.text.strip()[:900]
+        if not cleaned_summary:
+            return
+        prov = AIProvenance(
+            task_family="summary_revision",
+            template_id="rolling_summary_bg",
+            template_version=1,
+            model=resp.model,
+            provider=resp.provider,
+            generated_at=datetime.now(timezone.utc),
+        )
+        with SessionLocal() as bg_db:
+            add_summary(
+                bg_db,
+                student_id=student_id,
+                conversation_id=conversation_id,
+                summary_text=cleaned_summary,
+                provenance=prov,
+            )
+    except Exception:
+        # Non-fatal: deterministic summary is already persisted if needed.
+        return
+    finally:
+        lease.release()
+
+
 @router.post("/conversations/{conversation_id}/messages/stream")
 def post_conversation_message_stream(
     conversation_id: str,
     payload: ChatMessageCreateRequest,
     request: Request = None,  # type: ignore[assignment]
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> StreamingResponse:
@@ -1185,34 +1265,65 @@ def post_conversation_message_stream(
             role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"
             prior_history.append(LLMChatMessage(role=role, content=row.content))
         latest_msg = LLMChatMessage(role="user", content=cleaned_msg)
-        chat_messages = trim_chat_history_for_context(
+        effective_max_tokens = resolve_chat_max_output_tokens(
+            style,
+            cleaned_msg,
+            settings.ai_max_output_tokens,
+            is_continuation=False,
+        )
+        latest_summary_row = get_latest_summary(db, student_id=student.id, conversation_id=conv.id)
+        existing_summary_text = latest_summary_row.summary_text if latest_summary_row is not None else None
+        total_msg_count = int(
+            db.execute(
+                select(func.count()).select_from(TopicMessage).where(TopicMessage.conversation_id == conv.id)
+            ).scalar_one()
+        )
+        chat_messages, trimmed_older, used_rolling_summary = trim_chat_history_with_summary(
             system_prompt,
             prior_history,
             latest_msg,
+            existing_summary=existing_summary_text,
             num_ctx=settings.ollama_num_ctx,
+            reserved_output_tokens=min(effective_max_tokens, 2048),
+        )
+        older_turns_for_bg: list[tuple[str, str]] = [
+            (m.role, m.content) for m in trimmed_older
+        ]
+        should_persist_det_summary = bool(used_rolling_summary and existing_summary_text is None)
+        should_refresh_bg_summary = bool(
+            background_tasks is not None and (trimmed_older or (total_msg_count >= 8 and existing_summary_text is None))
         )
 
         chat_req = LLMChatRequest(
             messages=chat_messages,
             num_ctx=settings.ollama_num_ctx,
-            max_tokens=settings.ai_max_output_tokens,
+            max_tokens=effective_max_tokens,
         )
         topic_slug_for_prov = topic.slug if topic else None
         conv_id = conv.id
+        student_id_for_bg = student.id
     except BaseException:
         lease.release()
         raise
 
     async def event_stream():
         chunks: list[str] = []
-        guard = StreamOutputGuard(max_chars=max(6000, settings.ai_max_output_tokens * 8))
+        guard = StreamOutputGuard(max_chars=max(12_000, effective_max_tokens * 6))
+        stream_meta = StreamMetadata()
+        guard_stopped = False
         try:
-            async for token in iter_chat_stream_with_disconnect(provider, chat_req, request):
+            async for token in iter_chat_stream_with_disconnect(
+                provider,
+                chat_req,
+                request,
+                meta=stream_meta,
+            ):
                 safe_token, should_stop = guard.feed(token)
                 if safe_token:
                     chunks.append(safe_token)
                     yield _sse_event({"type": "token", "text": safe_token})
                 if should_stop:
+                    guard_stopped = True
                     break
 
             if request is not None and await request.is_disconnected():
@@ -1313,6 +1424,37 @@ def post_conversation_message_stream(
                         ),
                     )
 
+            if should_persist_det_summary and used_rolling_summary:
+                det_prov = AIProvenance(
+                    task_family="summary_revision",
+                    template_id="rolling_summary_deterministic",
+                    template_version=1,
+                    model=model_name,
+                    provider=provider_name,
+                    generated_at=datetime.now(timezone.utc),
+                    topic_slug=topic_slug_for_prov,
+                )
+                add_summary(
+                    db,
+                    student_id=student_id_for_bg,
+                    conversation_id=conv_id,
+                    summary_text=used_rolling_summary,
+                    provenance=det_prov,
+                )
+
+            if should_refresh_bg_summary and background_tasks is not None:
+                bg_turns = older_turns_for_bg or [(m.role, m.content) for m in prior_history[:4]]
+                background_tasks.add_task(
+                    _refresh_rolling_summary_background,
+                    student_id_for_bg,
+                    conv_id,
+                    bg_turns,
+                    existing_summary_text,
+                )
+
+            final_done_reason = "guard_limit" if guard_stopped else (stream_meta.done_reason or "stop")
+            truncated = final_done_reason == "length"
+
             log_ai_event(
                 event="ai.tutor_stream_completed",
                 status_code="ok",
@@ -1321,7 +1463,17 @@ def post_conversation_message_stream(
                 template_id=tmpl.template_id,
                 template_version=tmpl.version,
             )
-            yield _sse_event({"type": "done", "message_id": asst_msg.id, "conversation_id": conv_id})
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "message_id": asst_msg.id,
+                    "assistant_message_id": asst_msg.id,
+                    "conversation_id": conv_id,
+                    "done_reason": final_done_reason,
+                    "truncated": truncated,
+                    "max_output_tokens": effective_max_tokens,
+                }
+            )
         except Exception as exc:
             err_code, err_msg = _map_stream_error(exc)
             log_ai_event(
@@ -1330,6 +1482,220 @@ def post_conversation_message_stream(
                 template_id=tmpl.template_id,
                 template_version=tmpl.version,
             )
+            yield _sse_event({"type": "error", "error_code": err_code, "message": err_msg})
+        finally:
+            lease.release()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/conversations/{conversation_id}/messages/continue/stream")
+def post_conversation_message_continue_stream(
+    conversation_id: str,
+    payload: ChatMessageContinueRequest,
+    request: Request = None,  # type: ignore[assignment]
+    db: Session = Depends(get_db),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> StreamingResponse:
+    student = _require_local_student(db)
+    try:
+        conv = get_conversation(db, student_id=student.id, conversation_id=conversation_id)
+    except TutorNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    latest_msg = get_latest_message(db, student_id=student.id, conversation_id=conv.id)
+    if latest_msg is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target message not found.")
+    if latest_msg.id != payload.message_id or latest_msg.role != "assistant":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only the latest assistant message can be continued in place.",
+        )
+
+    try:
+        lease = AdmissionLease(ai_admission, wait_seconds=settings.ai_interactive_wait_seconds)
+    except AIAdmissionBusyError as exc:
+        log_ai_event(
+            event="ai.tutor_continue_failed",
+            status_code="busy",
+            template_id="tutor_chat_system",
+            template_version=1,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error_code": "busy", "message": "Local AI runtime is busy with another request."},
+        ) from exc
+
+    try:
+        topic = (
+            db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
+            if conv.topic_id is not None
+            else None
+        )
+        stream_history_limit = PDF_MAX_HISTORY_TURNS if conv.pdf_document_id is not None else 16
+        recent_rows = list_recent_messages(
+            db,
+            student_id=student.id,
+            conversation_id=conv.id,
+            limit=stream_history_limit,
+        )
+        confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json)
+        custom_labels = _parse_json_list(conv.custom_concept_labels_json)
+        ctx = assemble_ai_context(
+            db,
+            context_type="conversation_response",
+            topic_slug=topic.slug if topic else None,
+            custom_topic_title=conv.custom_topic_title,
+            language_slug=conv.language_slug,
+            confirmed_concept_slugs=confirmed_concepts,
+            custom_concept_labels=custom_labels,
+            include_student_preferences=True,
+            include_learning_profile=True,
+            max_history_turns=stream_history_limit,
+            pdf_document_id=conv.pdf_document_id,
+        )
+        language = (
+            conv.language_slug
+            or (ctx.curriculum.language_slug if ctx.curriculum else None)
+            or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
+        )
+        difficulty = (
+            ctx.preferences.preferred_difficulty
+            if ctx.preferences
+            else (topic.difficulty_level if topic else "beginner")
+        )
+        style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
+        topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
+        profile_summary = format_profile_context_for_prompt(ctx)
+
+        prev_user_msg = next((r for r in reversed(recent_rows) if r.role == "user"), None)
+        prev_user_text = prev_user_msg.content if prev_user_msg is not None else topic_title
+
+        if conv.pdf_document_id is not None:
+            pdf_title, pdf_summary, pdf_excerpts = _build_pdf_grounding_vars(
+                db,
+                pdf_document_id=conv.pdf_document_id,
+                query_text=prev_user_text,
+                fallback_title=topic_title,
+            )
+            tmpl = prompt_registry.get("pdf_tutor_chat_system", version=1)
+            system_prompt = tmpl.render(
+                pdf_title=pdf_title,
+                language=language,
+                difficulty=difficulty,
+                explanation_style=style,
+                profile_context=profile_summary,
+                pdf_summary=pdf_summary,
+                pdf_excerpts=pdf_excerpts,
+            )
+        else:
+            tmpl = prompt_registry.get("tutor_chat_system", version=1)
+            system_prompt = tmpl.render(
+                topic_title=topic_title,
+                language=language,
+                difficulty=difficulty,
+                explanation_style=style,
+                profile_context=profile_summary,
+            )
+
+        seam_anchor = latest_msg.content[-400:]
+        continuation_directive = (
+            "CONTINUATION TASK: Your previous assistant reply stopped due to output length.\n"
+            "Continue seamlessly from the exact ending below WITHOUT repeating prior headings, paragraphs, "
+            "or already-written code lines.\n"
+            f"Exact ending of your previous reply:\n<<<\n{seam_anchor}\n>>>"
+        )
+        prior_history: list[LLMChatMessage] = []
+        for row in recent_rows:
+            role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"
+            prior_history.append(LLMChatMessage(role=role, content=row.content))
+
+        effective_max_tokens = resolve_chat_max_output_tokens(
+            style,
+            prev_user_text,
+            settings.ai_max_output_tokens,
+            is_continuation=True,
+        )
+        latest_summary_row = get_latest_summary(db, student_id=student.id, conversation_id=conv.id)
+        existing_summary_text = latest_summary_row.summary_text if latest_summary_row is not None else None
+        continue_prompt_msg = LLMChatMessage(role="user", content=continuation_directive)
+        chat_messages, _, _ = trim_chat_history_with_summary(
+            system_prompt,
+            prior_history,
+            continue_prompt_msg,
+            existing_summary=existing_summary_text,
+            num_ctx=settings.ollama_num_ctx,
+            reserved_output_tokens=min(effective_max_tokens, 2048),
+        )
+        chat_req = LLMChatRequest(
+            messages=chat_messages,
+            num_ctx=settings.ollama_num_ctx,
+            max_tokens=effective_max_tokens,
+        )
+        target_msg_id = latest_msg.id
+        conv_id = conv.id
+    except BaseException:
+        lease.release()
+        raise
+
+    async def event_stream():
+        chunks: list[str] = []
+        guard = StreamOutputGuard(max_chars=max(12_000, effective_max_tokens * 6))
+        stream_meta = StreamMetadata()
+        guard_stopped = False
+        try:
+            async for token in iter_chat_stream_with_disconnect(
+                provider,
+                chat_req,
+                request,
+                meta=stream_meta,
+            ):
+                safe_token, should_stop = guard.feed(token)
+                if safe_token:
+                    chunks.append(safe_token)
+                    yield _sse_event({"type": "token", "text": safe_token})
+                if should_stop:
+                    guard_stopped = True
+                    break
+
+            if request is not None and await request.is_disconnected():
+                return
+
+            cont_text = "".join(chunks)
+            if cont_text.strip():
+                with transaction_scope(db):
+                    msg_row = db.execute(
+                        select(TopicMessage).where(TopicMessage.id == target_msg_id)
+                    ).scalar_one_or_none()
+                    if msg_row is not None:
+                        msg_row.content = merge_continuation_text(msg_row.content, cont_text)
+                        conv_row = db.execute(
+                            select(TopicConversation).where(TopicConversation.id == conv_id)
+                        ).scalar_one_or_none()
+                        if conv_row is not None:
+                            conv_row.updated_at = utc_now()
+                        db.flush()
+
+            final_done_reason = "guard_limit" if guard_stopped else (stream_meta.done_reason or "stop")
+            truncated = final_done_reason == "length"
+
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "message_id": target_msg_id,
+                    "assistant_message_id": target_msg_id,
+                    "conversation_id": conv_id,
+                    "done_reason": final_done_reason,
+                    "truncated": truncated,
+                    "max_output_tokens": effective_max_tokens,
+                }
+            )
+        except Exception as exc:
+            err_code, err_msg = _map_stream_error(exc)
             yield _sse_event({"type": "error", "error_code": err_code, "message": err_msg})
         finally:
             lease.release()

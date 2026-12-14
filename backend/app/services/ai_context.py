@@ -1,5 +1,6 @@
 import json
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from sqlalchemy import or_, select
@@ -678,3 +679,79 @@ def trim_chat_history_for_context(
         used += cost
     kept_reversed.reverse()
     return [LLMChatMessage(role="system", content=system_prompt), *kept_reversed, latest_user_message]
+
+
+def build_deterministic_rolling_summary(
+    trimmed_messages: Sequence,
+    existing_summary: str | None = None,
+    *,
+    max_chars: int = 900,
+) -> str:
+    """Build a compact deterministic summary of trimmed older turns with zero LLM latency."""
+    lines: list[str] = []
+    if existing_summary and existing_summary.strip():
+        lines.append(existing_summary.strip()[:350])
+
+    for msg in trimmed_messages[-8:]:
+        role = getattr(msg, "role", "user")
+        content = re.sub(r"\s+", " ", str(getattr(msg, "content", "") or "")).strip()
+        if not content:
+            continue
+        prefix = "Student" if role == "user" else "Tutor"
+        snippet = content[:130] + ("..." if len(content) > 130 else "")
+        lines.append(f"- {prefix}: {snippet}")
+
+    combined = "\n".join(lines).strip()
+    if len(combined) > max_chars:
+        combined = combined[: max_chars - 3].rstrip() + "..."
+    return combined
+
+
+def trim_chat_history_with_summary(
+    system_prompt: str,
+    history_messages: Sequence,
+    latest_user_message,
+    *,
+    existing_summary: str | None = None,
+    num_ctx: int = 8192,
+    chars_per_token: float = 3.2,
+    reserved_output_tokens: int = 1024,
+) -> tuple[list, list, str | None]:
+    """Trim history to fit num_ctx and inject a rolling summary whenever older turns are trimmed."""
+    effective_reserved = min(max(256, reserved_output_tokens), 2048)
+    raw_trimmed = trim_chat_history_for_context(
+        system_prompt,
+        history_messages,
+        latest_user_message,
+        num_ctx=num_ctx,
+        chars_per_token=chars_per_token,
+        reserved_output_tokens=effective_reserved,
+    )
+    kept_count = max(0, len(raw_trimmed) - 2)
+    trimmed_older = list(history_messages[: max(0, len(history_messages) - kept_count)])
+
+    effective_summary: str | None = None
+    if trimmed_older:
+        effective_summary = (
+            existing_summary.strip()
+            if existing_summary and existing_summary.strip()
+            else build_deterministic_rolling_summary(trimmed_older)
+        )
+    elif existing_summary and existing_summary.strip() and len(history_messages) >= 8:
+        effective_summary = existing_summary.strip()
+
+    if not effective_summary:
+        return raw_trimmed, trimmed_older, None
+
+    augmented_system = f"{system_prompt}\n\nEarlier Conversation Summary:\n{effective_summary}"
+    final_messages = trim_chat_history_for_context(
+        augmented_system,
+        history_messages,
+        latest_user_message,
+        num_ctx=num_ctx,
+        chars_per_token=chars_per_token,
+        reserved_output_tokens=effective_reserved,
+    )
+    final_kept_count = max(0, len(final_messages) - 2)
+    final_trimmed_older = list(history_messages[: max(0, len(history_messages) - final_kept_count)])
+    return final_messages, final_trimmed_older, effective_summary

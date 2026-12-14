@@ -30,8 +30,10 @@ from app.services.llm_provider import (
     LLMModelUnavailableError,
     LLMProvider,
     LLMTimeoutError,
+    StreamMetadata,
     StreamOutputGuard,
     iter_chat_stream_with_disconnect,
+    resolve_chat_max_output_tokens,
 )
 from app.services.prompt_templates import prompt_registry
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
@@ -194,10 +196,16 @@ def temp_chat_reply_stream(
         for turn in payload.history[-16:]:
             chat_messages.append(LLMChatMessage(role=turn.role, content=turn.content.strip()))
         chat_messages.append(LLMChatMessage(role="user", content=cleaned_msg))
+        effective_max_tokens = resolve_chat_max_output_tokens(
+            style,
+            cleaned_msg,
+            settings.ai_max_output_tokens,
+            is_continuation=False,
+        )
         chat_req = LLMChatRequest(
             messages=chat_messages,
             num_ctx=settings.ollama_num_ctx,
-            max_tokens=settings.ai_max_output_tokens,
+            max_tokens=effective_max_tokens,
         )
     except BaseException:
         lease.release()
@@ -205,17 +213,33 @@ def temp_chat_reply_stream(
 
     async def event_stream():
         # Zero SQLite persistence and zero diagnostic logging for temporary chat.
-        guard = StreamOutputGuard(max_chars=max(6000, settings.ai_max_output_tokens * 8))
+        guard = StreamOutputGuard(max_chars=max(12_000, effective_max_tokens * 6))
+        stream_meta = StreamMetadata()
+        guard_stopped = False
         try:
-            async for token in iter_chat_stream_with_disconnect(provider, chat_req, request):
+            async for token in iter_chat_stream_with_disconnect(
+                provider,
+                chat_req,
+                request,
+                meta=stream_meta,
+            ):
                 safe_token, should_stop = guard.feed(token)
                 if safe_token:
                     yield _sse_event({"type": "token", "text": safe_token})
                 if should_stop:
+                    guard_stopped = True
                     break
             if request is not None and await request.is_disconnected():
                 return
-            yield _sse_event({"type": "done"})
+            final_done_reason = "guard_limit" if guard_stopped else (stream_meta.done_reason or "stop")
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "done_reason": final_done_reason,
+                    "truncated": final_done_reason == "length",
+                    "max_output_tokens": effective_max_tokens,
+                }
+            )
         except Exception as exc:
             err_code, err_msg = _map_temp_stream_error(exc)
             yield _sse_event({"type": "error", "error_code": err_code, "message": err_msg})

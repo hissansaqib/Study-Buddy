@@ -17,6 +17,7 @@ import {
   generateConversationRevision,
   listConversationMessages,
   retryPdfSummary,
+  streamContinueTutorMessage,
   streamTutorMessage,
   uploadPdf,
   type ChatMessageResponse,
@@ -38,6 +39,7 @@ import {
   type PdfWorkspaceViewMode,
 } from "../pdfHelpers.ts";
 import {
+  appendContinuationChunk,
   canOpenChatRevision,
   classifyTutorError,
   shouldCloseRevisionOnKey,
@@ -124,6 +126,7 @@ export function PdfWorkspacePage({
   const [inputError, setInputError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [truncatedMessageId, setTruncatedMessageId] = useState<string | null>(null);
 
   const [narrowTab, setNarrowTab] = useState<PdfNarrowTab>("pdf");
   const [containerWidth, setContainerWidth] = useState<number>(1200);
@@ -458,6 +461,7 @@ export function PdfWorkspacePage({
     stt.clearError();
     setActionError(null);
     setActivePdfError(null);
+    setTruncatedMessageId(null);
     setSummaryModalOpen(false);
     setRevisionOpen(false);
     setActivePdf(doc);
@@ -471,6 +475,7 @@ export function PdfWorkspacePage({
     chatAbortRef.current?.abort();
     chatAbortRef.current = null;
     setStreaming(false);
+    setTruncatedMessageId(null);
     setSummaryModalOpen(false);
     setRevisionOpen(false);
     setActivePdf(null);
@@ -540,6 +545,7 @@ export function PdfWorkspacePage({
     }
     setInputError(null);
     setStreamError(null);
+    setTruncatedMessageId(null);
 
     const userTempId = `pdf-u-${Date.now()}`;
     const asstTempId = `pdf-a-${Date.now()}`;
@@ -565,13 +571,15 @@ export function PdfWorkspacePage({
             );
           },
           onDone: (meta) => {
+            const finalId = meta.assistant_message_id ?? meta.message_id ?? asstTempId;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstTempId
-                  ? { ...m, id: meta.message_id ?? m.id, streaming: false }
+                  ? { ...m, id: finalId, streaming: false }
                   : m,
               ),
             );
+            setTruncatedMessageId(meta.truncated ? finalId : null);
           },
           onError: (err) => {
             setStreamError(err.message);
@@ -588,6 +596,58 @@ export function PdfWorkspacePage({
         setMessages((prev) =>
           prev.filter((m) => !(m.id === asstTempId && m.content.trim() === "")),
         );
+      }
+    } finally {
+      chatAbortRef.current = null;
+      setStreaming(false);
+      setMessages((prev) => prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
+    }
+  };
+
+  const handleContinueGenerating = async (messageId: string) => {
+    const convId = activePdf?.conversation_id;
+    if (!convId || streaming) return;
+    setStreamError(null);
+    setTruncatedMessageId(null);
+    setStreaming(true);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, streaming: true } : m)),
+    );
+
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+
+    try {
+      await streamContinueTutorMessage(
+        apiBase,
+        convId,
+        messageId,
+        {
+          onToken: (chunk) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === messageId
+                  ? { ...m, content: appendContinuationChunk(m.content, chunk) }
+                  : m,
+              ),
+            );
+          },
+          onDone: (meta) => {
+            const finalId = meta.assistant_message_id ?? meta.message_id ?? messageId;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === messageId ? { ...m, id: finalId, streaming: false } : m)),
+            );
+            setTruncatedMessageId(meta.truncated ? finalId : null);
+          },
+          onError: (err) => {
+            setStreamError(err.message);
+          },
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setStreamError(classifyTutorError(err).message);
       }
     } finally {
       chatAbortRef.current = null;
@@ -1253,6 +1313,23 @@ export function PdfWorkspacePage({
                         ) : (
                           <div className="chat-user-text">{msg.content}</div>
                         )}
+                        {msg.role === "assistant" &&
+                          !msg.streaming &&
+                          !streaming &&
+                          truncatedMessageId === msg.id && (
+                            <div className="tutor-continue-row">
+                              <span className="tutor-continue-caption">
+                                Response reached length limit
+                              </span>
+                              <button
+                                type="button"
+                                className="workspace-mini-btn tutor-continue-btn"
+                                onClick={() => void handleContinueGenerating(msg.id)}
+                              >
+                                Continue generating
+                              </button>
+                            </div>
+                          )}
                       </div>
                     </article>
                   ))}

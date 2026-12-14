@@ -1687,3 +1687,22 @@ Chronological, append-only record of implementation tasks.
 - **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 280 tests in 615.763s — OK (skipped=1)` (`279` passed, `1` skipped Windows symlink privilege check), including new tests in `test_llm_provider.py` and `test_chat_streaming.py`.
 - **Frontend Suite & Build (`frontend/`)**: `npm test` (`68/68` passing) and `npm run build` (`tsc -b && vite build`, `365` modules, `12.95s`) passed cleanly.
 - **Live Ollama (`qwen2.5-coder:3b`) Check (`%TEMP%\study_buddy_stream_verify`)**: `"explain basics of cpp"` streamed cleanly (`60.12s`, `823` tokens, `3,365` chars), emitted `done`, persisted the assistant message, and Ollama CPU dropped immediately to idle (`OLLAMA_CPU_DELTA_2S=0`).
+
+---
+
+## Adaptive Output Token Budgets, `done_reason` Continuation & Rolling Context Summaries (2026-12-14)
+
+### Summary of Changes
+- **Adaptive Output Token Budgets & `done_reason` (`backend/app/services/llm_provider.py`, `backend/app/api/tutor.py`, `backend/app/api/temp_chat.py`)**:
+  - Added `resolve_chat_max_output_tokens()` (`"concise"` `768`, `"balanced"` `1536`, `"detailed"` `2560`, brief cues `<= 640`, deep cues / continuation `+768` up to ceiling `3072`–`4096`) and dynamic `StreamOutputGuard` ceilings (`max(12_000, effective_max_tokens * 6)`).
+  - Captured Ollama's `done_reason` in `OllamaProvider.chat_stream()` and `iter_chat_stream_with_disconnect()` (`StreamMetadata`), propagating `done_reason`, `truncated` (`done_reason == "length"`), and `max_output_tokens` in SSE `done`.
+- **Seamless In-Place Continuation (`backend/app/schemas/tutor.py`, `backend/app/services/tutor_persistence.py`, `backend/app/api/tutor.py`)**:
+  - Added `POST /api/tutor/conversations/{conversation_id}/messages/continue/stream` (`ChatMessageContinueRequest`), validating ownership and latest-assistant target (`409` otherwise), resuming from the trailing ~400-char seam anchor, appending via `merge_continuation_text()` onto the existing `TopicMessage.content`, and emitting zero extra `tutor.subtopic.studied` events or Prerequisite Popup checks.
+- **Non-Blocking Rolling Context Retention (`backend/app/services/ai_context.py`, `backend/app/api/tutor.py`)**:
+  - Added `build_deterministic_rolling_summary()` and `trim_chat_history_with_summary()` injecting `"Earlier Conversation Summary:"` into the system prompt whenever older turns are trimmed inside `num_ctx=8192`, persisting deterministic summaries immediately when absent and scheduling cooperative `background=True` Ollama summary refreshes via `BackgroundTasks`.
+- **Frontend "Continue generating" UI (`frontend/src/api/client.ts`, `frontend/src/tutorState.ts`, `frontend/src/components/TutorPage.tsx`, `frontend/src/components/PdfWorkspacePage.tsx`, `frontend/src/index.css`)**:
+  - Extended `SseDoneMetadata` (`truncated`, `done_reason`, `assistant_message_id`, `max_output_tokens`), added `streamContinueTutorMessage()` and `appendContinuationChunk()`, and rendered **`Continue generating`** + `"Response reached length limit"` below truncated assistant bubbles in both AI Tutor and PDF Split-Screen Chat.
+
+### Verification
+- **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 281 tests in 538.239s — OK (skipped=1)` (`280` passed, `1` skipped Windows symlink privilege check), including new tests in `test_llm_provider.py` and `test_chat_streaming.py`.
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`69/69` passing in `shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `365` modules, `10.28s`) passed cleanly.

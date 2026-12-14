@@ -14,6 +14,7 @@ import {
   listConversations,
   renameConversation,
   resolveTutorPrerequisites,
+  streamContinueTutorMessage,
   streamTutorMessage,
   type ChatMessageResponse,
   type ConversationResponse,
@@ -25,6 +26,7 @@ import {
 } from "../api/client.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
 import {
+  appendContinuationChunk,
   buildTutorPrefillPrompt,
   canOpenChatRevision,
   classifyTutorError,
@@ -104,6 +106,7 @@ export function TutorPage({
   const [inputError, setInputError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [truncatedMessageId, setTruncatedMessageId] = useState<string | null>(null);
   const [checkingPrereq, setCheckingPrereq] = useState<boolean>(false);
   const [resolvingPrereq, setResolvingPrereq] = useState<boolean>(false);
   const [pendingPrereqPrompt, setPendingPrereqPrompt] = useState<{
@@ -186,6 +189,7 @@ export function TutorPage({
     setRevisionOpen(false);
     setRevisionError(null);
     setRevisionData(null);
+    setTruncatedMessageId(null);
     if (!activeConversationId) {
       setConversation(null);
       setMessages([]);
@@ -262,11 +266,13 @@ export function TutorPage({
     setInputError(null);
     setCodeDraft("");
     setCodeDrawerOpen(false);
+    setTruncatedMessageId(null);
     setRenaming(false);
     setRenameError(null);
     setRevisionOpen(false);
     setRevisionError(null);
     setRevisionData(null);
+    setTruncatedMessageId(null);
     setConversation(null);
     setMessages([]);
     onSelectConversation?.(null);
@@ -296,6 +302,7 @@ export function TutorPage({
     }
     setInputError(null);
     setStreamError(null);
+    setTruncatedMessageId(null);
 
     const userTempId = `u-${Date.now()}`;
     const asstTempId = `a-${Date.now()}`;
@@ -337,13 +344,15 @@ export function TutorPage({
             );
           },
           onDone: (meta) => {
+            const finalId = meta.assistant_message_id ?? meta.message_id ?? asstTempId;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstTempId
-                  ? { ...m, id: meta.message_id ?? m.id, streaming: false }
+                  ? { ...m, id: finalId, streaming: false }
                   : m,
               ),
             );
+            setTruncatedMessageId(meta.truncated ? finalId : null);
           },
           onError: (err) => {
             setStreamError(err.message);
@@ -362,6 +371,57 @@ export function TutorPage({
         setMessages((prev) =>
           prev.filter((m) => !(m.id === asstTempId && m.content.trim() === "")),
         );
+      }
+    } finally {
+      abortRef.current = null;
+      setStreaming(false);
+      setMessages((prev) => prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
+    }
+  };
+
+  const handleContinueGenerating = async (messageId: string) => {
+    if (!conversation || streaming || checkingPrereq || resolvingPrereq) return;
+    setStreamError(null);
+    setTruncatedMessageId(null);
+    setStreaming(true);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, streaming: true } : m)),
+    );
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await streamContinueTutorMessage(
+        apiBase,
+        conversation.id,
+        messageId,
+        {
+          onToken: (chunk) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === messageId
+                  ? { ...m, content: appendContinuationChunk(m.content, chunk) }
+                  : m,
+              ),
+            );
+          },
+          onDone: (meta) => {
+            const finalId = meta.assistant_message_id ?? meta.message_id ?? messageId;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === messageId ? { ...m, id: finalId, streaming: false } : m)),
+            );
+            setTruncatedMessageId(meta.truncated ? finalId : null);
+          },
+          onError: (err) => {
+            setStreamError(err.message);
+          },
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setStreamError(classifyTutorError(err).message);
       }
     } finally {
       abortRef.current = null;
@@ -654,6 +714,23 @@ export function TutorPage({
                 ) : (
                   <div className="chat-user-text">{msg.content}</div>
                 )}
+                {msg.role === "assistant" &&
+                  !msg.streaming &&
+                  !streaming &&
+                  truncatedMessageId === msg.id && (
+                    <div className="tutor-continue-row">
+                      <span className="tutor-continue-caption">
+                        Response reached length limit
+                      </span>
+                      <button
+                        type="button"
+                        className="workspace-mini-btn tutor-continue-btn"
+                        onClick={() => void handleContinueGenerating(msg.id)}
+                      >
+                        Continue generating
+                      </button>
+                    </div>
+                  )}
               </div>
             </article>
           ))}

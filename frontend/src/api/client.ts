@@ -845,9 +845,18 @@ export async function deleteConversation(
   );
 }
 
+export interface SseDoneMetadata {
+  message_id?: string;
+  assistant_message_id?: string;
+  conversation_id?: string;
+  done_reason?: string;
+  truncated?: boolean;
+  max_output_tokens?: number;
+}
+
 export interface SseStreamCallbacks {
   onToken: (text: string) => void;
-  onDone: (meta: { message_id?: string; conversation_id?: string }) => void;
+  onDone: (meta: SseDoneMetadata) => void;
   onError: (err: { error_code?: string; message: string }) => void;
 }
 
@@ -894,10 +903,23 @@ async function consumeSseResponse(
       callbacks.onToken(evt.text);
     } else if (type === "done") {
       doneCalled = true;
-      callbacks.onDone({
+      const doneMeta: SseDoneMetadata = {
         message_id: typeof evt.message_id === "string" ? evt.message_id : undefined,
         conversation_id: typeof evt.conversation_id === "string" ? evt.conversation_id : undefined,
-      });
+      };
+      if (typeof evt.assistant_message_id === "string") {
+        doneMeta.assistant_message_id = evt.assistant_message_id;
+      }
+      if (typeof evt.done_reason === "string") {
+        doneMeta.done_reason = evt.done_reason;
+      }
+      if (typeof evt.truncated === "boolean") {
+        doneMeta.truncated = evt.truncated;
+      }
+      if (typeof evt.max_output_tokens === "number") {
+        doneMeta.max_output_tokens = evt.max_output_tokens;
+      }
+      callbacks.onDone(doneMeta);
     } else if (type === "error") {
       doneCalled = true;
       callbacks.onError({
@@ -954,6 +976,24 @@ export async function streamTutorMessage(
   return consumeSseResponse(
     `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
     payload,
+    callbacks,
+    apiBase,
+    signal,
+    fetchFn,
+  );
+}
+
+export async function streamContinueTutorMessage(
+  apiBase: string,
+  conversationId: string,
+  messageId: string,
+  callbacks: SseStreamCallbacks,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  return consumeSseResponse(
+    `/api/tutor/conversations/${encodeURIComponent(conversationId)}/messages/continue/stream`,
+    { message_id: messageId },
     callbacks,
     apiBase,
     signal,
