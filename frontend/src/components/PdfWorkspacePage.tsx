@@ -136,11 +136,16 @@ export function PdfWorkspacePage({
 
   const resizeTextarea = useCallback(() => {
     const el = textareaRef.current;
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    }
+    if (!el) return;
+    el.style.height = "auto";
+    const next = Math.min(el.scrollHeight, 140);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden";
   }, []);
+
+  useEffect(() => {
+    resizeTextarea();
+  }, [input, resizeTextarea, viewMode]);
 
   const handleSttTextChange = useCallback(
     (nextText: string) => {
@@ -531,6 +536,7 @@ export function PdfWorkspacePage({
     setInput("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
+      textareaRef.current.style.overflowY = "hidden";
     }
     setInputError(null);
     setStreamError(null);

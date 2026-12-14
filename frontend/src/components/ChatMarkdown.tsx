@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { normalizeLatexDelimiters } from "../markdownHelpers.ts";
 
 interface ChatMarkdownProps {
   content: string;
@@ -43,10 +46,12 @@ function CodeBlock({ className, children }: { className?: string; children: Reac
 }
 
 export function ChatMarkdown({ content }: ChatMarkdownProps) {
+  const normalizedContent = normalizeLatexDelimiters(content);
   return (
     <div className="chat-markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
         components={{
           pre({ children }) {
             return <>{children}</>;
@@ -65,7 +70,7 @@ export function ChatMarkdown({ content }: ChatMarkdownProps) {
           },
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );

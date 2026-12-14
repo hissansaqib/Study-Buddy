@@ -1459,3 +1459,25 @@ Chronological, append-only record of implementation tasks.
 - Full backend suite (`python -m unittest discover -s tests -v`): `254` tests ran (`252` passed, `1` skipped Windows symlink privilege check, `1` pre-existing `test_tutor_persistence.test_02_conversations_messages_summaries_lectures_and_ownership` Windows sub-millisecond timestamp tiebreaker flake which passed `6/6` alongside `test_health_api`).
 - Frontend tests & production build: `npm test` (`63/63` passing in `frontend/src/shell.test.ts`); `npm run build` (`tsc -b && vite build`, `335` modules) succeeded cleanly.
 - Note: Interactive browser microphone capture (`getUserMedia` / `AudioWorkletNode`) was not executed in this headless session.
+
+
+---
+
+## Offline LaTeX Math Rendering, Composer Scrollbar Fix & AI Admission Refinement (2026-12-14)
+
+### Summary of Changes
+- **Offline LaTeX Math Rendering (`frontend/package.json`, `frontend/package-lock.json`, `frontend/src/main.tsx`, `frontend/src/markdownHelpers.ts`, `frontend/src/components/ChatMarkdown.tsx`, `frontend/src/index.css`, `backend/app/services/prompt_templates.py`)**:
+  - Installed `remark-math`, `rehype-katex`, and `katex` into `frontend/` (offline-bundled with KaTeX `.woff2`/`.woff`/`.ttf` font assets via Vite) and imported `katex/dist/katex.min.css` once in `frontend/src/main.tsx`.
+  - Created `frontend/src/markdownHelpers.ts` exporting `normalizeLatexDelimiters()` with a code-aware scanner that leaves fenced code blocks (` ``` ` / ` ~~~ `) and inline code spans untouched while normalizing `\[...\]` -> `$$...$$`, `\(...\)` -> `$...$`, and unambiguous raw `[...]` math containing explicit LaTeX commands (`\times`, `\approx`, `\frac`, `\sqrt`, `\sum`, `\cdot`, `\leq`, `\geq`, `\neq`, `\infty`, `\pm`), without altering Markdown links, images, or array indexing (`arr[i]`).
+  - Wired `remarkPlugins={[remarkGfm, remarkMath]}` and `rehypePlugins={[rehypeKatex]}` into `ChatMarkdown.tsx`, styled `.chat-markdown .katex-display` (`overflow-x: auto; overflow-y: hidden; max-width: 100%;`) and `.chat-markdown .katex` in `frontend/src/index.css`, and added `$ ... $` / `$$ ... $$` formatting guidance to `tutor_chat_system` and `temp_chat_system` in `prompt_templates.py`.
+- **Chat Composer Scrollbar Fix (`frontend/src/index.css`, `frontend/src/components/TutorPage.tsx`, `frontend/src/components/PdfWorkspacePage.tsx`, `frontend/src/components/TempChatPage.tsx`)**:
+  - Added `overflow-y: hidden; box-sizing: border-box;` alongside `resize: none;` on `.tutor-composer-textarea, .temp-chat-textarea`, and standardized auto-resize (`140px` cap, toggling `overflowY` to `"auto"` only when `scrollHeight > 140`, resetting to compact single-line height on send/clear) across AI Tutor, PDF Split Chat, and Temporary Chat while preserving `MicDictateButton` and `Send`/`Stop` alignment.
+- **AI Admission Control Refinement (`backend/app/config.py`, `.env.example`, `backend/app/services/ai_admission.py`, `backend/app/services/pdf_service.py`, `backend/app/api/tutor.py`, `backend/app/api/temp_chat.py`)**:
+  - Added `ai_max_concurrent: int = 1` (`1..4`, `STUDY_BUDDY_AI_MAX_CONCURRENT`) and `ai_interactive_wait_seconds: float = 4.0` (`0.0..15.0`, `STUDY_BUDDY_AI_INTERACTIVE_WAIT_SECONDS`) to `Settings` and documented them in `.env.example` (keeping safe default `1` and documenting `2` + `OLLAMA_NUM_PARALLEL=2` strictly as an optional override for higher-RAM machines).
+  - Updated `AIAdmissionController` with `threading.Condition` support for `background: bool = False` and `wait_seconds: float = 0.0` (interactive requests wait briefly before raising `AIAdmissionBusyError`; background requests acquire only when `active_count == 0` and `interactive_waiters == 0`).
+  - Wired `background=True` into `pdf_service.py` summarization and `wait_seconds=settings.ai_interactive_wait_seconds` into `tutor.py` and `temp_chat.py` streaming routes (also removing a duplicate `temp_chat_reply_stream` definition in `temp_chat.py`).
+
+### Verification
+- `frontend/src/shell.test.ts`: `64/64` passing (including `normalizeLatexDelimiters` tests for `\[...\]`, `\(...\)`, raw LaTeX-command brackets, untouched fenced/inline code, and untouched links/`arr[i]`).
+- `npm run build` (`tsc -b && vite build`): succeeded cleanly (`362` modules, KaTeX font/CSS assets bundled in `dist/assets/`).
+- `python -m unittest discover -s tests -v` (from `backend/`): `257` tests ran (`256` passed, `1` skipped Windows symlink privilege check), including `test_ai_admission.py` (`5/5` passing).

@@ -820,7 +820,7 @@ def post_conversation_message_stream(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
     try:
-        lease = AdmissionLease(ai_admission)
+        lease = AdmissionLease(ai_admission, wait_seconds=settings.ai_interactive_wait_seconds)
     except AIAdmissionBusyError as exc:
         log_ai_event(
             event="ai.tutor_stream_failed",

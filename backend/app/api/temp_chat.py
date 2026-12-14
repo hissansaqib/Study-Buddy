@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.ai import get_llm_provider
+from app.config import settings
 from app.db.session import get_db
 from app.models.curriculum import Topic
 from app.models.student import Student
@@ -148,7 +149,7 @@ def temp_chat_reply_stream(
 
     topic = _resolve_optional_topic(db, payload.topic_slug)
     try:
-        lease = AdmissionLease(ai_admission)
+        lease = AdmissionLease(ai_admission, wait_seconds=settings.ai_interactive_wait_seconds)
     except AIAdmissionBusyError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -241,103 +242,6 @@ def temp_chat_extract_insights(
             status_code=exc.status_code,
             detail={"error_code": exc.error_code, "message": exc.message},
         ) from exc
-
-
-def _sse_event(payload: dict[str, object]) -> str:
-    return f"data: {json.dumps(payload)}\n\n"
-
-
-def _map_temp_stream_error(exc: Exception) -> tuple[str, str]:
-    if isinstance(exc, LLMCancelledError):
-        return "cancelled", "Local AI request was cancelled."
-    if isinstance(exc, LLMTimeoutError):
-        return "timeout", "Local AI request timed out."
-    if isinstance(exc, LLMModelUnavailableError):
-        return "model_missing", "Configured local model is not installed."
-    if isinstance(exc, LLMConnectionError):
-        return "runtime_unavailable", "Local AI runtime is unreachable."
-    if isinstance(exc, LLMMalformedResponseError):
-        return "malformed_response", "Local AI runtime returned a malformed response."
-    return "provider_error", "Local AI generation failed."
-
-
-@router.post("/reply/stream")
-def temp_chat_reply_stream(
-    payload: TempChatReplyRequest,
-    db: Session = Depends(get_db),
-    provider: LLMProvider = Depends(get_llm_provider),
-) -> StreamingResponse:
-    _require_local_student(db)
-    cleaned_msg = payload.message.strip()
-    if not cleaned_msg:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Message content cannot be empty.")
-
-    topic = _resolve_optional_topic(db, payload.topic_slug)
-    try:
-        lease = AdmissionLease(ai_admission)
-    except AIAdmissionBusyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"error_code": "busy", "message": "Local AI runtime is busy with another request."},
-        ) from exc
-
-    try:
-        ctx = assemble_ai_context(
-            db,
-            context_type="conversation_response",
-            topic_slug=topic.slug if topic else None,
-            custom_topic_title=payload.topic_title if topic is None else None,
-            language_slug=payload.language_slug,
-            include_student_preferences=True,
-        )
-        language = (
-            payload.language_slug
-            or (ctx.curriculum.language_slug if ctx.curriculum else None)
-            or (ctx.preferences.preferred_language if ctx.preferences else "language-neutral")
-        )
-        difficulty = (
-            ctx.preferences.preferred_difficulty
-            if ctx.preferences
-            else (topic.difficulty_level if topic else "beginner")
-        )
-        style = ctx.preferences.preferred_explanation_style if ctx.preferences else "balanced"
-        effective_topic_title = _resolve_effective_topic_title(topic, payload.topic_title)
-
-        tmpl = prompt_registry.get("temp_chat_system", version=1)
-        system_prompt = tmpl.render(
-            topic_title=effective_topic_title,
-            language=language,
-            difficulty=difficulty,
-            explanation_style=style,
-        )
-
-        # Bound in-memory history to last 16 turns, then append current user message.
-        chat_messages: list[LLMChatMessage] = [LLMChatMessage(role="system", content=system_prompt)]
-        for turn in payload.history[-16:]:
-            chat_messages.append(LLMChatMessage(role=turn.role, content=turn.content.strip()))
-        chat_messages.append(LLMChatMessage(role="user", content=cleaned_msg))
-        chat_req = LLMChatRequest(messages=chat_messages)
-    except BaseException:
-        lease.release()
-        raise
-
-    async def event_stream():
-        # Zero SQLite persistence and zero diagnostic logging for temporary chat.
-        try:
-            for token in provider.chat_stream(chat_req):
-                yield _sse_event({"type": "token", "text": token})
-            yield _sse_event({"type": "done"})
-        except Exception as exc:
-            err_code, err_msg = _map_temp_stream_error(exc)
-            yield _sse_event({"type": "error", "error_code": err_code, "message": err_msg})
-        finally:
-            lease.release()
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
 
 
 @router.post("/approve-insights", response_model=LearningEventResponse, status_code=status.HTTP_201_CREATED)

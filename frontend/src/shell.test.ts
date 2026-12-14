@@ -4366,3 +4366,57 @@ test("STT helpers build WebSocket URL, merge editable transcripts, downsample PC
   assert.ok(formatMicrophoneError({ name: "NotFoundError" }).includes("No microphone"));
   assert.ok(formatMicrophoneError({ name: "NotReadableError" }).includes("in use"));
 });
+
+test("normalizeLatexDelimiters converts math delimiters while preserving code, links, and indexing", async () => {
+  const { normalizeLatexDelimiters } = await import("./markdownHelpers.ts");
+
+  // 1. Escaped display \[ ... \] (single-line and multi-line) -> $$ ... $$
+  assert.equal(normalizeLatexDelimiters(String.raw`\[x^2 + y^2 = z^2\]`), "$$x^2 + y^2 = z^2$$");
+  assert.equal(
+    normalizeLatexDelimiters("\\[\na = \\frac{1}{2} \\\\\nb = 2\n\\]"),
+    "$$\na = \\frac{1}{2} \\\\\nb = 2\n$$",
+  );
+
+  // 2. Escaped inline \( ... \) -> $ ... $
+  assert.equal(
+    normalizeLatexDelimiters(String.raw`The value is \(a \times b\) here.`),
+    "The value is $a \\times b$ here.",
+  );
+
+  // 3. Raw bracketed LaTeX math with explicit LaTeX commands
+  assert.equal(
+    normalizeLatexDelimiters(String.raw`[a \times b \approx \frac{c}{d}]`),
+    "$$a \\times b \\approx \\frac{c}{d}$$",
+  );
+  assert.equal(
+    normalizeLatexDelimiters(String.raw`Compute [\sqrt{x} + \sum_{i=1}^n i \cdot 2 \leq \infty \pm 1] inline.`),
+    "Compute $\\sqrt{x} + \\sum_{i=1}^n i \\cdot 2 \\leq \\infty \\pm 1$ inline.",
+  );
+  assert.equal(
+    normalizeLatexDelimiters(String.raw`Check [a \geq b \neq c] now.`),
+    "Check $a \\geq b \\neq c$ now.",
+  );
+
+  // 4. Untouched fenced code blocks (``` and ~~~) and inline code
+  const fenced = [
+    "```python",
+    String.raw`expr = "\[a \times b\] and \(c + d\) and [x \frac{1}{2}]"`,
+    "arr[i] = grid[r][c]",
+    "```",
+    "~~~cpp",
+    String.raw`// \[keep me\] \(keep me\)`,
+    "~~~",
+    "Inline `\\[x \\times y\\]` and ``\\(a + b\\)`` stay literal.",
+  ].join("\n");
+  assert.equal(normalizeLatexDelimiters(fenced), fenced);
+
+  // 5. Untouched Markdown links, reference links, images, and array indexing
+  const untouched = [
+    "[Click here](https://example.com/a\\timesb)",
+    "[Ref link][ref-id]",
+    "![Alt text](image.png)",
+    "Use arr[i] and matrix[row][col] and items[0].",
+    "Plain brackets [note without math] stay unchanged.",
+  ].join("\n");
+  assert.equal(normalizeLatexDelimiters(untouched), untouched);
+});

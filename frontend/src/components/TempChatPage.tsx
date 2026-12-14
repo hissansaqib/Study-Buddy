@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -67,6 +68,20 @@ export function TempChatPage({
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const resizeTextarea = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const next = Math.min(el.scrollHeight, 140);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden";
+  }, []);
+
+  useEffect(() => {
+    resizeTextarea();
+  }, [input, resizeTextarea]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -83,6 +98,11 @@ export function TempChatPage({
     abortRef.current = null;
     setStreaming(false);
     setMessages([]);
+    setInput("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.overflowY = "hidden";
+    }
     setStreamError(null);
     setInputError(null);
   };
@@ -113,6 +133,10 @@ export function TempChatPage({
     const userMsgId = `tmp-u-${Date.now()}`;
     const asstMsgId = `tmp-a-${Date.now()}`;
     setInput("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.overflowY = "hidden";
+    }
     setInputError(null);
     setStreamError(null);
     setMessages((prev) => [
@@ -233,14 +257,16 @@ export function TempChatPage({
             Temporary Chat Message
           </label>
           <textarea
+            ref={textareaRef}
             id="workspace-temp-chat-message"
             name="temp_chat_message"
             className="temp-chat-textarea"
-            rows={2}
+            rows={1}
             value={input}
             onChange={(e) => {
               setInput(e.target.value);
               if (inputError) setInputError(null);
+              resizeTextarea();
             }}
             onKeyDown={handleKeyDown}
             placeholder="Ask a quick question... (Enter to send)"

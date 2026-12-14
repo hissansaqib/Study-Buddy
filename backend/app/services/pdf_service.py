@@ -874,10 +874,10 @@ def _group_chunks_into_segments(
 
 
 def _acquire_admission_lease_with_yield(retry_delay_seconds: float) -> AdmissionLease | None:
-    """Acquire AdmissionLease with up to 2 short yields so interactive chat is never starved."""
+    """Acquire background AdmissionLease with up to 2 short yields so interactive chat is never starved."""
     for attempt in range(3):
         try:
-            return AdmissionLease(ai_admission)
+            return AdmissionLease(ai_admission, background=True)
         except AIAdmissionBusyError:
             if attempt < 2 and retry_delay_seconds > 0:
                 time.sleep(retry_delay_seconds)
