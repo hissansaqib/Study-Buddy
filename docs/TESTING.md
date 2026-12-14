@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-14` (`0014_curriculum_mastery_engine` + Mastery Roadmap & Circular Rings)
+**Last Updated:** `2026-12-14` (`0015_conversation_tags_and_categories`, Unified Chat History, Resilient Quizzes & Live E2E Gate)
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`
@@ -368,3 +368,16 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Adaptive Assessments, Grand Language Quiz & Partial Logic Credit (`194abfc`):** `test_adaptive_and_grand_assessments.py` (`3/3` passing: 15-question Grand Quiz per-item subtopic attribution, adaptive `beginner→intermediate→advanced` progression, Podman `compile_error`/Python `SyntaxError` bounded `<= 0.65` partial logic credit + `0%` Ollama fallback + `0%` on `draft_unexecuted`); `65/65` frontend tests + `tsc -b && vite build`.
 - **Prerequisite Check Modal & Cascading Chat History (`46c141b`):** `test_prerequisite_popup.py` (`3/3` passing: unmet detection, resolved/same-topic/PDF exclusion, `>= 45%` cross-language exemption, `"already_know"` `15%` credit, `"skip"` `0%`, `"teach_brief"`/`"teach_detailed"` stream prompt injection); `272` backend tests (`271` passed, `1` skipped); `66/66` frontend tests + `tsc -b && vite build`.
 - **Circular-Ring Analytics Roadmap & Final Docs Reconciliation:** Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 272 tests in 458.603s — OK (skipped=1)` (`271` passed, `1` skipped Windows symlink privilege check); frontend `npm test` (`67/67` passing in `frontend/src/shell.test.ts`, verifying `CircularProgressRing` clamping/colors, `fetchCurriculumRoadmap`/`fetchLanguageRoadmap`, `E`/`M`/`H` tier indicators, prerequisite met/unmet threshold, and `Study`/`Quiz`/`Code`/`Grand Quiz` handoffs) and `npm run build` (`tsc -b && vite build`, `365` modules, `11.11s`) passed.
+
+### `0015` Multi-Tag Classifier, Frontend Polish & Live E2E Verification Gate (`2026-12-14`)
+- **Residual-File Audit:** Static reference scan across `backend/app/`, `frontend/src/`, `tests/`, and `docs/` found `0` unreferenced backend files and `6` legacy frontend components (`ConversationHeaderExtras.tsx`, `CrossLanguagePage.tsx`, `HintPanel.tsx`, `RecommendationsPage.tsx`, `RevisionPage.tsx`, `TopicsPage.tsx`) with 0 runtime imports in `App.tsx` but active references in `docs/` (preserved intact per safety gate).
+- **Frontend Suite & Build:** `npm test` (`68/68` passing in `frontend/src/shell.test.ts`, covering unified Chat History `concept_slug`/`general_category` filters, multi-tag pills, streamlined Assessments `8`/`12` & `240s` timeout, `formatRecurringPatternLabel()`, and `16,000`-char `+ Paste Code` formatting) and `npm run build` (`tsc -b && vite build`, `365` modules, `12.37s`) passed cleanly.
+- **Backend Suite:** `python -m unittest discover -s tests -v` (in `backend/`): `Ran 278 tests in 643.044s — OK (skipped=1)` (`277` passed, `1` skipped Windows symlink privilege check).
+- **Live End-to-End Verification (`%TEMP%\study_buddy_verify_final`, live FastAPI + Vite + Ollama `qwen2.5-coder:3b`):**
+  1. **Prerequisite Popup + Language Sync:** `"teach data structures in cpp"` (with workspace `python`) resolved to `cpp` / `cpp-dsa-core`, `check-prerequisites` returned `should_prompt=True` (`2` unmet prerequisites), `"already_know"` credited `15.0%` prerequisite theory, and streaming study credited `10.0%` on `cpp-dsa-core`.
+  2. **Multi-Tag & Unified Filtering:** Multi-turn C++ loop chat tagged `cpp-for-loops`, `cpp-while-loops`, and `cpp-do-while-loops` (`10.0%` each in `/api/analytics/roadmap/cpp`) and matched both `concept_slug=concept-loops-and-iteration` and `language_slug=cpp&subtopic_slug=cpp-for-loops`.
+  3. **General Lab Category:** Out-of-curriculum SQL `INNER JOIN`/`GROUP BY` lab prompt classified as `Databases & SQL` with `overall_mastery_percent` (`1.1%`) unchanged.
+  4. **Long Code Paste:** `8,998`-char (~140-line) C++ program accepted without truncation and streamed a `2,693`-char grounded explanation.
+  5. **Resilient Quizzes + Analytics Sync:** Generated and completed a `cpp-for-loops` MCQ quiz (`2` valid items, zero `AI_INVALID_QUESTION` failures, raising `cpp` `assessment_avg` to `0.1% > 0%`) and an `8`-question `cpp` Grand Language Quiz (`6` valid items, zero `AI_INVALID_QUESTION` failures).
+  6. **SPA Route Smoke Check:** `/`, `/assessments`, `/chat-history`, `/analytics`, and `/settings` all returned HTTP `200` with `<div id="root">`.
+- **Active DB Integrity:** Pre- and post-verification read-only snapshot of `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` confirmed byte-for-byte unchanged (`937,984` bytes, SHA-256 `800F6328C8A19DCDAD146B2C0AACA0D47DB567087C9ECB28AA4471F3A7152615`).

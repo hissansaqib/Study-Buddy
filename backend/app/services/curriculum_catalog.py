@@ -198,7 +198,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("//", "**", "%", "and", "or", "not", "comparison"),
+                keywords=("//", "**", "%", "logical operator", "boolean operator", "comparison"),
             ),
             SubtopicSpec(
                 "py-if-elif-else-truthiness",
@@ -471,7 +471,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-error-handling-and-io",
-                keywords=("open()", "with", "pathlib", "read", "write"),
+                keywords=("open()", "with open", "context manager", "pathlib", "file read", "file write"),
             ),
             SubtopicSpec(
                 "py-modules-packages-venvs",

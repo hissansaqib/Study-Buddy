@@ -1640,3 +1640,27 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - Frontend unit tests (`npm test` in `frontend/`): `68/68` passing in `frontend/src/shell.test.ts`.
 - Production build (`npm run build` in `frontend/`): `tsc -b && vite build` passed cleanly (`365` modules, `5.59s`).
+
+---
+
+## Residual-File Audit, Live E2E Cross-Tab Verification & Documentation Reconciliation (2026-12-14)
+
+### Summary of Changes
+- **Stop-Word Keyword Hardening (`backend/app/services/curriculum_catalog.py`)**:
+  - Replaced bare English stop-words (`"with"`, `"and"`, `"or"`, `"not"`) in `py-file-io-with-context` and `py-operators-expressions` with specific multi-word phrases (`"with open"`, `"context manager"`, `"file read"`, `"file write"`, `"logical operator"`, `"boolean operator"`) so out-of-curriculum SQL/lab prompts are not misclassified into Python File I/O.
+- **Residual-File Audit**:
+  - Audited `backend/app/` (`0` unreferenced files) and `frontend/src/` (`0` completely unreferenced files; `6` legacy page components `ConversationHeaderExtras.tsx`, `CrossLanguagePage.tsx`, `HintPanel.tsx`, `RecommendationsPage.tsx`, `RevisionPage.tsx`, and `TopicsPage.tsx` have 0 runtime imports in `App.tsx` but remain referenced in `docs/` and were preserved intact per safety rules).
+- **Documentation Reconciliation (`docs/ARCHITECTURE.md`, `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, `docs/IMPLEMENTATION_LOG.md`)**:
+  - Reconciled all docs to reflect `0015_conversation_tags_and_categories`, multi-tag classification, 6 fixed general categories, JSON-Schema micro-batch resilient quizzes (`8`/`12` Grand Quiz), `16,000`-char code paste + `+ Paste Code` drawer, dark-mode `<select>` contrast, humanized Analytics mistake labels, clean Settings, and verified test/E2E results.
+
+### Verification
+- **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 278 tests in 643.044s — OK (skipped=1)` (`277` passed, `1` skipped Windows symlink privilege check).
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`68/68` passing) and `npm run build` (`tsc -b && vite build`, `365` modules, `12.37s`) passed cleanly.
+- **Live End-to-End Cross-Tab Verification (`%TEMP%\study_buddy_verify_final`, live FastAPI + Vite + Ollama `qwen2.5-coder:3b`)**:
+  - Scenario 1 (Prerequisite Popup + Language Sync): `"teach data structures in cpp"` resolved to `cpp` / `cpp-dsa-core`, `should_prompt=True` (`2` unmet prerequisites), `"already_know"` credited `15.0%`, streaming study credited `10.0%` on `cpp-dsa-core`.
+  - Scenario 2 (Multi-Tag & Unified Filtering): Multi-turn C++ loop chat tagged `cpp-for-loops`, `cpp-while-loops`, `cpp-do-while-loops` (`10.0%` each) and matched both `concept_slug=concept-loops-and-iteration` and `language_slug=cpp&subtopic_slug=cpp-for-loops`.
+  - Scenario 3 (General Lab Category): SQL `INNER JOIN` / `GROUP BY` lab prompt classified as `Databases & SQL` with `overall_mastery_percent` (`1.1%`) unchanged.
+  - Scenario 4 (Long Code Paste): `8,998`-char C++ program accepted without truncation and streamed a `2,693`-char grounded explanation.
+  - Scenario 5 (Resilient Quizzes + Analytics Sync): `cpp-for-loops` MCQ quiz (`2` items, zero `AI_INVALID_QUESTION`) raised C++ `assessment_avg` to `0.1% > 0%`; `8`-question C++ Grand Language Quiz generated `6` valid items with zero `AI_INVALID_QUESTION` errors.
+  - Scenario 6 (SPA Routes): `/`, `/assessments`, `/chat-history`, `/analytics`, `/settings` all returned HTTP `200` with `<div id="root">`.
+- **Active DB Integrity**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified unchanged before and after (`937,984` bytes, SHA-256 `800F6328C8A19DCDAD146B2C0AACA0D47DB567087C9ECB28AA4471F3A7152615`); `%TEMP%\study_buddy_verify_final` deleted.
