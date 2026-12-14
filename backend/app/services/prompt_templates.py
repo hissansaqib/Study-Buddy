@@ -394,3 +394,82 @@ prompt_registry.register(
         ),
     )
 )
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="pdf_summary_segment",
+        version=1,
+        description="Summarize one ~10k-char segment of an uploaded PDF document.",
+        template_text=(
+            "You are Study Buddy, a local programming study assistant.\n"
+            "Document Title: {title} (Part {part_number} of {total_parts})\n"
+            "Extract the key concepts, definitions, syntax/code rules, and formulas from this excerpt.\n"
+            "Rules:\n"
+            "- Stay strictly grounded in the excerpt below; do not invent facts.\n"
+            "- Keep your notes concise (bullet points, max 700 characters).\n\n"
+            "Excerpt:\n{segment_text}"
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="pdf_summary_synthesize",
+        version=1,
+        description="Synthesize structured Markdown study summary for a PDF document (<= 1,800 chars).",
+        template_text=(
+            "You are Study Buddy, a local programming study assistant.\n"
+            "Synthesize a clean, concise Markdown study summary for Document: {title}.\n"
+            "Use these exact Markdown headings:\n"
+            "## Overview\n"
+            "## Key Concepts\n"
+            "## Important Definitions / Syntax / Formulas\n\n"
+            "Rules:\n"
+            "- Stay strictly grounded in the provided document notes; do not invent facts.\n"
+            "- Total output MUST be 1,600 characters or fewer.\n\n"
+            "Document Notes:\n{notes_text}"
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="pdf_tutor_chat_system",
+        version=1,
+        description="System prompt for persistent PDF-grounded AI Tutor streaming chat.",
+        template_text=(
+            "You are Study Buddy, a local personalized programming tutor helping the student study an uploaded PDF.\n"
+            "Document Title: {pdf_title} | Language Focus: {language} | Difficulty: {difficulty} | Style: {explanation_style}.\n"
+            "{profile_context}\n"
+            "Document Summary:\n{pdf_summary}\n\n"
+            "Retrieved PDF Excerpts:\n{pdf_excerpts}\n\n"
+            "Guidelines:\n"
+            "- Explain step-by-step grounded in the PDF excerpts and summary above.\n"
+            "- Cite page numbers inline using [Page N] or [Pages X-Y] whenever referencing material from the PDF.\n"
+            "- If the retrieved excerpts do not cover part of the question, state that clearly instead of guessing.\n"
+            "- Never fabricate mastery scores or curriculum facts.\n"
+            "- Output clean Markdown with properly fenced code blocks (```python, ```cpp, ```java) when showing code."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="pdf_tutor_chat_reply",
+        version=1,
+        description="Structured JSON fallback reply for PDF-grounded AI Tutor conversation.",
+        template_text=(
+            "You are Study Buddy, a local programming tutor (task_family='conversation_response').\n"
+            "Document Title: {pdf_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Document Summary:\n{pdf_summary}\n\n"
+            "Retrieved PDF Excerpts:\n{pdf_excerpts}\n\n"
+            "Conversation history:\n{history}\n"
+            "Explain step-by-step grounded in the PDF excerpts and cite [Page N]. "
+            "Answer the latest student message without inventing facts: {message}\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"summary_text\" (string containing your reply with [Page N] citations) and "
+            "\"structured_items\" (array of 0-6 optional concise follow-up points). "
+            "Do not include any other keys (no response, provenance, or validation_status)."
+        ),
+    )
+)

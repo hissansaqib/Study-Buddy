@@ -25,6 +25,11 @@ class Settings(BaseSettings):
         "docker.io/library/eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec"
     )
     sandbox_temp_root: str | None = None
+    pdfs_dir: str | None = None
+    pdf_max_bytes: int = 20 * 1024 * 1024
+    pdf_total_quota_bytes: int = 200 * 1024 * 1024
+    pdf_max_pages: int = 400
+    pdf_max_extracted_chars: int = 1_500_000
 
     @property
     def storage_paths(self) -> StoragePaths:

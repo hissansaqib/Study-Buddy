@@ -13,7 +13,7 @@ class TopicConversation(Base):
             name="ck_topic_conversations_language_slug",
         ),
         CheckConstraint(
-            "topic_id IS NOT NULL OR (custom_topic_title IS NOT NULL AND length(trim(custom_topic_title)) > 0)",
+            "topic_id IS NOT NULL OR (custom_topic_title IS NOT NULL AND length(trim(custom_topic_title)) > 0) OR pdf_document_id IS NOT NULL",
             name="ck_topic_conversations_topic_or_custom",
         ),
         Index("ix_topic_conversations_student_topic_updated", "student_id", "topic_id", "updated_at"),
@@ -24,6 +24,9 @@ class TopicConversation(Base):
     student_id: Mapped[str] = mapped_column(String(36), ForeignKey("students.id", ondelete="RESTRICT"), nullable=False)
     topic_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("topics.id", ondelete="RESTRICT"), nullable=True
+    )
+    pdf_document_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("pdf_documents.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     custom_topic_title: Mapped[str | None] = mapped_column(String(200), nullable=True)

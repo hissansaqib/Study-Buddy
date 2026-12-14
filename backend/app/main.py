@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,12 +24,20 @@ from app.api.tutor import router as tutor_router
 from app.api.temp_chat import router as temp_chat_router
 from app.api.assessments import router as assessments_router
 from app.api.challenges import router as challenges_router
+from app.api.pdfs import router as pdfs_router
+from app.services.pdf_service import recover_interrupted_pdf_summaries
 
 logger = logging.getLogger(__name__)
 
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    recover_interrupted_pdf_summaries()
+    yield
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name, version=settings.app_version)
+    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=_lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -61,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(temp_chat_router)
     app.include_router(assessments_router)
     app.include_router(challenges_router)
+    app.include_router(pdfs_router)
     return app
 
 

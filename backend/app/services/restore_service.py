@@ -57,8 +57,13 @@ def restore_backup(
         dest_dir = normalize_path(destination_dir)
         if dest_dir.exists():
             raise RestoreError("Restore destination already exists; refusing to overwrite.")
-        if dest_dir == active_paths.data_root or dest_dir == active_paths.db_path.parent:
-            raise RestoreError("Cannot restore directly over the active database location.")
+        if (
+            dest_dir == active_paths.data_root
+            or dest_dir == active_paths.db_path.parent
+            or dest_dir == active_paths.pdfs_dir
+            or dest_dir.is_relative_to(active_paths.pdfs_dir)
+        ):
+            raise RestoreError("Cannot restore directly over the active database or managed asset location.")
 
         dest_dir.parent.mkdir(parents=True, exist_ok=True)
         staging_dir = dest_dir.parent / f".restore_stage_{uuid.uuid4().hex}"

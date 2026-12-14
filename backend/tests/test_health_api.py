@@ -38,6 +38,7 @@ class HealthApiTests(unittest.TestCase):
             generated_content_dir=self.root / "gen",
             code_dir=self.root / "code",
             database_url=f"sqlite:///{db_path.as_posix()}",
+            pdfs_dir=self.root / "pdfs",
         )
 
     def test_database_available_and_schema_current_reports_ok_and_sanitized(self) -> None:

@@ -11,6 +11,7 @@ from app.models.learning_profile import (
     RecurringMistakeRecord,
     SkillDimensionProfile,
 )
+from app.models.pdf_document import PdfChunk, PdfDocument
 from app.models.ai_tutor import (
     GeneratedLecture,
     TopicConversation,
@@ -44,4 +45,6 @@ __all__ = [
     "TopicPrerequisite",
     "ContentItem",
     "ContentVersion",
+    "PdfDocument",
+    "PdfChunk",
 ]

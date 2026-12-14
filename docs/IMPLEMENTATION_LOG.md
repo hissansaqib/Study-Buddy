@@ -1382,3 +1382,26 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - Backend: `python -m unittest discover -s tests -v` (`237` tests ran, `236` passed, `1` skipped Windows symlink privilege check), including `test_dynamic_assessments.py` (`3/3`), `test_ws04_assessments.py` (`5/5`), and `test_ws05_practical_challenges.py` (`6/6`).
 - Frontend: `npm test` (`58/58` passing in `shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `330` modules) succeeded.
+
+
+---
+
+## PDF Study & Grounded Tutor Chat — Backend Implementation (2026-12-14)
+
+### Summary of Changes
+- **Dependencies & Managed Storage (`backend/requirements.txt`, `backend/app/storage_paths.py`, `backend/app/config.py`, `.env.example`)**:
+  - Installed pure-Python `pypdf==7.3.1` and `python-multipart==0.0.34` into `%LOCALAPPDATA%\StudyBuddy\venv` and pinned them in `backend/requirements.txt`.
+  - Extended `StoragePaths` with `pdfs_dir` (defaulting to `<data_root>/pdfs`, configurable via `STUDY_BUDDY_PDFS_DIR`) and added `pdf_max_bytes` (20 MB), `pdf_total_quota_bytes` (200 MB), `pdf_max_pages` (400), and `pdf_max_extracted_chars` (1,500,000) settings.
+  - Integrated `pdfs_dir` into `backup_service.py` (`assets/pdfs/...` with SHA-256 checksums and symlink/traversal checks), `restore_service.py` (staging-only restore rejecting active `pdfs_dir`), and `backend/scripts/reset_learning_data.py` (clearing `pdf_chunks_fts`, `pdf_chunks`, `pdf_documents` in FK-safe order and deleting managed `.pdf` files only after the verified backup succeeds).
+- **Schema & Migration (`backend/app/models/pdf_document.py`, `backend/app/models/ai_tutor.py`, `backend/app/models/__init__.py`, `backend/alembic/versions/0013_pdf_documents.py`)**:
+  - Added `PdfDocument` (`pdf_documents`), `PdfChunk` (`pdf_chunks`), SQLite FTS5 virtual table `pdf_chunks_fts` (`unicode61`), and nullable `TopicConversation.pdf_document_id` (`ON DELETE RESTRICT`) with widened topic-presence check constraint and fail-closed `downgrade()` guard.
+- **PDF Ingestion, Startup Recovery, Cooperative Summarization & API (`backend/app/services/pdf_service.py`, `backend/app/schemas/pdf.py`, `backend/app/api/pdfs.py`, `backend/app/main.py`)**:
+  - Added 64 KB streaming upload to temp files inside `pdfs_dir` with SHA-256 hashing, per-file/total quota `413` enforcement, `%PDF-` magic-byte and `pypdf` validation (`422` for corrupt/encrypted/empty/over-limit PDFs), overlapping chunking (`~1,100` chars target, `~180` overlap) with accurate `page_start`/`page_end`, atomic DB persistence with linked `TopicConversation`, and zero-orphan cleanup on failure.
+  - Added `recover_interrupted_pdf_summaries()` in FastAPI `lifespan` (never auto-creating/migrating missing DBs) and cooperative per-segment `run_pdf_summarization()` using short DB transactions (zero locks held during Ollama calls), per-segment `AdmissionLease` yield/retry, and `<= 1,800`-char Markdown synthesis.
+  - Registered `/api/pdfs` endpoints (`POST /upload`, `GET ""`, `GET /{pdf_id}`, `GET /{pdf_id}/file` with sanitized `Content-Disposition` & `Cache-Control: private, no-store`, `POST /{pdf_id}/summarize` with `409` guard, and `DELETE /{pdf_id}` atomic cleanup).
+- **Grounded PDF Chat & Guardrails (`backend/app/api/tutor.py`, `backend/app/services/tutor_persistence.py`, `backend/app/schemas/tutor.py`, `backend/app/services/ai_context.py`, `backend/app/services/prompt_templates.py`)**:
+  - Exposed `pdf_document_id` on `ConversationResponse` and enforced HTTP `409` (`PDF_CONVERSATION_MANAGED_BY_PDF`) on direct `DELETE /api/tutor/conversations/{id}` for PDF-linked chats.
+  - Grounded streaming and non-streaming PDF chats using sanitized FTS5 BM25 retrieval + `"page N"` boost + broad-prompt fallback with hard context budgets (`ai_summary <= 1,800`, excerpts `<= 3,500` with `[Page N]` labels, student memory `<= 950`, `12` history turns) and immediate chat availability while `summary_status != "ready"`, isolated from Temporary Chat.
+
+### Verification
+- `backend/tests/test_pdf_feature.py` (`6/6` passing), `test_open_topic_migration_and_persistence.py` (`4/4` passing), and full backend suite `python -m unittest discover -s tests -v`: `243` tests ran (`242` passed, `1` skipped Windows symlink privilege check).

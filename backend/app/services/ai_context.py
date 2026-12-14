@@ -9,6 +9,7 @@ from app.models.learning_profile import ConceptMasteryRecord, LearningProfile, R
 from app.repositories.student_repo import get_local_student
 
 MAX_HISTORY_TURNS = 20
+PDF_MAX_HISTORY_TURNS = 12
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,8 @@ def assemble_ai_context(
     include_learning_profile: bool = False,
     max_mastery_items: int = 5,
     max_mistake_items: int = 5,
+    max_history_turns: int = MAX_HISTORY_TURNS,
+    pdf_document_id: str | None = None,
 ) -> AIRequestContext:
     """Assemble deterministic, minimized AI context from explicitly requested sources."""
     facts = tuple(sorted((str(k), str(v)) for k, v in (explicit_facts or {}).items()))
@@ -272,8 +275,12 @@ def assemble_ai_context(
 
     bounded_history: tuple[ConversationTurn, ...] = ()
     if conversation_history:
-        bounded_history = tuple(conversation_history[-MAX_HISTORY_TURNS:])
+        effective_limit = max(1, max_history_turns)
+        bounded_history = tuple(conversation_history[-effective_limit:])
         provenance.append(ContextSourceRef(source_type="permanent_conversation", source_id=None))
+
+    if pdf_document_id is not None:
+        provenance.append(ContextSourceRef(source_type="pdf_document", source_id=pdf_document_id))
 
     if facts:
         provenance.append(ContextSourceRef(source_type="explicit_facts", source_id=None))

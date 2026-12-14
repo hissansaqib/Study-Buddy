@@ -46,6 +46,7 @@ def _collect_managed_assets(paths: StoragePaths) -> list[tuple[Path, str]]:
     roots = [
         ("generated-content", paths.generated_content_dir),
         ("code", paths.code_dir),
+        ("pdfs", paths.pdfs_dir),
     ]
     for prefix, root in roots:
         if not root.exists():

@@ -82,6 +82,7 @@ class ConversationResponse(BaseModel):
     id: str
     topic_id: str | None = None
     topic_slug: str | None = None
+    pdf_document_id: str | None = None
     custom_topic_title: str | None = None
     language_slug: str | None = None
     title: str

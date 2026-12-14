@@ -13,6 +13,7 @@ from app.db.session import get_db, transaction_scope
 from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
 from app.models.curriculum import Concept, ProgrammingLanguage, Topic
 from app.models.learning_profile import RecurringMistakeRecord
+from app.models.pdf_document import PdfDocument
 from app.models.student import Student, utc_now
 from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
@@ -37,6 +38,7 @@ from app.services.ai_context import (
     AIRequestContext,
     ConversationTurn,
     MAX_HISTORY_TURNS,
+    PDF_MAX_HISTORY_TURNS,
     assemble_ai_context,
     build_student_memory_prompt_block,
     format_profile_context_for_prompt,
@@ -53,10 +55,17 @@ from app.services.llm_provider import (
     LLMProviderError,
     LLMTimeoutError,
 )
+from app.services.pdf_service import (
+    PDF_EXCERPTS_MAX_CHARS,
+    PDF_SUMMARY_MAX_CHARS,
+    format_pdf_excerpts_for_prompt,
+    retrieve_pdf_chunks_for_query,
+)
 from app.services.prompt_templates import prompt_registry
 from app.services.topic_detection import detect_topic_and_concepts, generate_auto_title
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
 from app.services.tutor_persistence import (
+    TutorConflictError,
     TutorNotFoundError,
     TutorValidationError,
     add_summary,
@@ -145,6 +154,7 @@ def _to_conversation_response(
         id=row.id,
         topic_id=row.topic_id,
         topic_slug=topic_slug,
+        pdf_document_id=row.pdf_document_id,
         custom_topic_title=row.custom_topic_title,
         language_slug=row.language_slug,
         title=row.title,
@@ -532,6 +542,14 @@ def remove_conversation(
         delete_conversation(db, student_id=student.id, conversation_id=conversation_id)
     except TutorNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except TutorConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "PDF_CONVERSATION_MANAGED_BY_PDF",
+                "message": str(exc),
+            },
+        ) from exc
     return {"deleted": True}
 
 
@@ -571,6 +589,35 @@ def get_conversation_messages(
     return [_to_message_response(r) for r in rows]
 
 
+def _build_pdf_grounding_vars(
+    db: Session,
+    *,
+    pdf_document_id: str,
+    query_text: str,
+    fallback_title: str,
+) -> tuple[str, str, str]:
+    """Return (pdf_title, bounded_summary_<=1800, bounded_excerpts_<=3500) for a PDF-linked chat."""
+    pdf_doc = db.execute(select(PdfDocument).where(PdfDocument.id == pdf_document_id)).scalar_one_or_none()
+    pdf_title = pdf_doc.title if pdf_doc is not None else fallback_title
+    if pdf_doc is not None and pdf_doc.summary_status == "ready" and pdf_doc.ai_summary:
+        raw_summary = pdf_doc.ai_summary.strip()
+        if len(raw_summary) > PDF_SUMMARY_MAX_CHARS:
+            pdf_summary = raw_summary[: PDF_SUMMARY_MAX_CHARS - 3].rstrip() + "..."
+        else:
+            pdf_summary = raw_summary
+    else:
+        pdf_summary = "(Document summary is not ready yet; rely directly on the retrieved PDF excerpts below.)"
+
+    chunks = retrieve_pdf_chunks_for_query(
+        db,
+        pdf_document_id=pdf_document_id,
+        query_text=query_text,
+        max_chars=PDF_EXCERPTS_MAX_CHARS,
+    )
+    pdf_excerpts = format_pdf_excerpts_for_prompt(chunks, max_chars=PDF_EXCERPTS_MAX_CHARS)
+    return pdf_title, pdf_summary, pdf_excerpts
+
+
 @router.post(
     "/conversations/{conversation_id}/messages",
     response_model=ChatTurnResponse,
@@ -597,7 +644,8 @@ def post_conversation_message(
         if conv.topic_id is not None
         else None
     )
-    prior_rows = list_messages(db, student_id=student.id, conversation_id=conv.id, limit=MAX_HISTORY_TURNS)
+    history_limit = PDF_MAX_HISTORY_TURNS if conv.pdf_document_id is not None else MAX_HISTORY_TURNS
+    prior_rows = list_messages(db, student_id=student.id, conversation_id=conv.id, limit=history_limit)
     turns = [
         ConversationTurn(role=r.role, content=r.content, created_at=r.created_at.isoformat())
         for r in prior_rows
@@ -615,6 +663,8 @@ def post_conversation_message(
         include_student_preferences=True,
         include_learning_profile=True,
         conversation_history=turns,
+        max_history_turns=history_limit,
+        pdf_document_id=conv.pdf_document_id,
     )
     language = (
         conv.language_slug
@@ -629,20 +679,44 @@ def post_conversation_message(
     topic_title = topic.title if topic else (conv.custom_topic_title or conv.title)
 
     try:
-        ai_res = run_tutor_generation(
-            provider,
-            task_family="conversation_response",
-            template_id="chat_reply",
-            template_version=1,
-            render_vars={
-                "topic_title": topic_title,
-                "language": language,
-                "difficulty": difficulty,
-                "history": _format_history(ctx.conversation_history),
-                "message": _format_question_with_profile(cleaned_msg, ctx),
-            },
-            topic_slug=topic.slug if topic else None,
-        )
+        if conv.pdf_document_id is not None:
+            pdf_title, pdf_summary, pdf_excerpts = _build_pdf_grounding_vars(
+                db,
+                pdf_document_id=conv.pdf_document_id,
+                query_text=cleaned_msg,
+                fallback_title=topic_title,
+            )
+            ai_res = run_tutor_generation(
+                provider,
+                task_family="conversation_response",
+                template_id="pdf_tutor_chat_reply",
+                template_version=1,
+                render_vars={
+                    "pdf_title": pdf_title,
+                    "language": language,
+                    "difficulty": difficulty,
+                    "pdf_summary": pdf_summary,
+                    "pdf_excerpts": pdf_excerpts,
+                    "history": _format_history(ctx.conversation_history),
+                    "message": _format_question_with_profile(cleaned_msg, ctx),
+                },
+                topic_slug=topic.slug if topic else None,
+            )
+        else:
+            ai_res = run_tutor_generation(
+                provider,
+                task_family="conversation_response",
+                template_id="chat_reply",
+                template_version=1,
+                render_vars={
+                    "topic_title": topic_title,
+                    "language": language,
+                    "difficulty": difficulty,
+                    "history": _format_history(ctx.conversation_history),
+                    "message": _format_question_with_profile(cleaned_msg, ctx),
+                },
+                topic_slug=topic.slug if topic else None,
+            )
     except TutorOrchestrationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error_code": exc.error_code, "message": exc.message}) from exc
 
@@ -773,11 +847,12 @@ def post_conversation_message_stream(
             conv.updated_at = utc_now()
             db.flush()
 
+        stream_history_limit = PDF_MAX_HISTORY_TURNS if conv.pdf_document_id is not None else 16
         recent_rows = list_recent_messages(
             db,
             student_id=student.id,
             conversation_id=conv.id,
-            limit=16,
+            limit=stream_history_limit,
         )
         confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json)
         custom_labels = _parse_json_list(conv.custom_concept_labels_json)
@@ -791,6 +866,8 @@ def post_conversation_message_stream(
             custom_concept_labels=custom_labels,
             include_student_preferences=True,
             include_learning_profile=True,
+            max_history_turns=stream_history_limit,
+            pdf_document_id=conv.pdf_document_id,
         )
         language = (
             conv.language_slug
@@ -820,14 +897,32 @@ def post_conversation_message_stream(
         ]
         profile_block = "\n".join(part for part in profile_parts if part)
 
-        tmpl = prompt_registry.get("tutor_chat_system", version=1)
-        system_prompt = tmpl.render(
-            topic_title=topic_title,
-            language=language,
-            difficulty=difficulty,
-            explanation_style=style,
-            profile_context=profile_block,
-        )
+        if conv.pdf_document_id is not None:
+            pdf_title, pdf_summary, pdf_excerpts = _build_pdf_grounding_vars(
+                db,
+                pdf_document_id=conv.pdf_document_id,
+                query_text=cleaned_msg,
+                fallback_title=topic_title,
+            )
+            tmpl = prompt_registry.get("pdf_tutor_chat_system", version=1)
+            system_prompt = tmpl.render(
+                pdf_title=pdf_title,
+                language=language,
+                difficulty=difficulty,
+                explanation_style=style,
+                profile_context=profile_block,
+                pdf_summary=pdf_summary,
+                pdf_excerpts=pdf_excerpts,
+            )
+        else:
+            tmpl = prompt_registry.get("tutor_chat_system", version=1)
+            system_prompt = tmpl.render(
+                topic_title=topic_title,
+                language=language,
+                difficulty=difficulty,
+                explanation_style=style,
+                profile_context=profile_block,
+            )
         chat_messages: list[LLMChatMessage] = [LLMChatMessage(role="system", content=system_prompt)]
         for row in recent_rows:
             role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"

@@ -133,13 +133,20 @@ class OpenTopicMigrationAndPersistenceTests(unittest.TestCase):
                 ver = db.execute(text("SELECT version_num FROM alembic_version;")).scalar_one()
                 self.assertEqual(ver, "0009_open_topic_workspace")
 
-                conv = db.execute(select(TopicConversation).where(TopicConversation.id == conv_id)).scalar_one()
-                self.assertEqual(conv.topic_id, topic_id)
-                self.assertEqual(conv.title, "Legacy Seeded Chat")
-                self.assertIsNone(conv.custom_topic_title)
-                self.assertIsNone(conv.language_slug)
-                self.assertEqual(conv.detected_concept_slugs_json, "[]")
-                self.assertEqual(conv.custom_concept_labels_json, "[]")
+                conv_row = db.execute(
+                    text(
+                        "SELECT topic_id, title, custom_topic_title, language_slug, "
+                        "detected_concept_slugs_json, custom_concept_labels_json "
+                        "FROM topic_conversations WHERE id = :id"
+                    ),
+                    {"id": conv_id},
+                ).mappings().one()
+                self.assertEqual(conv_row["topic_id"], topic_id)
+                self.assertEqual(conv_row["title"], "Legacy Seeded Chat")
+                self.assertIsNone(conv_row["custom_topic_title"])
+                self.assertIsNone(conv_row["language_slug"])
+                self.assertEqual(conv_row["detected_concept_slugs_json"], "[]")
+                self.assertEqual(conv_row["custom_concept_labels_json"], "[]")
 
                 lec = db.execute(select(GeneratedLecture).where(GeneratedLecture.id == "lec-legacy-1")).scalar_one()
                 self.assertEqual(lec.topic_id, topic_id)
@@ -201,12 +208,13 @@ class OpenTopicMigrationAndPersistenceTests(unittest.TestCase):
                 ver = db.execute(text("SELECT version_num FROM alembic_version;")).scalar_one()
                 self.assertEqual(ver, "0009_open_topic_workspace")
                 kept = db.execute(
-                    select(TopicConversation).where(TopicConversation.id == open_conv_id)
-                ).scalar_one()
-                self.assertEqual(kept.custom_topic_title, "Asyncio Event Loops")
+                    text("SELECT custom_topic_title FROM topic_conversations WHERE id = :id"),
+                    {"id": open_conv_id},
+                ).mappings().one()
+                self.assertEqual(kept["custom_topic_title"], "Asyncio Event Loops")
 
                 # Remove the open-topic conversation and test Case B: open-topic lecture only
-                db.delete(kept)
+                db.execute(text("DELETE FROM topic_conversations WHERE id = :id"), {"id": open_conv_id})
                 db.commit()
 
                 open_lec = save_generated_lecture(

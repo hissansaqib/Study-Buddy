@@ -27,6 +27,9 @@ ACTIVITY_TABLES_TO_CLEAR: tuple[str, ...] = (
     "topic_conversation_summaries",
     "generated_lectures",
     "topic_conversations",
+    "pdf_chunks_fts",
+    "pdf_chunks",
+    "pdf_documents",
     "derived_evidence",
     "learning_events",
     "concept_mastery_records",
@@ -56,6 +59,26 @@ class ResetResult:
     backup_path: Path
     deleted_counts: dict[str, int]
     preserved_counts: dict[str, int]
+    deleted_pdf_files: int = 0
+
+
+def _clear_managed_pdf_files(pdfs_dir: Path) -> int:
+    if not pdfs_dir.exists() or pdfs_dir.is_symlink() or not pdfs_dir.is_dir():
+        return 0
+    resolved_root = pdfs_dir.resolve()
+    removed = 0
+    for item in resolved_root.iterdir():
+        if item.is_symlink() or not item.is_file():
+            continue
+        resolved_item = item.resolve()
+        if resolved_item.parent != resolved_root or not resolved_item.is_relative_to(resolved_root):
+            continue
+        if resolved_item.suffix.lower() == ".pdf" or (
+            resolved_item.name.startswith(".upload_") and resolved_item.suffix.lower() == ".tmp"
+        ):
+            resolved_item.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 def reset_learning_data(paths: StoragePaths) -> ResetResult:
@@ -106,11 +129,15 @@ def reset_learning_data(paths: StoragePaths) -> ResetResult:
     finally:
         conn.close()
 
+    # 3. Only after the verified SHA-256 backup and DB reset succeed, clear managed PDF files on disk.
+    deleted_pdf_files = _clear_managed_pdf_files(paths.pdfs_dir)
+
     return ResetResult(
         backup=backup,
         backup_path=backup_path,
         deleted_counts=deleted_counts,
         preserved_counts=preserved_counts,
+        deleted_pdf_files=deleted_pdf_files,
     )
 
 
@@ -154,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Verified SHA-256 backup created: {result.backup_path} ({result.backup.size_bytes} bytes)")
     total_deleted = sum(result.deleted_counts.values())
     print(f"Cleared {total_deleted} activity rows across {len(result.deleted_counts)} tables.")
+    print(f"Removed {result.deleted_pdf_files} managed PDF file(s).")
     for tbl, cnt in result.preserved_counts.items():
         print(f"Preserved {tbl}: {cnt} row(s)")
     print("Database integrity_check=ok, foreign_key_check=[]")

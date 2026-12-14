@@ -28,6 +28,10 @@ class TutorValidationError(ValueError):
     """Raised when conversation, message, concept, or lecture inputs are invalid."""
 
 
+class TutorConflictError(RuntimeError):
+    """Raised when a conversation lifecycle operation conflicts with owning resource rules."""
+
+
 def _require_student(db: Session, student_id: str) -> None:
     if db.execute(select(Student.id).where(Student.id == student_id)).scalar_one_or_none() is None:
         raise TutorNotFoundError("Student not found.")
@@ -295,6 +299,23 @@ def list_recent_messages(
     return rows
 
 
+def delete_conversation_records_in_tx(db: Session, conv: TopicConversation) -> None:
+    """Unlink dependent lectures/assessments and delete messages, summaries, and the conversation row inside an open tx."""
+    db.execute(
+        update(GeneratedLecture)
+        .where(GeneratedLecture.conversation_id == conv.id)
+        .values(conversation_id=None)
+    )
+    db.execute(
+        update(AssessmentSession)
+        .where(AssessmentSession.conversation_id == conv.id)
+        .values(conversation_id=None)
+    )
+    db.execute(delete(TopicMessage).where(TopicMessage.conversation_id == conv.id))
+    db.execute(delete(TopicConversationSummary).where(TopicConversationSummary.conversation_id == conv.id))
+    db.delete(conv)
+
+
 def delete_conversation(
     db: Session,
     *,
@@ -302,20 +323,10 @@ def delete_conversation(
     conversation_id: str,
 ) -> None:
     conv = get_conversation(db, student_id=student_id, conversation_id=conversation_id)
+    if conv.pdf_document_id is not None:
+        raise TutorConflictError("Delete this chat by deleting its PDF from the PDFs tab.")
     with transaction_scope(db):
-        db.execute(
-            update(GeneratedLecture)
-            .where(GeneratedLecture.conversation_id == conv.id)
-            .values(conversation_id=None)
-        )
-        db.execute(
-            update(AssessmentSession)
-            .where(AssessmentSession.conversation_id == conv.id)
-            .values(conversation_id=None)
-        )
-        db.execute(delete(TopicMessage).where(TopicMessage.conversation_id == conv.id))
-        db.execute(delete(TopicConversationSummary).where(TopicConversationSummary.conversation_id == conv.id))
-        db.delete(conv)
+        delete_conversation_records_in_tx(db, conv)
 
 
 def add_summary(
