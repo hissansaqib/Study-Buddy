@@ -221,7 +221,7 @@ class WS06JavaIntegrationTests(unittest.TestCase):
             self.assertTrue(len(skills) > 0)
 
             analytics_java = get_learning_analytics_overview(db, student_id=student.id, window="30d", language_slug="java")
-            self.assertEqual(analytics_java.summary.concepts_total, 3)
+            self.assertEqual(analytics_java.summary.concepts_total, 11)
 
     def test_03_pairwise_cross_language_comparison_and_transfer_for_java(self) -> None:
         with self.Session() as db:

@@ -98,10 +98,10 @@ class TestCrossLanguageAPI(unittest.TestCase):
     def test_concepts_listing_filters_and_pagination(self) -> None:
         with self.SessionLocal() as db:
             r_all = get_cross_language_concepts(mapping_status=None, q=None, limit=50, offset=0, db=db)
-            self.assertEqual(len(r_all.concepts), 4)
+            self.assertEqual(len(r_all.concepts), 12)
 
             r_complete = get_cross_language_concepts(mapping_status="complete", q=None, limit=50, offset=0, db=db)
-            self.assertEqual(len(r_complete.concepts), 2)
+            self.assertEqual(len(r_complete.concepts), 10)
 
             r_partial = get_cross_language_concepts(mapping_status="partial", q=None, limit=50, offset=0, db=db)
             self.assertEqual(len(r_partial.concepts), 1)
@@ -112,7 +112,7 @@ class TestCrossLanguageAPI(unittest.TestCase):
             self.assertEqual(r_unmapped.concepts[0].slug, "concept-unmapped-demo")
 
             r_q = get_cross_language_concepts(mapping_status=None, q="control", limit=50, offset=0, db=db)
-            self.assertEqual([c.slug for c in r_q.concepts], ["concept-control-flow"])
+            self.assertEqual([c.slug for c in r_q.concepts], ["concept-control-flow", "concept-loops-and-iteration"])
 
             r_page = get_cross_language_concepts(mapping_status=None, q=None, limit=2, offset=1, db=db)
             self.assertEqual(len(r_page.concepts), 2)

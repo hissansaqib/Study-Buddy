@@ -58,12 +58,12 @@ class CurriculumSeedTests(unittest.TestCase):
 
             self.assertEqual(db.execute(select(func.count(Subject.id))).scalar_one(), 1)
             self.assertEqual(db.execute(select(func.count(ProgrammingLanguage.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(Topic.id))).scalar_one(), 10)
-            self.assertEqual(db.execute(select(func.count(Subtopic.id))).scalar_one(), 10)
-            self.assertEqual(db.execute(select(func.count(Concept.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 7)
+            self.assertEqual(db.execute(select(func.count(Topic.id))).scalar_one(), 38)
+            self.assertEqual(db.execute(select(func.count(Subtopic.id))).scalar_one(), 161)
+            self.assertEqual(db.execute(select(func.count(Concept.id))).scalar_one(), 11)
+            self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 37)
             self.assertEqual(db.execute(select(func.count(LearningObjective.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 7)
+            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 52)
             self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 36)
             self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 36)
 

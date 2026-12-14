@@ -36,6 +36,10 @@ class AssessmentSession(Base):
             "difficulty_level IN ('beginner', 'intermediate', 'advanced')",
             name="ck_assessment_sessions_difficulty",
         ),
+        CheckConstraint(
+            "assessment_scope IN ('subtopic', 'topic', 'language_grand')",
+            name="ck_assessment_sessions_scope",
+        ),
         Index("ix_assessment_sessions_student_updated", "student_id", "updated_at"),
     )
 
@@ -52,6 +56,18 @@ class AssessmentSession(Base):
         String(36),
         ForeignKey("topics.id", ondelete="RESTRICT"),
         nullable=True,
+    )
+    subtopic_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("subtopics.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    assessment_scope: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="topic",
+        server_default="topic",
     )
     concept_id: Mapped[str | None] = mapped_column(
         String(36),
@@ -130,6 +146,12 @@ class AssessmentItem(Base):
         String(36),
         ForeignKey("topics.id", ondelete="RESTRICT"),
         nullable=True,
+    )
+    subtopic_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("subtopics.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     concept_id: Mapped[str | None] = mapped_column(
         String(36),

@@ -1481,3 +1481,22 @@ Chronological, append-only record of implementation tasks.
 - `frontend/src/shell.test.ts`: `64/64` passing (including `normalizeLatexDelimiters` tests for `\[...\]`, `\(...\)`, raw LaTeX-command brackets, untouched fenced/inline code, and untouched links/`arr[i]`).
 - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`362` modules, KaTeX font/CSS assets bundled in `dist/assets/`).
 - `python -m unittest discover -s tests -v` (from `backend/`): `257` tests ran (`256` passed, `1` skipped Windows symlink privilege check), including `test_ai_admission.py` (`5/5` passing).
+
+
+---
+
+## Curriculum Mastery Schema (`0014_curriculum_mastery_engine`) & 3-Language Basic-to-Mastery Catalog (2026-12-14)
+
+### Summary of Changes
+- **Schema Extensions & Alembic Migration `0014_curriculum_mastery_engine` (`backend/alembic/versions/0014_curriculum_mastery_engine.py`, `backend/app/models/curriculum.py`, `backend/app/models/learning_profile.py`, `backend/app/models/__init__.py`, `backend/app/models/ai_tutor.py`, `backend/app/models/assessment.py`, `backend/app/schemas/learning_event.py`, `backend/scripts/reset_learning_data.py`)**:
+  - Extended `Topic` (`stage` in `('foundations', 'core', 'intermediate', 'dsa', 'mastery')`, `keywords_json`) and `Subtopic` (`concept_id` FK `ON DELETE SET NULL`, `mcq_weight`, `coding_weight` with `mcq_weight + coding_weight = 70`, `keywords_json`).
+  - Added `SubtopicMasteryRecord` (`subtopic_mastery_records`) supporting 30/70 tiered mastery (`theory_score` 0..30, `theory_source`, `mcq_beginner/intermediate/advanced_ratio`, `coding_beginner/intermediate/advanced_ratio`, `mcq_score`/`coding_score` 0..70, `total_percent` 0..100, activity counters, and unique `(student_id, subtopic_id)`).
+  - Extended `TopicConversation` (`subtopic_id`, `resolved_prerequisites_json`), `AssessmentSession` (`subtopic_id`, `assessment_scope` in `('subtopic', 'topic', 'language_grand')`), and `AssessmentItem` (`subtopic_id`), and added `"tutor.subtopic.studied"` and `"curriculum.prerequisite.self_declared"` to `CANONICAL_EVENT_TYPES`.
+  - Implemented fail-closed `downgrade()` guards in `0014_curriculum_mastery_engine` and updated `reset_learning_data.py` to clear `subtopic_mastery_records` while preserving `subtopics`.
+- **Complete 3-Language Basic-to-Mastery Catalog & Safe Startup Sync (`backend/app/services/curriculum_catalog.py`, `backend/app/services/curriculum_seed.py`, `backend/app/main.py`)**:
+  - Created `curriculum_catalog.py` defining 38 topics (`12` Python, `13` C++, `12` Java, plus `1` language-neutral `problem-decomposition`) and `161` subtopics (`53` Python, `54` C++, `53` Java, `1` neutral), `11` shared concepts (`python-list-comprehensions` kept Python-only/unmapped; `concept-manual-memory-management` kept C++-only), `52` prerequisite edges, and `validate_curriculum_catalog()` enforcing 70-point weight sums and Kahn DAG acyclicity.
+  - Preserved all existing topic slugs and curated WS-04/WS-05/WS-06 questions and practical challenges, and wired `sync_curriculum_on_startup()` in FastAPI's lifespan (running only when the DB exists and is at Alembic head).
+
+### Verification
+- `backend/tests/test_curriculum_catalog.py` (`4/4` passing): verified topic/subtopic counts (`38` topics, `161` subtopics), 70-point weight sums, DAG validation + cycle rejection, shared concepts across Python/C++/Java, idempotent re-seed preserving student/mastery rows, `0014` clean downgrade & fail-closed guards, and `sync_curriculum_on_startup()`.
+- Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `261` tests ran (`259` passed, `1` skipped Windows symlink privilege check, `1` UUID substring flake `-15` in `test_ws05_practical_challenges.py` which then passed `6/6` in isolation).

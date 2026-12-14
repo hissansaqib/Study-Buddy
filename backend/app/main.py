@@ -26,6 +26,7 @@ from app.api.assessments import router as assessments_router
 from app.api.challenges import router as challenges_router
 from app.api.pdfs import router as pdfs_router
 from app.api.stt import router as stt_router
+from app.services.curriculum_seed import sync_curriculum_on_startup
 from app.services.pdf_service import recover_interrupted_pdf_summaries
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     recover_interrupted_pdf_summaries()
+    sync_curriculum_on_startup()
     yield
 
 

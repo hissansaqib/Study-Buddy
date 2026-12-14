@@ -163,7 +163,7 @@ class LearningEventsTests(unittest.TestCase):
         try:
             sg, events = self._req(port, "GET", "/api/learning-events?limit=50")
             self.assertEqual(sg, 200)
-            self.assertEqual(len(events), 11)  # 10 canonical + 1 concurrent
+            self.assertEqual(len(events), 13)  # 12 canonical + 1 concurrent
         finally:
             proc2.terminate()
             proc2.wait(timeout=5)

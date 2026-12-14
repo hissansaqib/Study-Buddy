@@ -194,3 +194,76 @@ class ProfileSnapshot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     student = relationship("Student", foreign_keys=[student_id])
+
+
+class SubtopicMasteryRecord(Base):
+    __tablename__ = "subtopic_mastery_records"
+    __table_args__ = (
+        UniqueConstraint("student_id", "subtopic_id", name="uq_subtopic_mastery_student_subtopic"),
+        CheckConstraint("language_slug IN ('python', 'cpp', 'java')", name="ck_subtopic_mastery_language"),
+        CheckConstraint("theory_score >= 0.0 AND theory_score <= 30.0", name="ck_subtopic_mastery_theory_score"),
+        CheckConstraint(
+            "theory_source IN ('none', 'self_declared', 'chat_studied', 'chat_and_declared')",
+            name="ck_subtopic_mastery_theory_source",
+        ),
+        CheckConstraint(
+            "mcq_beginner_ratio >= 0.0 AND mcq_beginner_ratio <= 1.0",
+            name="ck_subtopic_mastery_mcq_beg",
+        ),
+        CheckConstraint(
+            "mcq_intermediate_ratio >= 0.0 AND mcq_intermediate_ratio <= 1.0",
+            name="ck_subtopic_mastery_mcq_int",
+        ),
+        CheckConstraint(
+            "mcq_advanced_ratio >= 0.0 AND mcq_advanced_ratio <= 1.0",
+            name="ck_subtopic_mastery_mcq_adv",
+        ),
+        CheckConstraint(
+            "coding_beginner_ratio >= 0.0 AND coding_beginner_ratio <= 1.0",
+            name="ck_subtopic_mastery_code_beg",
+        ),
+        CheckConstraint(
+            "coding_intermediate_ratio >= 0.0 AND coding_intermediate_ratio <= 1.0",
+            name="ck_subtopic_mastery_code_int",
+        ),
+        CheckConstraint(
+            "coding_advanced_ratio >= 0.0 AND coding_advanced_ratio <= 1.0",
+            name="ck_subtopic_mastery_code_adv",
+        ),
+        CheckConstraint("mcq_score >= 0.0 AND mcq_score <= 70.0", name="ck_subtopic_mastery_mcq_score"),
+        CheckConstraint("coding_score >= 0.0 AND coding_score <= 70.0", name="ck_subtopic_mastery_coding_score"),
+        CheckConstraint("total_percent >= 0.0 AND total_percent <= 100.0", name="ck_subtopic_mastery_total_pct"),
+        CheckConstraint("chat_turns_count >= 0", name="ck_subtopic_mastery_chat_turns"),
+        CheckConstraint("mcq_attempts_count >= 0", name="ck_subtopic_mastery_mcq_attempts"),
+        CheckConstraint("coding_attempts_count >= 0", name="ck_subtopic_mastery_coding_attempts"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    student_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("students.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    subtopic_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("subtopics.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    language_slug: Mapped[str] = mapped_column(String(32), nullable=False)
+    theory_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    theory_source: Mapped[str] = mapped_column(String(32), nullable=False, default="none", server_default="none")
+    mcq_beginner_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    mcq_intermediate_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    mcq_advanced_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    coding_beginner_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    coding_intermediate_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    coding_advanced_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    mcq_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    coding_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    total_percent: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0.0")
+    chat_turns_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    mcq_attempts_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    coding_attempts_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )
+
+    student = relationship("Student", foreign_keys=[student_id])
+    subtopic = relationship("Subtopic", foreign_keys=[subtopic_id])

@@ -14,6 +14,8 @@ CANONICAL_EVENT_TYPES = {
     "revision.activity.completed",
     "tutor.permanent_chat.signal_approved",
     "tutor.temporary_chat.signal_approved",
+    "tutor.subtopic.studied",
+    "curriculum.prerequisite.self_declared",
 }
 
 EvidenceOrigin = Literal[

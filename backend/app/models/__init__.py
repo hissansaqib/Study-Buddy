@@ -10,6 +10,7 @@ from app.models.learning_profile import (
     ProfileSnapshot,
     RecurringMistakeRecord,
     SkillDimensionProfile,
+    SubtopicMasteryRecord,
 )
 from app.models.pdf_document import PdfChunk, PdfDocument
 from app.models.ai_tutor import (
@@ -47,4 +48,5 @@ __all__ = [
     "ContentVersion",
     "PdfDocument",
     "PdfChunk",
+    "SubtopicMasteryRecord",
 ]

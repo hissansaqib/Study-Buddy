@@ -662,6 +662,7 @@ class PdfFeatureTests(unittest.TestCase):
         self.engine.dispose()
         with self.assertRaises(RuntimeError):
             command.downgrade(self.alembic_cfg, "0012_java_language_support")
+        command.upgrade(self.alembic_cfg, "head")
         self.engine = create_sqlite_engine(self.paths.database_url)
 
         # 4. Explicit transactional deletion removes linked conv/messages/summaries/chunks/FTS/disk file & unlinks lecture

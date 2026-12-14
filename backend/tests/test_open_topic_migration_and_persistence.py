@@ -73,12 +73,29 @@ class OpenTopicMigrationAndPersistenceTests(unittest.TestCase):
             SessionPre = sessionmaker(autocommit=False, autoflush=False, bind=eng_pre)
             with SessionPre() as db:
                 student = create_local_student(db, "Legacy Learner")
-                seed_representative_curriculum(db)
-                topic = db.execute(select(Topic).where(Topic.slug == "python-variables-and-types")).scalar_one()
+                topic_id = "topic-legacy-py-vars"
+                student_id = student.id
+                db.execute(
+                    text(
+                        "INSERT INTO subjects (id, slug, title, description, sort_order, is_active, created_at, updated_at) "
+                        "VALUES ('subj-legacy-1', 'programming-fundamentals', 'Programming Fundamentals', '', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    )
+                )
+                db.execute(
+                    text(
+                        "INSERT INTO programming_languages (id, slug, name, sort_order, is_active, created_at) "
+                        "VALUES ('lang-legacy-py', 'python', 'Python', 1, 1, CURRENT_TIMESTAMP)"
+                    )
+                )
+                db.execute(
+                    text(
+                        "INSERT INTO topics (id, subject_id, language_id, slug, title, description, difficulty_level, sort_order, is_active, created_at, updated_at) "
+                        "VALUES (:tid, 'subj-legacy-1', 'lang-legacy-py', 'python-variables-and-types', 'Variables & Types (Python)', '', 'beginner', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"tid": topic_id},
+                )
 
                 conv_id = "conv-legacy-1"
-                topic_id = topic.id
-                student_id = student.id
 
                 db.execute(
                     text(

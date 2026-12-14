@@ -25,6 +25,9 @@ class TopicConversation(Base):
     topic_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("topics.id", ondelete="RESTRICT"), nullable=True
     )
+    subtopic_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("subtopics.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     pdf_document_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("pdf_documents.id", ondelete="RESTRICT"), nullable=True, index=True
     )
@@ -33,6 +36,7 @@ class TopicConversation(Base):
     language_slug: Mapped[str | None] = mapped_column(String(32), nullable=True)
     detected_concept_slugs_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
     custom_concept_labels_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    resolved_prerequisites_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 

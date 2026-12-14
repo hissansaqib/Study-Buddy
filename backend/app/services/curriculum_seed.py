@@ -1,8 +1,11 @@
 import json
+from pathlib import Path
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.session import transaction_scope
+from app.api.health import inspect_database_health
+from app.config import settings
+from app.db.session import SessionLocal, create_sqlite_engine, transaction_scope
 from app.models.curriculum import (
     Concept,
     ContentItem,
@@ -14,6 +17,11 @@ from app.models.curriculum import (
     Topic,
     TopicConcept,
     TopicPrerequisite,
+)
+from app.services.curriculum_catalog import (
+    CONCEPT_CATALOG,
+    CURRICULUM_TOPICS,
+    validate_curriculum_catalog,
 )
 
 
@@ -45,7 +53,10 @@ def _get_or_create_topic(
     description: str,
     difficulty_level: str,
     sort_order: int,
+    stage: str = "core",
+    keywords: tuple[str, ...] = (),
 ) -> Topic:
+    keywords_str = json.dumps(list(keywords))
     obj = db.execute(select(Topic).where(Topic.slug == slug)).scalar_one_or_none()
     if obj is None:
         obj = Topic(
@@ -55,20 +66,59 @@ def _get_or_create_topic(
             title=title,
             description=description,
             difficulty_level=difficulty_level,
+            stage=stage,
+            keywords_json=keywords_str,
             sort_order=sort_order,
         )
         db.add(obj)
         db.flush()
+    else:
+        obj.title = title
+        obj.description = description
+        obj.difficulty_level = difficulty_level
+        obj.stage = stage
+        obj.keywords_json = keywords_str
+        obj.sort_order = sort_order
+        db.flush()
     return obj
 
 
-def _get_or_create_subtopic(db: Session, topic_id: str, slug: str, title: str, sort_order: int) -> Subtopic:
+def _get_or_create_subtopic(
+    db: Session,
+    topic_id: str,
+    slug: str,
+    title: str,
+    sort_order: int,
+    *,
+    concept_id: str | None = None,
+    mcq_weight: int = 30,
+    coding_weight: int = 40,
+    keywords: tuple[str, ...] = (),
+) -> Subtopic:
+    keywords_str = json.dumps(list(keywords))
     obj = db.execute(
         select(Subtopic).where(Subtopic.topic_id == topic_id, Subtopic.slug == slug)
     ).scalar_one_or_none()
     if obj is None:
-        obj = Subtopic(topic_id=topic_id, slug=slug, title=title, sort_order=sort_order)
+        obj = Subtopic(
+            topic_id=topic_id,
+            concept_id=concept_id,
+            slug=slug,
+            title=title,
+            mcq_weight=mcq_weight,
+            coding_weight=coding_weight,
+            keywords_json=keywords_str,
+            sort_order=sort_order,
+        )
         db.add(obj)
+        db.flush()
+    else:
+        obj.concept_id = concept_id
+        obj.title = title
+        obj.mcq_weight = mcq_weight
+        obj.coding_weight = coding_weight
+        obj.keywords_json = keywords_str
+        obj.sort_order = sort_order
         db.flush()
     return obj
 
@@ -178,165 +228,84 @@ def _get_or_create_canonical_content(
 
 
 def seed_representative_curriculum(db: Session) -> None:
-    """Idempotently seed a small representative C++ and Python curriculum."""
+    """Idempotently seed the complete 3-language Basic-to-Mastery curriculum and curated items."""
+    validate_curriculum_catalog()
     with transaction_scope(db):
         subj = _get_or_create_subject(
             db,
             "programming-fundamentals",
             "Programming Fundamentals",
-            "Core programming concepts across C++ and Python.",
+            "Core programming concepts across C++, Python, and Java.",
             1,
         )
         cpp = _get_or_create_language(db, "cpp", "C++", 1)
         py = _get_or_create_language(db, "python", "Python", 2)
         java = _get_or_create_language(db, "java", "Java", 3)
+        lang_by_slug: dict[str, ProgrammingLanguage] = {
+            "cpp": cpp,
+            "python": py,
+            "java": java,
+        }
 
-        t_decomp = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=None,
-            slug="problem-decomposition",
-            title="Problem Decomposition",
-            description="Breaking problems into smaller steps.",
-            difficulty_level="beginner",
-            sort_order=1,
-        )
-        _get_or_create_subtopic(db, t_decomp.id, "breaking-down-problems", "Breaking Down Problems", 1)
+        concept_by_slug: dict[str, Concept] = {}
+        for c_spec in CONCEPT_CATALOG:
+            concept_by_slug[c_spec.slug] = _get_or_create_concept(
+                db, c_spec.slug, c_spec.title, c_spec.description
+            )
 
-        t_cpp_vars = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=cpp.id,
-            slug="cpp-variables-and-types",
-            title="Variables & Types (C++)",
-            description="Static types, const, and auto in C++.",
-            difficulty_level="beginner",
-            sort_order=1,
-        )
-        _get_or_create_subtopic(db, t_cpp_vars.id, "cpp-primitive-types", "Primitive Types & Sizes", 1)
-        _get_or_create_subtopic(db, t_cpp_vars.id, "cpp-const-and-auto", "const and auto", 2)
+        topic_by_slug: dict[str, Topic] = {}
+        for t_spec in CURRICULUM_TOPICS:
+            lang_id = lang_by_slug[t_spec.language_slug].id if t_spec.language_slug else None
+            topic = _get_or_create_topic(
+                db,
+                subject_id=subj.id,
+                language_id=lang_id,
+                slug=t_spec.slug,
+                title=t_spec.title,
+                description=t_spec.description,
+                difficulty_level=t_spec.difficulty_level,
+                sort_order=t_spec.sort_order,
+                stage=t_spec.stage,
+                keywords=t_spec.keywords,
+            )
+            topic_by_slug[t_spec.slug] = topic
 
-        t_py_vars = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=py.id,
-            slug="python-variables-and-types",
-            title="Variables & Types (Python)",
-            description="Dynamic typing and type hints in Python.",
-            difficulty_level="beginner",
-            sort_order=1,
-        )
-        _get_or_create_subtopic(db, t_py_vars.id, "python-dynamic-typing", "Dynamic Typing & References", 1)
-        _get_or_create_subtopic(db, t_py_vars.id, "python-type-hints", "Type Hints", 2)
+            for idx, s_spec in enumerate(t_spec.subtopics, start=1):
+                sub_concept_id = concept_by_slug[s_spec.concept_slug].id if s_spec.concept_slug else None
+                _get_or_create_subtopic(
+                    db,
+                    topic.id,
+                    s_spec.slug,
+                    s_spec.title,
+                    idx,
+                    concept_id=sub_concept_id,
+                    mcq_weight=s_spec.mcq_weight,
+                    coding_weight=s_spec.coding_weight,
+                    keywords=s_spec.keywords,
+                )
 
-        t_cpp_cf = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=cpp.id,
-            slug="cpp-control-flow",
-            title="Control Flow (C++)",
-            description="Conditionals and loops in C++.",
-            difficulty_level="beginner",
-            sort_order=2,
-        )
-        _get_or_create_subtopic(db, t_cpp_cf.id, "cpp-conditionals-and-loops", "Conditionals & Loops", 1)
+            for c_slug in t_spec.concept_slugs:
+                _link_topic_concept(db, topic.id, concept_by_slug[c_slug].id)
 
-        t_py_cf = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=py.id,
-            slug="python-control-flow",
-            title="Control Flow (Python)",
-            description="Conditionals and loops in Python.",
-            difficulty_level="beginner",
-            sort_order=2,
-        )
-        _get_or_create_subtopic(db, t_py_cf.id, "python-conditionals-and-loops", "Conditionals & Loops", 1)
+        for t_spec in CURRICULUM_TOPICS:
+            topic = topic_by_slug[t_spec.slug]
+            for prereq in t_spec.prerequisites:
+                _link_prerequisite(db, topic.id, topic_by_slug[prereq.topic_slug].id, prereq.strength)
 
-        t_cpp_mem = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=cpp.id,
-            slug="cpp-pointers-and-memory",
-            title="Pointers & Memory (C++)",
-            description="Addresses, pointers, and manual memory.",
-            difficulty_level="intermediate",
-            sort_order=3,
-        )
-        t_py_comp = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=py.id,
-            slug="python-list-comprehensions",
-            title="List Comprehensions (Python)",
-            description="Concise list construction in Python.",
-            difficulty_level="intermediate",
-            sort_order=3,
-        )
-        t_java_vars = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=java.id,
-            slug="java-variables-and-types",
-            title="Variables & Types (Java)",
-            description="Primitive types, String, final, and var in Java 25.",
-            difficulty_level="beginner",
-            sort_order=1,
-        )
-        _get_or_create_subtopic(db, t_java_vars.id, "java-primitives-and-string", "Primitives & String", 1)
-        t_java_cf = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=java.id,
-            slug="java-control-flow",
-            title="Control Flow (Java)",
-            description="Boolean conditions, if/else, and loops in Java 25.",
-            difficulty_level="beginner",
-            sort_order=2,
-        )
-        _get_or_create_subtopic(db, t_java_cf.id, "java-conditionals-and-loops", "Conditionals & Loops", 1)
-        t_java_methods = _get_or_create_topic(
-            db,
-            subject_id=subj.id,
-            language_id=java.id,
-            slug="java-methods-and-classes",
-            title="Methods & Classes (Java)",
-            description="Static methods, parameter passing, and Main class structure in Java 25.",
-            difficulty_level="intermediate",
-            sort_order=3,
-        )
-        _get_or_create_subtopic(db, t_java_methods.id, "java-static-methods", "Static Methods & Entry Point", 1)
+        t_decomp = topic_by_slug["problem-decomposition"]
+        t_cpp_vars = topic_by_slug["cpp-variables-and-types"]
+        t_py_vars = topic_by_slug["python-variables-and-types"]
+        t_cpp_cf = topic_by_slug["cpp-control-flow"]
+        t_py_cf = topic_by_slug["python-control-flow"]
+        t_cpp_mem = topic_by_slug["cpp-pointers-and-memory"]
+        t_py_comp = topic_by_slug["python-list-comprehensions"]
+        t_java_vars = topic_by_slug["java-variables-and-types"]
+        t_java_cf = topic_by_slug["java-control-flow"]
+        t_java_methods = topic_by_slug["java-methods-and-classes"]
 
-        c_vars = _get_or_create_concept(
-            db,
-            "concept-variables-and-data-types",
-            "Variables and Data Types",
-            "Named storage and value representations.",
-        )
-        c_cf = _get_or_create_concept(
-            db,
-            "concept-control-flow",
-            "Control Flow",
-            "Branching and iteration.",
-        )
-        c_mem = _get_or_create_concept(
-            db,
-            "concept-manual-memory-management",
-            "Manual Memory Management",
-            "Explicit memory allocation and lifetime.",
-        )
-
-        _link_topic_concept(db, t_cpp_vars.id, c_vars.id)
-        _link_topic_concept(db, t_py_vars.id, c_vars.id)
-        _link_topic_concept(db, t_cpp_cf.id, c_cf.id)
-        _link_topic_concept(db, t_py_cf.id, c_cf.id)
-        _link_topic_concept(db, t_cpp_mem.id, c_mem.id)
-        _link_topic_concept(db, t_java_vars.id, c_vars.id)
-        _link_topic_concept(db, t_java_cf.id, c_cf.id)
-
-        _link_prerequisite(db, t_java_vars.id, t_decomp.id, "recommended")
-        _link_prerequisite(db, t_java_cf.id, t_java_vars.id, "required")
-        _link_prerequisite(db, t_java_methods.id, t_java_cf.id, "required")
+        c_vars = concept_by_slug["concept-variables-and-data-types"]
+        c_cf = concept_by_slug["concept-control-flow"]
+        c_mem = concept_by_slug["concept-manual-memory-management"]
 
         _get_or_create_objective(
             db,
@@ -365,11 +334,6 @@ def seed_representative_curriculum(db: Session) -> None:
             objective_kind="coding",
             sort_order=1,
         )
-
-        _link_prerequisite(db, t_cpp_vars.id, t_decomp.id, "advisory")
-        _link_prerequisite(db, t_cpp_cf.id, t_cpp_vars.id, "mandatory")
-        _link_prerequisite(db, t_py_cf.id, t_py_vars.id, "mandatory")
-        _link_prerequisite(db, t_cpp_mem.id, t_cpp_vars.id, "mandatory")
 
         _get_or_create_canonical_content(
             db,
@@ -1064,3 +1028,25 @@ def seed_representative_curriculum(db: Session) -> None:
                 language_id=ch_lang_id,
                 sort_order=ch_order,
             )
+
+
+def sync_curriculum_on_startup(db_path: Path | None = None) -> bool:
+    """Safely sync the curriculum catalog on startup ONLY if the DB exists and is at Alembic head."""
+    target_path = db_path if db_path is not None else settings.resolved_db_path
+    connected, schema_ready, _rev, _detail = inspect_database_health(target_path)
+    if not (connected and schema_ready):
+        return False
+
+    if db_path is None:
+        with SessionLocal() as db:
+            seed_representative_curriculum(db)
+        return True
+
+    engine = create_sqlite_engine(f"sqlite:///{target_path.as_posix()}")
+    try:
+        local_session = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        with local_session() as db:
+            seed_representative_curriculum(db)
+        return True
+    finally:
+        engine.dispose()

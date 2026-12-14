@@ -40,6 +40,12 @@ class ProgrammingLanguage(Base):
 
 class Topic(Base):
     __tablename__ = "topics"
+    __table_args__ = (
+        CheckConstraint(
+            "stage IN ('foundations', 'core', 'intermediate', 'dsa', 'mastery')",
+            name="ck_topics_stage",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     subject_id: Mapped[str] = mapped_column(String(36), ForeignKey("subjects.id", ondelete="RESTRICT"), nullable=False)
@@ -48,6 +54,8 @@ class Topic(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     difficulty_level: Mapped[str] = mapped_column(String(32), nullable=False, default="beginner")
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="core", server_default="core")
+    keywords_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
@@ -56,12 +64,23 @@ class Topic(Base):
 
 class Subtopic(Base):
     __tablename__ = "subtopics"
-    __table_args__ = (UniqueConstraint("topic_id", "slug", name="uq_subtopics_topic_slug"),)
+    __table_args__ = (
+        UniqueConstraint("topic_id", "slug", name="uq_subtopics_topic_slug"),
+        CheckConstraint("mcq_weight >= 0 AND mcq_weight <= 70", name="ck_subtopics_mcq_weight"),
+        CheckConstraint("coding_weight >= 0 AND coding_weight <= 70", name="ck_subtopics_coding_weight"),
+        CheckConstraint("mcq_weight + coding_weight = 70", name="ck_subtopics_weight_sum"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     topic_id: Mapped[str] = mapped_column(String(36), ForeignKey("topics.id", ondelete="RESTRICT"), nullable=False)
+    concept_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("concepts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     slug: Mapped[str] = mapped_column(String(120), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    mcq_weight: Mapped[int] = mapped_column(Integer, nullable=False, default=30, server_default="30")
+    coding_weight: Mapped[int] = mapped_column(Integer, nullable=False, default=40, server_default="40")
+    keywords_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

@@ -32,6 +32,7 @@ ACTIVITY_TABLES_TO_CLEAR: tuple[str, ...] = (
     "pdf_documents",
     "derived_evidence",
     "learning_events",
+    "subtopic_mastery_records",
     "concept_mastery_records",
     "skill_dimension_profiles",
     "recurring_mistake_records",
@@ -48,6 +49,7 @@ PRESERVED_TABLES: tuple[str, ...] = (
     "subjects",
     "programming_languages",
     "topics",
+    "subtopics",
     "concepts",
     "content_items",
 )

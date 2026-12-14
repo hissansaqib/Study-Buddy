@@ -117,6 +117,7 @@ class WS05PracticalChallengesTests(unittest.TestCase):
         self.engine.dispose()
         command.downgrade(self.alembic_cfg, "0010_assessments")
         command.upgrade(self.alembic_cfg, "0011_practical_challenges")
+        command.upgrade(self.alembic_cfg, "head")
         self.engine = create_sqlite_engine(self.paths.database_url)
 
         # Create a practical challenge session -> downgrade MUST fail closed

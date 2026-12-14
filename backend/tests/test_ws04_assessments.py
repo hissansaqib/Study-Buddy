@@ -65,7 +65,7 @@ class WS04AssessmentsTests(unittest.TestCase):
         self.alembic_cfg = Config(str(backend_dir / "alembic.ini"))
         self.alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
         self.alembic_cfg.set_main_option("sqlalchemy.url", self.paths.database_url)
-        command.upgrade(self.alembic_cfg, "0010_assessments")
+        command.upgrade(self.alembic_cfg, "head")
 
         self.engine = create_sqlite_engine(self.paths.database_url)
         self.Session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
@@ -98,11 +98,16 @@ class WS04AssessmentsTests(unittest.TestCase):
             eng_down.dispose()
 
         command.upgrade(self.alembic_cfg, "0010_assessments")
+        eng_up = create_sqlite_engine(self.paths.database_url)
+        try:
+            with eng_up.connect() as conn:
+                ver = conn.execute(text("SELECT version_num FROM alembic_version;")).fetchone()[0]
+                self.assertEqual(ver, "0010_assessments")
+                self.assertEqual(conn.execute(text("PRAGMA integrity_check;")).fetchone()[0], "ok")
+        finally:
+            eng_up.dispose()
+        command.upgrade(self.alembic_cfg, "head")
         self.engine = create_sqlite_engine(self.paths.database_url)
-        with self.engine.connect() as conn:
-            ver = conn.execute(text("SELECT version_num FROM alembic_version;")).fetchone()[0]
-            self.assertEqual(ver, "0010_assessments")
-            self.assertEqual(conn.execute(text("PRAGMA integrity_check;")).fetchone()[0], "ok")
 
     def test_02_mcq_canonical_grading_key_hiding_and_theoretical_evidence(self) -> None:
         with self.Session() as db:
