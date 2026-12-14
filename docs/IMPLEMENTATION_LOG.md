@@ -1405,3 +1405,30 @@ Chronological, append-only record of implementation tasks.
 
 ### Verification
 - `backend/tests/test_pdf_feature.py` (`6/6` passing), `test_open_topic_migration_and_persistence.py` (`4/4` passing), and full backend suite `python -m unittest discover -s tests -v`: `243` tests ran (`242` passed, `1` skipped Windows symlink privilege check).
+
+
+---
+
+## PDFs Tab, Blob Reader & 50/50 Split-Screen Study Mode — Frontend Implementation (2026-12-14)
+
+### Summary of Changes
+- **Approved 7-Tab Navigation & In-Memory Handoff (`frontend/src/routes.ts`, `frontend/src/workspaceState.ts`, `frontend/src/workspaceContext.tsx`, `frontend/src/components/workspace/WorkspaceShell.tsx`, `frontend/src/App.tsx`)**:
+  - Expanded `PRIMARY_NAV_ROUTES` from 6 tabs to the approved 7 primary tabs (`AI Tutor`, `Chat History`, `PDFs` at `/pdfs`, `Assessments`, `Coding Lab`, `Code Library`, `Profile & Analytics`) with `Settings` and the Light/Dark theme toggle pinned at the bottom of `WorkspaceLeftNav`.
+  - Added React-memory-only `pendingPdfOpen` (`{ pdfId, mode: "read" | "split" } | null`) and `openPdfWorkspace(pdfId, mode)` in `WorkspaceState` / `WorkspaceContext`, never persisted to browser storage.
+  - Updated `WorkspaceShell` to give `/pdfs` full center width and locked height without double scrollbars.
+- **Typed PDF Client & Cross-Port Blob Loader (`frontend/src/api/client.ts`)**:
+  - Added `pdf_document_id?: string | null` to `ConversationResponse`, typed PDF interfaces (`PdfSummaryStatus`, `PdfQuotaSummary`, `PdfDocumentSummary`, `PdfDocumentDetail`, `PdfListResponse`), and helpers (`uploadPdf`, `fetchPdfs`, `fetchPdfDetail`, `fetchPdfBlobUrl`, `retryPdfSummary`, `deletePdf`).
+  - Implemented `fetchPdfBlobUrl()` to fetch `/api/pdfs/{pdfId}/file` and return `URL.createObjectURL(blob)` so cross-port (`5173` -> `8000`) `<iframe>` rendering is never blocked or force-downloaded.
+- **PDF Library, Reader Mode & 50/50 Split-Screen Study Mode (`frontend/src/components/PdfWorkspacePage.tsx`, `frontend/src/pdfHelpers.ts`, `frontend/src/index.css`)**:
+  - Built **Library Mode** with drag-and-drop/file-picker upload (`accept="application/pdf,.pdf"`, 20 MB client validation), storage quota bar, search, summary status pills (`Summary Ready`, `Summarizing...`, `Interrupted`/`Failed` with inline `Retry`), `Read` / `Open with Chat` / inline `Delete` confirmation, and 4s polling active only while summaries are `pending`/`processing`.
+  - Built **Full-Pane Reader Mode** with compact top bar, closable `AI Summary` modal (`ChatMarkdown`), `Open Split Chat`, and Blob-loaded `<iframe />` with strict `URL.revokeObjectURL()` cleanup on switch or unmount.
+  - Built **50/50 Split-Screen Study Mode** (`1fr 1fr` desktop grid) pairing the Blob PDF `<iframe />` (left 50%) with the permanent grounded AI chat bound to `pdf.conversation_id` (right 50%: SSE streaming via `streamTutorMessage()`, `Enter` to send, `Stop`, `Revision` modal via `generateConversationRevision()`, independent scrolling, and `.pdf-chat-mic-slot` ready for Prompt 3), plus `ResizeObserver`-driven `PDF` | `Chat` tab fallback when center width `< 900px`.
+  - Updated `.tutor-revision-modal` theme variables (`--bg-surface` / `--text-primary`) for crisp Dark & Light mode contrast.
+- **Chat History Integration (`frontend/src/components/ChatHistoryPage.tsx`, `frontend/src/pdfHelpers.ts`)**:
+  - Added `PDF` badge for conversations with `pdf_document_id`, direct 50/50 Split-Screen handoff to `/pdfs` on click, and `"Manage in PDFs"` in place of direct Delete to match the backend `409` guard.
+
+### Verification
+- `frontend/src/shell.test.ts`: `62/62` unit tests passing (including 7-tab nav/route checks, 20 MB client validation & status/narrow-layout helpers, typed PDF client + Blob URL helper, and Chat History PDF badge/handoff/zero-storage checks).
+- `npm run build` (`tsc -b && vite build`): succeeded cleanly (`332` modules).
+- Live disposable-DB HTTP/SSE verification (`STUDY_BUDDY_DATA_ROOT` in scratch, live `uvicorn`, `vite`, and `ollama serve` `qwen2.5-coder:3b`): verified `/pdfs` SPA route (`200`), PDF upload + page extraction, background summarization settling to `ready`, `/file` PDF byte serving, SSE PDF chat streaming + message persistence, Chat History `pdf_document_id` linkage + `409` delete guard, AI revision sheet generation, summary retry, and PDF deletion.
+- Note: Interactive Chrome DevTools browser inspection was blocked in this environment (`DevToolsActivePort` returned HTTP `403` because Chrome remote debugging approval was not active); automated UI DOM/layout verification in Chrome remains pending user approval of Chrome remote debugging or manual browser walkthrough.

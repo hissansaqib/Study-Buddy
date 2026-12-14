@@ -6,6 +6,7 @@ import {
   type ConversationResponse,
 } from "../api/client.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
+import { getConversationOpenTarget, isPdfLinkedConversation } from "../pdfHelpers.ts";
 import { classifyTutorError } from "../tutorState.ts";
 import { StatusState } from "./StatusState.tsx";
 
@@ -14,6 +15,8 @@ interface ChatHistoryPageProps {
   initialConversationId?: string | null;
   onSelectConversation?: (conversationId: string | null) => void;
   onOpenConversation?: (conversationId: string) => void;
+  onOpenPdfConversation?: (pdfId: string) => void;
+  onManagePdfs?: () => void;
   onConversationUpdated?: (conv: ConversationResponse) => void;
 }
 
@@ -35,6 +38,8 @@ export function ChatHistoryPage({
   initialConversationId = null,
   onSelectConversation,
   onOpenConversation,
+  onOpenPdfConversation,
+  onManagePdfs,
   onConversationUpdated,
 }: ChatHistoryPageProps) {
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
@@ -76,8 +81,13 @@ export function ChatHistoryPage({
   }, [search, load]);
 
   const handleOpen = (conv: ConversationResponse) => {
-    onSelectConversation?.(conv.id);
-    onOpenConversation?.(conv.id);
+    const target = getConversationOpenTarget(conv);
+    if (target.kind === "pdf") {
+      onOpenPdfConversation?.(target.pdfId);
+      return;
+    }
+    onSelectConversation?.(target.conversationId);
+    onOpenConversation?.(target.conversationId);
   };
 
   const handleStartRename = (conv: ConversationResponse) => {
@@ -169,6 +179,7 @@ export function ChatHistoryPage({
         <ul className="chat-history-list">
           {conversations.map((conv) => {
             const langLabel = formatLanguageLabel(conv.language_slug ?? null);
+            const isPdf = isPdfLinkedConversation(conv);
             const isActive = initialConversationId === conv.id;
             return (
               <li
@@ -214,6 +225,7 @@ export function ChatHistoryPage({
                     >
                       <span className="chat-history-title">{conv.title}</span>
                       <span className="chat-history-meta">
+                        {isPdf && <span className="badge badge-pdf">PDF</span>}
                         {langLabel && <span className="badge">{langLabel}</span>}
                         <span className="muted">{formatDateLabel(conv.updated_at)}</span>
                       </span>
@@ -246,13 +258,24 @@ export function ChatHistoryPage({
                           >
                             Rename
                           </button>
-                          <button
-                            type="button"
-                            className="workspace-mini-btn"
-                            onClick={() => setConfirmDeleteId(conv.id)}
-                          >
-                            Delete
-                          </button>
+                          {isPdf ? (
+                            <button
+                              type="button"
+                              className="workspace-mini-btn chat-history-manage-pdfs"
+                              onClick={() => onManagePdfs?.()}
+                              title="PDF-linked chats are deleted from the PDFs tab"
+                            >
+                              Manage in PDFs
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="workspace-mini-btn"
+                              onClick={() => setConfirmDeleteId(conv.id)}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </>
                       )}
                     </div>

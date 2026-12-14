@@ -76,8 +76,12 @@ export function WorkspaceShell({
         />
 
         <div className="workspace-center-column">
-          <main id="workspace-main" className="workspace-center" tabIndex={-1}>
-            {activeRoute && activeRoute.path !== "/analytics" && (
+          <main
+            id="workspace-main"
+            className={`workspace-center${activeRoute?.path === "/pdfs" ? " workspace-center--pdfs" : ""}`}
+            tabIndex={-1}
+          >
+            {activeRoute && activeRoute.path !== "/analytics" && activeRoute.path !== "/pdfs" && (
               <div className="workspace-center-header">
                 <h1 className="workspace-page-title">
                   {activeRoute.navLabel ?? activeRoute.label}
@@ -85,7 +89,11 @@ export function WorkspaceShell({
               </div>
             )}
 
-            <div className="workspace-center-body">{children}</div>
+            <div
+              className={`workspace-center-body${activeRoute?.path === "/pdfs" ? " workspace-center-body--full" : ""}`}
+            >
+              {children}
+            </div>
           </main>
         </div>
 

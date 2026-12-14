@@ -21,6 +21,7 @@ import {
   normalizeWorkspaceLanguage,
   workspaceReducer,
   type CodingLanguage,
+  type PendingPdfOpen,
   type WorkspaceLanguage,
   type WorkspaceState,
 } from "./workspaceState.ts";
@@ -32,6 +33,8 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setCustomTopicTitle: (title: string | null) => void;
   setConceptSlug: (conceptSlug: string | null) => void;
   setConversationId: (conversationId: string | null) => void;
+  setPendingPdfOpen: (pending: PendingPdfOpen | null) => void;
+  openPdfWorkspace: (pdfId: string, mode?: "read" | "split") => void;
   bumpConversationRefresh: () => void;
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
@@ -167,6 +170,17 @@ export function WorkspaceProvider({
 
   const setConversationId = useCallback((conversationId: string | null) => {
     dispatch({ type: "SET_CONVERSATION_ID", conversationId });
+  }, []);
+
+  const setPendingPdfOpen = useCallback((pending: PendingPdfOpen | null) => {
+    dispatch({ type: "SET_PENDING_PDF_OPEN", pending });
+  }, []);
+
+  const openPdfWorkspace = useCallback((pdfId: string, mode: "read" | "split" = "split") => {
+    if (typeof window !== "undefined" && window.location.pathname !== "/pdfs") {
+      window.history.pushState({}, "", "/pdfs");
+    }
+    dispatch({ type: "OPEN_PDF_WORKSPACE", pdfId, mode });
   }, []);
 
   const bumpConversationRefresh = useCallback(() => {
@@ -309,6 +323,8 @@ export function WorkspaceProvider({
       setCustomTopicTitle,
       setConceptSlug,
       setConversationId,
+      setPendingPdfOpen,
+      openPdfWorkspace,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,
@@ -337,6 +353,8 @@ export function WorkspaceProvider({
       setCustomTopicTitle,
       setConceptSlug,
       setConversationId,
+      setPendingPdfOpen,
+      openPdfWorkspace,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,

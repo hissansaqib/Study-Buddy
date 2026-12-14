@@ -367,6 +367,7 @@ export interface ConversationResponse {
   id: string;
   topic_id: string | null;
   topic_slug?: string | null;
+  pdf_document_id?: string | null;
   custom_topic_title?: string | null;
   language_slug?: string | null;
   title: string;
@@ -2358,6 +2359,135 @@ export async function generateConversationRevision(
     `/api/tutor/conversations/${encodeURIComponent(conversationId)}/revision`,
     { method: "POST" },
     baseUrl,
+    fetchFn,
+  );
+}
+
+// --- PDF Study Workspace ---
+
+export type PdfSummaryStatus = "pending" | "processing" | "ready" | "failed" | "interrupted";
+
+export interface PdfQuotaSummary {
+  used_bytes: number;
+  quota_bytes: number;
+  max_file_bytes: number;
+}
+
+export interface PdfDocumentSummary {
+  id: string;
+  title: string;
+  original_filename: string;
+  content_type: string;
+  file_size_bytes: number;
+  sha256_hex: string;
+  page_count: number;
+  extracted_text_chars: number;
+  ai_summary: string | null;
+  summary_status: PdfSummaryStatus;
+  summary_error: string | null;
+  conversation_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PdfDocumentDetail = PdfDocumentSummary;
+
+export interface PdfListResponse {
+  items: PdfDocumentSummary[];
+  quota: PdfQuotaSummary;
+}
+
+export async function uploadPdf(
+  apiBase: string = DEFAULT_API_BASE,
+  file: File | Blob,
+  title?: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PdfDocumentDetail> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (title && title.trim()) {
+    formData.append("title", title.trim());
+  }
+  const res = await fetchFn(`${apiBase}/api/pdfs/upload`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    throw await parseApiErrorResponse(res);
+  }
+  return (await res.json()) as PdfDocumentDetail;
+}
+
+export async function fetchPdfs(
+  apiBase: string = DEFAULT_API_BASE,
+  q?: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PdfListResponse> {
+  const qs = new URLSearchParams();
+  if (q && q.trim()) {
+    qs.set("q", q.trim());
+  }
+  const query = qs.toString();
+  return apiRequest<PdfListResponse>(
+    `/api/pdfs${query ? `?${query}` : ""}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function fetchPdfDetail(
+  apiBase: string = DEFAULT_API_BASE,
+  pdfId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PdfDocumentDetail> {
+  return apiRequest<PdfDocumentDetail>(
+    `/api/pdfs/${encodeURIComponent(pdfId)}`,
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function fetchPdfBlobUrl(
+  apiBase: string = DEFAULT_API_BASE,
+  pdfId: string,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const res = await fetchFn(`${apiBase}/api/pdfs/${encodeURIComponent(pdfId)}/file`, {
+    method: "GET",
+    signal,
+  });
+  if (!res.ok) {
+    throw await parseApiErrorResponse(res);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+export async function retryPdfSummary(
+  apiBase: string = DEFAULT_API_BASE,
+  pdfId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<PdfDocumentDetail> {
+  return apiRequest<PdfDocumentDetail>(
+    `/api/pdfs/${encodeURIComponent(pdfId)}/summarize`,
+    { method: "POST" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function deletePdf(
+  apiBase: string = DEFAULT_API_BASE,
+  pdfId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(
+    `/api/pdfs/${encodeURIComponent(pdfId)}`,
+    { method: "DELETE" },
+    apiBase,
     fetchFn,
   );
 }

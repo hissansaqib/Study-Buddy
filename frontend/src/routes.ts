@@ -2,6 +2,7 @@ export type WorkspaceNavGroup = "main" | "system";
 export type WorkspaceMode =
   | "tutor"
   | "chat-history"
+  | "pdfs"
   | "assessments"
   | "coding-lab"
   | "code-library"
@@ -31,6 +32,13 @@ export const APP_ROUTES: AppRoute[] = [
     description: "Saved permanent topic conversations and summaries.",
     group: "main",
     mode: "chat-history",
+  },
+  {
+    path: "/pdfs",
+    label: "PDFs",
+    description: "Upload PDFs, read documents, and study with grounded AI chat.",
+    group: "main",
+    mode: "pdfs",
   },
   {
     path: "/assessments",

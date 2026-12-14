@@ -4,6 +4,7 @@ import { StatusState } from "./components/StatusState.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
 import { TutorPage } from "./components/TutorPage.tsx";
 import { ChatHistoryPage } from "./components/ChatHistoryPage.tsx";
+import { PdfWorkspacePage } from "./components/PdfWorkspacePage.tsx";
 import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
 import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
@@ -65,6 +66,7 @@ function AppWorkspaceContent({
     activeRoute,
     selectedTopicSlug,
     selectedConversationId,
+    pendingPdfOpen,
     selectedLanguage,
     codingLanguage,
     codingBuffers,
@@ -74,6 +76,8 @@ function AppWorkspaceContent({
     setTopicSlug,
     setCustomTopicTitle,
     setConversationId,
+    setPendingPdfOpen,
+    openPdfWorkspace,
     bumpConversationRefresh,
     setCodingLanguage,
     setCodingCode,
@@ -129,9 +133,23 @@ function AppWorkspaceContent({
               setConversationId(id);
               navigate("/");
             }}
+            onOpenPdfConversation={(pdfId) => openPdfWorkspace(pdfId, "split")}
+            onManagePdfs={() => navigate("/pdfs")}
             onConversationUpdated={(conv) => {
               setTopicSlug(conv.topic_slug ?? null);
               setCustomTopicTitle(conv.custom_topic_title ?? null);
+              bumpConversationRefresh();
+            }}
+          />
+        ) : activeRoute.path === "/pdfs" ? (
+          <PdfWorkspacePage
+            apiBase={API_BASE}
+            pendingOpen={pendingPdfOpen}
+            onConsumePendingOpen={() => setPendingPdfOpen(null)}
+            onPdfDeleted={(convId) => {
+              if (convId && selectedConversationId === convId) {
+                setConversationId(null);
+              }
               bumpConversationRefresh();
             }}
           />

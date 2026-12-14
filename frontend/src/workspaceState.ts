@@ -42,6 +42,11 @@ export function createInitialCodingMeta(): Record<CodingLanguage, CodingLanguage
   };
 }
 
+export interface PendingPdfOpen {
+  pdfId: string;
+  mode: "read" | "split";
+}
+
 export interface WorkspaceState {
   pathname: string;
   activeRoute: AppRoute | null;
@@ -51,6 +56,7 @@ export interface WorkspaceState {
   selectedCustomTopicTitle: string | null;
   selectedConceptSlug: string | null;
   selectedConversationId: string | null;
+  pendingPdfOpen: PendingPdfOpen | null;
   conversationRefreshToken: number;
   leftCollapsed: boolean;
   leftWidth: number;
@@ -75,6 +81,8 @@ export type WorkspaceAction =
   | { type: "SET_CUSTOM_TOPIC_TITLE"; title: string | null }
   | { type: "SET_CONCEPT_SLUG"; conceptSlug: string | null }
   | { type: "SET_CONVERSATION_ID"; conversationId: string | null }
+  | { type: "SET_PENDING_PDF_OPEN"; pending: PendingPdfOpen | null }
+  | { type: "OPEN_PDF_WORKSPACE"; pdfId: string; mode: "read" | "split" }
   | { type: "BUMP_CONVERSATION_REFRESH" }
   | { type: "TOGGLE_LEFT_PANEL" }
   | { type: "SET_LEFT_COLLAPSED"; collapsed: boolean }
@@ -155,6 +163,7 @@ export function createInitialWorkspaceState(
     selectedCustomTopicTitle: null,
     selectedConceptSlug: null,
     selectedConversationId: null,
+    pendingPdfOpen: null,
     conversationRefreshToken: 0,
     leftCollapsed,
     leftWidth,
@@ -204,6 +213,20 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return { ...state, selectedConceptSlug: action.conceptSlug };
     case "SET_CONVERSATION_ID":
       return { ...state, selectedConversationId: action.conversationId };
+    case "SET_PENDING_PDF_OPEN":
+      return { ...state, pendingPdfOpen: action.pending };
+    case "OPEN_PDF_WORKSPACE": {
+      const resolved = resolveWorkspaceLocation("/pdfs");
+      return {
+        ...state,
+        pathname: resolved.normalizedPath,
+        activeRoute: resolved.route,
+        activeMode: resolved.mode,
+        pendingPdfOpen: { pdfId: action.pdfId, mode: action.mode },
+        mobileNavOpen: false,
+        mobileRightOpen: false,
+      };
+    }
     case "BUMP_CONVERSATION_REFRESH":
       return { ...state, conversationRefreshToken: state.conversationRefreshToken + 1 };
     case "TOGGLE_LEFT_PANEL": {

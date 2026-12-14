@@ -56,15 +56,16 @@ import {
   onlineBackendState,
 } from "./healthState.ts";
 
-test("6-tab primary nav + settings routes are defined and legacy routes redirect cleanly", async () => {
+test("7-tab primary nav + settings routes are defined and legacy routes redirect cleanly", async () => {
   const { PRIMARY_NAV_ROUTES, resolveLegacyRedirect } = await import("./routes.ts");
-  assert.equal(APP_ROUTES.length, 7);
-  assert.equal(PRIMARY_NAV_ROUTES.length, 6);
+  assert.equal(APP_ROUTES.length, 8);
+  assert.equal(PRIMARY_NAV_ROUTES.length, 7);
   assert.deepEqual(
     PRIMARY_NAV_ROUTES.map((r) => [r.path, r.label]),
     [
       ["/", "AI Tutor"],
       ["/chat-history", "Chat History"],
+      ["/pdfs", "PDFs"],
       ["/assessments", "Assessments"],
       ["/coding-lab", "Coding Lab"],
       ["/code-library", "Code Library"],
@@ -74,6 +75,7 @@ test("6-tab primary nav + settings routes are defined and legacy routes redirect
   for (const r of APP_ROUTES) {
     assert.equal(matchRoute(r.path)?.label, r.label);
   }
+  assert.equal(matchRoute("/pdfs")?.mode, "pdfs");
   assert.equal(resolveLegacyRedirect("/tutor"), "/");
   assert.equal(resolveLegacyRedirect("/topics/python-loops"), "/");
   assert.equal(resolveLegacyRedirect("/profile"), "/analytics");
@@ -4089,4 +4091,224 @@ test("merged Profile & Analytics helpers group concepts, separate theory/practic
     },
   ]);
   assert.deepEqual(active, ["Python", "Java"]);
+});
+
+test("PDF upload 20 MB client validation, status badges, polling, and narrow-width split fallback helpers", async () => {
+  const {
+    computePdfQuotaPercent,
+    DEFAULT_PDF_MAX_FILE_BYTES,
+    formatPdfBytes,
+    getPdfSummaryStatusBadge,
+    hasActivePdfSummarization,
+    NARROW_PDF_SPLIT_BREAKPOINT,
+    resolvePdfSplitPaneLayout,
+    shouldUseStackedPdfSplit,
+    validatePdfUploadFile,
+  } = await import("./pdfHelpers.ts");
+
+  assert.equal(DEFAULT_PDF_MAX_FILE_BYTES, 20 * 1024 * 1024);
+  assert.equal(formatPdfBytes(0), "0 B");
+  assert.equal(formatPdfBytes(1536), "1.5 KB");
+  assert.equal(formatPdfBytes(5 * 1024 * 1024), "5.0 MB");
+
+  // Client-side 20 MB + PDF type validation
+  assert.equal(
+    validatePdfUploadFile({ name: "notes.pdf", type: "application/pdf", size: 1024 }),
+    null,
+  );
+  assert.equal(
+    validatePdfUploadFile({ name: "NOTES.PDF", type: "", size: 2048 }),
+    null,
+  );
+  assert.ok(
+    validatePdfUploadFile({ name: "image.png", type: "image/png", size: 1024 })?.includes("Only PDF"),
+  );
+  assert.ok(
+    validatePdfUploadFile({ name: "empty.pdf", type: "application/pdf", size: 0 })?.includes("empty"),
+  );
+  assert.ok(
+    validatePdfUploadFile({
+      name: "huge.pdf",
+      type: "application/pdf",
+      size: DEFAULT_PDF_MAX_FILE_BYTES + 1,
+    })?.includes("20.0 MB"),
+  );
+
+  // Status badges & polling detection
+  assert.equal(getPdfSummaryStatusBadge("ready").label, "Summary Ready");
+  assert.equal(getPdfSummaryStatusBadge("pending").isInFlight, true);
+  assert.equal(getPdfSummaryStatusBadge("processing").label, "Summarizing...");
+  assert.equal(getPdfSummaryStatusBadge("interrupted").canRetry, true);
+  assert.equal(getPdfSummaryStatusBadge("failed").canRetry, true);
+
+  assert.equal(hasActivePdfSummarization([{ summary_status: "ready" }, { summary_status: "failed" }]), false);
+  assert.equal(hasActivePdfSummarization([{ summary_status: "ready" }, { summary_status: "processing" }]), true);
+  assert.equal(computePdfQuotaPercent(50, 200), 25);
+
+  // Reader vs. 50/50 split & narrow-width tab fallback
+  assert.equal(shouldUseStackedPdfSplit(NARROW_PDF_SPLIT_BREAKPOINT), false);
+  assert.equal(shouldUseStackedPdfSplit(NARROW_PDF_SPLIT_BREAKPOINT - 1), true);
+  assert.deepEqual(resolvePdfSplitPaneLayout(1100, "pdf"), {
+    isNarrow: false,
+    showPdfPane: true,
+    showChatPane: true,
+  });
+  assert.deepEqual(resolvePdfSplitPaneLayout(700, "pdf"), {
+    isNarrow: true,
+    showPdfPane: true,
+    showChatPane: false,
+  });
+  assert.deepEqual(resolvePdfSplitPaneLayout(700, "chat"), {
+    isNarrow: true,
+    showPdfPane: false,
+    showChatPane: true,
+  });
+});
+
+test("PDF API client methods and cross-port-safe Blob URL loader", async () => {
+  const {
+    ApiError,
+    deletePdf,
+    fetchPdfBlobUrl,
+    fetchPdfDetail,
+    fetchPdfs,
+    retryPdfSummary,
+    uploadPdf,
+  } = await import("./api/client.ts");
+
+  const sampleDoc = {
+    id: "pdf-1",
+    title: "Algorithms Notes",
+    original_filename: "algo.pdf",
+    content_type: "application/pdf",
+    file_size_bytes: 4096,
+    sha256_hex: "abc123",
+    page_count: 3,
+    extracted_text_chars: 1200,
+    ai_summary: "## Summary\n- Recursion",
+    summary_status: "ready" as const,
+    summary_error: null,
+    conversation_id: "conv-pdf-1",
+    created_at: "2026-12-14T10:00:00Z",
+    updated_at: "2026-12-14T10:01:00Z",
+  };
+
+  let uploadedTitle = "";
+  let fetchedQuery = "";
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    if (url.endsWith("/api/pdfs/upload") && method === "POST") {
+      const body = init?.body as FormData;
+      uploadedTitle = String(body.get("title") ?? "");
+      return new Response(JSON.stringify({ ...sampleDoc, summary_status: "pending", ai_summary: null }), {
+        status: 201,
+      });
+    }
+    if (url.includes("/api/pdfs?") || url.endsWith("/api/pdfs")) {
+      fetchedQuery = url;
+      return new Response(
+        JSON.stringify({
+          items: [sampleDoc],
+          quota: { used_bytes: 4096, quota_bytes: 524288000, max_file_bytes: 20971520 },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.endsWith("/api/pdfs/pdf-1") && method === "GET") {
+      return new Response(JSON.stringify(sampleDoc), { status: 200 });
+    }
+    if (url.endsWith("/api/pdfs/pdf-1/file") && method === "GET") {
+      return new Response(new Blob(["%PDF-1.4\n"], { type: "application/pdf" }), { status: 200 });
+    }
+    if (url.endsWith("/api/pdfs/missing/file") && method === "GET") {
+      return new Response(JSON.stringify({ detail: "PDF document not found." }), { status: 404 });
+    }
+    if (url.endsWith("/api/pdfs/pdf-1/summarize") && method === "POST") {
+      return new Response(JSON.stringify({ ...sampleDoc, summary_status: "pending" }), { status: 200 });
+    }
+    if (url.endsWith("/api/pdfs/pdf-1") && method === "DELETE") {
+      return new Response(JSON.stringify({ deleted: true }), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const pdfFile = new File(["%PDF-1.4\n"], "algo.pdf", { type: "application/pdf" });
+  const uploaded = await uploadPdf("http://127.0.0.1:8000", pdfFile, "Algorithms Notes", mockFetch);
+  assert.equal(uploaded.id, "pdf-1");
+  assert.equal(uploadedTitle, "Algorithms Notes");
+
+  const list = await fetchPdfs("http://127.0.0.1:8000", "algo", mockFetch);
+  assert.ok(fetchedQuery.includes("q=algo"));
+  assert.equal(list.items.length, 1);
+  assert.equal(list.quota.used_bytes, 4096);
+
+  const detail = await fetchPdfDetail("http://127.0.0.1:8000", "pdf-1", mockFetch);
+  assert.equal(detail.conversation_id, "conv-pdf-1");
+
+  const blobUrl = await fetchPdfBlobUrl("http://127.0.0.1:8000", "pdf-1", undefined, mockFetch);
+  assert.ok(blobUrl.startsWith("blob:"));
+  URL.revokeObjectURL(blobUrl);
+
+  await assert.rejects(
+    () => fetchPdfBlobUrl("http://127.0.0.1:8000", "missing", undefined, mockFetch),
+    (err: unknown) => err instanceof ApiError && err.status === 404,
+  );
+
+  const retried = await retryPdfSummary("http://127.0.0.1:8000", "pdf-1", mockFetch);
+  assert.equal(retried.summary_status, "pending");
+
+  const deleted = await deletePdf("http://127.0.0.1:8000", "pdf-1", mockFetch);
+  assert.deepEqual(deleted, { deleted: true });
+});
+
+test("Chat History PDF badge, split-screen handoff routing, and zero browser storage", async () => {
+  const { getConversationOpenTarget, isPdfLinkedConversation } = await import("./pdfHelpers.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+  const { saveWorkspaceLayout, WORKSPACE_LAYOUT_STORAGE_KEY } = await import("./workspaceLayout.ts");
+
+  const pdfConv = { id: "c-pdf", pdf_document_id: "pdf-99" };
+  const tutorConv = { id: "c-tutor", pdf_document_id: null };
+
+  assert.equal(isPdfLinkedConversation(pdfConv), true);
+  assert.equal(isPdfLinkedConversation(tutorConv), false);
+  assert.deepEqual(getConversationOpenTarget(pdfConv), {
+    kind: "pdf",
+    pdfId: "pdf-99",
+    mode: "split",
+  });
+  assert.deepEqual(getConversationOpenTarget(tutorConv), {
+    kind: "tutor",
+    conversationId: "c-tutor",
+  });
+
+  // In-memory handoff state routes to /pdfs with pendingPdfOpen in split mode
+  let state = createInitialWorkspaceState("/chat-history", { viewportWidth: 1440 });
+  assert.equal(state.pendingPdfOpen, null);
+  state = workspaceReducer(state, { type: "OPEN_PDF_WORKSPACE", pdfId: "pdf-99", mode: "split" });
+  assert.equal(state.pathname, "/pdfs");
+  assert.equal(state.activeMode, "pdfs");
+  assert.deepEqual(state.pendingPdfOpen, { pdfId: "pdf-99", mode: "split" });
+
+  state = workspaceReducer(state, { type: "SET_PENDING_PDF_OPEN", pending: null });
+  assert.equal(state.pendingPdfOpen, null);
+
+  // Confirm pendingPdfOpen is never written to workspace layout localStorage
+  const store = new Map<string, string>();
+  saveWorkspaceLayout(
+    {
+      leftCollapsed: false,
+      leftWidth: 264,
+      rightCollapsed: true,
+      rightWidth: 320,
+      activeRightTab: "temp-chat",
+      codingDrawerOpen: false,
+      codingDrawerHeight: 320,
+      codingDrawerMaximized: false,
+    },
+    { setItem: (k, v) => { store.set(k, v); } },
+  );
+  const raw = store.get(WORKSPACE_LAYOUT_STORAGE_KEY) ?? "";
+  assert.equal(raw.includes("pendingPdfOpen"), false);
+  assert.equal(raw.includes("pdf-99"), false);
 });

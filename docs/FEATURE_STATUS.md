@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** `WS-07` Complete + PDF Study Backend Ready (Frontend UI Pending)  
-**Last Updated:** `2026-12-14` (PDF Backend Support)
+**Current Phase:** `WS-07` Complete + PDF Study Library, Reader & 50/50 Split-Screen Implemented  
+**Last Updated:** `2026-12-14` (PDF Frontend Workspace)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -140,6 +140,7 @@
 | `WS-06-T03` | Harden sandbox execution & integrate Java 25 LTS | **PASS** | Hardened `ContainerExecutionAdapter` (`Semaphore(1)`, `rm -f -t 0`, single-compile `execute_batch`, digest pinning in `config.py`), `0012_java_language_support`, Java curriculum/challenges, 3-language cross-language/analytics/revision/profile isolation, `@codemirror/lang-java` + unified workspace UI; `216` backend (`1` skipped), `54/54` frontend, `tsc -b && vite build`, live Podman (Py/C++/Java), & live Chrome verified; **WS-06 — CLOSED** |
 | `WS-07` | Final Integration, Regression & Release Hardening | **PASS (MVP Release Baseline)** | Fixed sandbox `BaseException` cancellation cleanup, Coding Lab `language_slug`/`execution_result` attribution, & partial-image practical challenge handling; added `test_ws07_final_hardening.py` (`5/5`); polished `CodingLabPage`, `SettingsPage` (`id`/`name`/`htmlFor` + `<details>`), & `WorkspaceHomeView`; `221` backend (`220` passed, `1` skipped), `54/54` frontend, `tsc -b && vite build`, active DB backup/disposable restore, live Podman (Py/C++/Java) + Ollama coexistence, & live Chrome populated-data verification passed |
 | `PDF-BE` | Managed Local PDF Storage, FTS5 Chunk Indexing, Cooperative Background Summarization & Grounded PDF Chat | **Verified (Backend Complete)** | Added `pypdf==7.3.1` & `python-multipart==0.0.34`; extended `storage_paths.py` (`pdfs_dir`), `config.py` quotas, `backup_service.py`/`restore_service.py`, and `reset_learning_data.py`; added `PdfDocument`, `PdfChunk`, `pdf_chunks_fts` (FTS5), and `TopicConversation.pdf_document_id` via `0013_pdf_documents` (fail-closed downgrade); added `/api/pdfs/*`, lifespan restart recovery, cooperative per-segment summarization, `409` PDF chat delete guard, and bounded `[Page N]`-cited PDF chat; `243` backend tests (`242` passed, `1` skipped) |
+| `PDF-FE` | 7th Primary Tab (`PDFs`), Blob Reader Mode, 50/50 Split-Screen Study Mode & Chat History Handoff | **Implemented · Unit/Build & Live-API Verified** | Expanded `PRIMARY_NAV_ROUTES` to 7 tabs (`/pdfs`); added `pdfHelpers.ts`, `PdfWorkspacePage.tsx` (Library, Reader, 50/50 Split-Screen + `< 900px` `PDF`/`Chat` tabs, `URL.revokeObjectURL` lifecycle, `.pdf-chat-mic-slot`), typed `/api/pdfs/*` client + `fetchPdfBlobUrl`, and `ChatHistoryPage` `PDF` badge + split handoff; `62/62` frontend tests, `tsc -b && vite build`, & live disposable-DB/Ollama HTTP+SSE checks passed (Chrome DevTools blocked on `403`) |
 
 ## Learning Modules (17 Consolidated Modules — WS-07 MVP Release Audit)
 | # | Module | Status | Notes |
