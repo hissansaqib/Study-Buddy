@@ -237,6 +237,43 @@ export interface TopicDetail {
   }[];
 }
 
+export interface FilterSubtopicOption {
+  slug: string;
+  title: string;
+  mcq_weight: number;
+  coding_weight: number;
+}
+
+export interface FilterTopicOption {
+  slug: string;
+  title: string;
+  language_slug: "python" | "cpp" | "java";
+  stage: string;
+  subtopics: FilterSubtopicOption[];
+}
+
+export interface FilterLanguageOption {
+  slug: "python" | "cpp" | "java";
+  name: string;
+}
+
+export interface CurriculumFilterOptionsResponse {
+  languages: FilterLanguageOption[];
+  topics: FilterTopicOption[];
+}
+
+export async function fetchCurriculumFilterOptions(
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<CurriculumFilterOptionsResponse> {
+  return apiRequest<CurriculumFilterOptionsResponse>(
+    "/api/curriculum/filter-options",
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
 export async function listCurriculumSubjects(apiBase = DEFAULT_API_BASE): Promise<SubjectSummary[]> {
   return apiRequest<SubjectSummary[]>("/api/curriculum/subjects", {}, apiBase);
 }
@@ -2008,20 +2045,60 @@ export async function createLocalBackup(
 // --- WS-04: Assessment Center (MCQ & Output Prediction) ---
 
 export type AssessmentMode = "mcq" | "output_prediction";
+export type AssessmentScope = "subtopic" | "topic" | "language_grand";
+export type DifficultyMode = "adaptive" | "beginner" | "intermediate" | "advanced";
 export type AssessmentStatus = "in_progress" | "completed" | "abandoned" | "expired";
 export type AssessmentItemSourceType = "canonical" | "ai_generated";
 
 export interface AssessmentSessionCreateRequest {
   mode: AssessmentMode;
+  assessment_scope?: AssessmentScope | null;
   topic_text?: string | null;
   topic_slug?: string | null;
+  subtopic_slug?: string | null;
   concept_slug?: string | null;
   conversation_id?: string | null;
   language_slug?: "python" | "cpp" | "java" | null;
   custom_topic_title?: string | null;
+  difficulty_mode?: DifficultyMode;
   difficulty_level?: DifficultyLevel;
   question_count?: number;
   allow_ai_fallback?: boolean;
+}
+
+export interface RecommendedDifficultyResponse {
+  language_slug: "python" | "cpp" | "java";
+  mode: "mcq" | "output_prediction" | "practical";
+  scope: AssessmentScope;
+  topic_slug: string | null;
+  subtopic_slug: string | null;
+  recommended_difficulty: DifficultyLevel;
+  reason: string;
+}
+
+export async function fetchRecommendedDifficulty(
+  params: {
+    language_slug: "python" | "cpp" | "java";
+    mode?: "mcq" | "output_prediction" | "practical";
+    topic_slug?: string | null;
+    subtopic_slug?: string | null;
+    scope?: AssessmentScope | null;
+  },
+  baseUrl: string = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<RecommendedDifficultyResponse> {
+  const qs = new URLSearchParams();
+  qs.set("language_slug", params.language_slug);
+  if (params.mode) qs.set("mode", params.mode);
+  if (params.topic_slug) qs.set("topic_slug", params.topic_slug);
+  if (params.subtopic_slug) qs.set("subtopic_slug", params.subtopic_slug);
+  if (params.scope) qs.set("scope", params.scope);
+  return apiRequest<RecommendedDifficultyResponse>(
+    `/api/assessments/recommended-difficulty?${qs.toString()}`,
+    { method: "GET" },
+    baseUrl,
+    fetchFn,
+  );
 }
 
 export interface AssessmentSubmitRequest {
@@ -2048,8 +2125,12 @@ export interface AssessmentItemPublicResponse {
   question_subtype?: "conceptual" | "output_prediction";
   source_type: AssessmentItemSourceType;
   topic_id: string | null;
+  subtopic_id?: string | null;
+  subtopic_slug?: string | null;
+  subtopic_title?: string | null;
   concept_id: string | null;
   language_slug: "python" | "cpp" | "java" | null;
+  difficulty_level?: DifficultyLevel | null;
   prompt_text: string;
   code_snippet: string | null;
   options: string[] | null;
@@ -2083,10 +2164,14 @@ export interface AssessmentFeedbackResponse {
 export interface AssessmentSessionSummaryResponse {
   id: string;
   assessment_mode: AssessmentMode;
+  assessment_scope?: AssessmentScope;
   status: AssessmentStatus;
   topic_id: string | null;
   topic_slug: string | null;
   topic_title: string | null;
+  subtopic_id?: string | null;
+  subtopic_slug?: string | null;
+  subtopic_title?: string | null;
   concept_id: string | null;
   concept_slug: string | null;
   conversation_id: string | null;
@@ -2216,11 +2301,21 @@ export interface PracticalChallengeListResponse {
   items: PracticalChallengeSummaryResponse[];
 }
 
+export interface LogicReviewResponse {
+  partial_credit_percent: number;
+  syntax_deduction_percent: number;
+  logic_score_percent: number;
+  error_severity: "minor_syntax" | "major_syntax" | "logic_flaw";
+  feedback: string;
+}
+
 export interface ChallengeSessionCreateRequest {
   topic_text?: string | null;
   challenge_slug?: string | null;
   topic_slug?: string | null;
+  subtopic_slug?: string | null;
   language_slug?: "python" | "cpp" | "java" | null;
+  difficulty_mode?: DifficultyMode;
   difficulty_level?: DifficultyLevel;
   conversation_id?: string | null;
 }
@@ -2251,6 +2346,7 @@ export interface ChallengeAttemptResponse {
   hidden_passed: number;
   hidden_total: number;
   feedback_text: string;
+  logic_review?: LogicReviewResponse | null;
   learning_event_id: string | null;
   submitted_at: string;
 }
@@ -2267,6 +2363,9 @@ export interface ChallengeSessionDetailResponse {
   starter_code: string;
   language_slug: "python" | "cpp" | "java";
   topic_slug: string | null;
+  topic_title?: string | null;
+  subtopic_slug?: string | null;
+  subtopic_title?: string | null;
   concept_slug: string | null;
   difficulty_level: string;
   visible_tests: VisibleTestCaseResponse[];

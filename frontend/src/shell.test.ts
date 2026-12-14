@@ -4420,3 +4420,200 @@ test("normalizeLatexDelimiters converts math delimiters while preserving code, l
   ].join("\n");
   assert.equal(normalizeLatexDelimiters(untouched), untouched);
 });
+
+test("Upgraded Assessments helpers, Grand Quiz / adaptive difficulty client, partial logic banner, and pendingAssessmentPrefill", async () => {
+  const {
+    canStartAssessmentLauncher,
+    formatAdaptiveTierBadge,
+    formatDifficultyLabel,
+    formatLanguageFullLabel,
+    formatPartialLogicBanner,
+    groupTopicsByStage,
+    resolveAssessmentPrefill,
+  } = await import("./assessmentHelpers.ts");
+  const { fetchCurriculumFilterOptions, fetchRecommendedDifficulty } = await import("./api/client.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  assert.equal(formatLanguageFullLabel("python"), "Python 3.12");
+  assert.equal(formatLanguageFullLabel("cpp"), "C++20");
+  assert.equal(formatLanguageFullLabel("java"), "Java 25");
+
+  assert.equal(formatDifficultyLabel("beginner"), "Beginner");
+  assert.equal(formatDifficultyLabel("intermediate"), "Intermediate");
+  assert.equal(formatDifficultyLabel("advanced"), "Advanced");
+  assert.equal(formatAdaptiveTierBadge("intermediate"), "Next: Intermediate");
+
+  // Launcher start gating across Topic/Subtopic vs Grand Language Quiz
+  assert.equal(
+    canStartAssessmentLauncher({
+      scope: "curriculum",
+      language: "python",
+      selectedTopicSlug: "",
+      topicText: "",
+      isCreating: false,
+    }),
+    false,
+  );
+  assert.equal(
+    canStartAssessmentLauncher({
+      scope: "curriculum",
+      language: "python",
+      selectedTopicSlug: "python-loops",
+      topicText: "",
+      isCreating: false,
+    }),
+    true,
+  );
+  assert.equal(
+    canStartAssessmentLauncher({
+      scope: "language_grand",
+      language: "java",
+      selectedTopicSlug: "",
+      topicText: "",
+      isCreating: false,
+    }),
+    true,
+  );
+  assert.equal(
+    canStartAssessmentLauncher({
+      scope: "language_grand",
+      language: "java",
+      selectedTopicSlug: "",
+      topicText: "",
+      isCreating: true,
+    }),
+    false,
+  );
+
+  // Stage grouping & search across topic and subtopic titles
+  const grouped = groupTopicsByStage(
+    [
+      {
+        slug: "python-variables-and-types",
+        title: "Variables and Types",
+        language_slug: "python",
+        stage: "foundations",
+        subtopics: [{ slug: "python-primitives", title: "Primitive Types", mcq_weight: 30, coding_weight: 40 }],
+      },
+      {
+        slug: "python-graphs",
+        title: "Graphs & Traversal",
+        language_slug: "python",
+        stage: "dsa",
+        subtopics: [{ slug: "python-bfs", title: "Breadth-First Search", mcq_weight: 30, coding_weight: 40 }],
+      },
+      {
+        slug: "cpp-pointers",
+        title: "Pointers",
+        language_slug: "cpp",
+        stage: "core",
+        subtopics: [],
+      },
+    ],
+    "python",
+    "breadth-first",
+  );
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].stage, "dsa");
+  assert.equal(grouped[0].topics[0].slug, "python-graphs");
+
+  // Partial logic credit callout formatter
+  const banner = formatPartialLogicBanner({
+    partial_credit_percent: 65,
+    syntax_deduction_percent: 20,
+    logic_score_percent: 90,
+    error_severity: "minor_syntax",
+    feedback: "Loop logic is correct; add the missing semicolon on line 5.",
+  });
+  assert.equal(banner.title, "Partial Logic Credit (65% — Syntax Penalty Applied)");
+  assert.equal(banner.penaltyLabel, "Minor syntax error · -20% syntax penalty");
+  assert.match(banner.reminder, /re-run for full credit/i);
+
+  // React-memory-only pendingAssessmentPrefill state transitions & consumption helper
+  const initState = createInitialWorkspaceState("/");
+  assert.equal(initState.pendingAssessmentPrefill, null);
+  const openedState = workspaceReducer(initState, {
+    type: "OPEN_ASSESSMENT_PREFILL",
+    prefill: {
+      languageSlug: "cpp",
+      topicSlug: "cpp-pointers",
+      subtopicSlug: "cpp-pointer-basics",
+      mode: "practical",
+      scope: "subtopic",
+    },
+  });
+  assert.equal(openedState.pathname, "/assessments");
+  assert.deepEqual(openedState.pendingAssessmentPrefill, {
+    languageSlug: "cpp",
+    topicSlug: "cpp-pointers",
+    subtopicSlug: "cpp-pointer-basics",
+    mode: "practical",
+    scope: "subtopic",
+  });
+  const prefillView = resolveAssessmentPrefill(openedState.pendingAssessmentPrefill!);
+  assert.equal(prefillView.language, "cpp");
+  assert.equal(prefillView.scope, "curriculum");
+  assert.equal(prefillView.topicSlug, "cpp-pointers");
+  assert.equal(prefillView.subtopicSlug, "cpp-pointer-basics");
+  assert.equal(prefillView.mode, "practical");
+
+  const grandPrefillView = resolveAssessmentPrefill({
+    languageSlug: "java",
+    scope: "language_grand",
+    mode: "practical",
+  });
+  assert.equal(grandPrefillView.scope, "language_grand");
+  assert.equal(grandPrefillView.mode, "mcq");
+
+  const clearedState = workspaceReducer(openedState, {
+    type: "SET_PENDING_ASSESSMENT_PREFILL",
+    pending: null,
+  });
+  assert.equal(clearedState.pendingAssessmentPrefill, null);
+
+  // Client fetchers for recommended difficulty and curriculum filter options
+  let calledUrl = "";
+  const mockFetch = (async (url: string | URL | Request) => {
+    calledUrl = String(url);
+    if (calledUrl.includes("/api/assessments/recommended-difficulty")) {
+      return new Response(
+        JSON.stringify({
+          language_slug: "python",
+          mode: "mcq",
+          scope: "subtopic",
+          topic_slug: "python-loops",
+          subtopic_slug: "python-for-loops",
+          recommended_difficulty: "intermediate",
+          reason: "Adaptive intermediate tier recommended.",
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        languages: [{ slug: "python", name: "Python 3.12" }],
+        topics: [],
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const rec = await fetchRecommendedDifficulty(
+    {
+      language_slug: "python",
+      mode: "mcq",
+      scope: "subtopic",
+      topic_slug: "python-loops",
+      subtopic_slug: "python-for-loops",
+    },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.match(calledUrl, /\/api\/assessments\/recommended-difficulty\?/);
+  assert.match(calledUrl, /subtopic_slug=python-for-loops/);
+  assert.equal(rec.recommended_difficulty, "intermediate");
+
+  const opts = await fetchCurriculumFilterOptions("http://127.0.0.1:8000", mockFetch);
+  assert.equal(calledUrl, "http://127.0.0.1:8000/api/curriculum/filter-options");
+  assert.equal(opts.languages[0].slug, "python");
+});

@@ -1645,7 +1645,8 @@ body {
   font-weight: 600;
 }
 
-.assessment-field input[type="text"] {
+.assessment-field input[type="text"],
+.assessment-field select {
   padding: 0.6rem 0.75rem;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -1653,6 +1654,50 @@ body {
   color: var(--fg);
   font-family: inherit;
   font-size: 0.95rem;
+}
+
+.assessment-curriculum-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.assessment-difficulty-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.badge--subtopic {
+  border-color: var(--accent);
+}
+
+.badge--tier {
+  font-weight: 600;
+}
+
+.assessment-logic-review-callout {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #d97706;
+  background: color-mix(in srgb, #d97706 10%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.assessment-logic-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.assessment-logic-review-callout p {
+  margin: 0;
 }
 
 .assessment-segmented {

@@ -2,11 +2,25 @@ import type {
   AssessmentItemPublicResponse,
   AssessmentMode,
   AssessmentSessionSummaryResponse,
+  DifficultyLevel,
+  FilterTopicOption,
+  LogicReviewResponse,
 } from "./api/client.ts";
-import type { CodingLanguage } from "./workspaceState.ts";
+import type { CodingLanguage, PendingAssessmentPrefill } from "./workspaceState.ts";
 
 export type AssessmentLauncherMode = "mcq" | "practical";
+export type LauncherScope = "curriculum" | "language_grand";
 export type McqQuestionCount = 5 | 10;
+export type GrandQuizQuestionCount = 10 | 15;
+
+export const STAGE_ORDER = ["foundations", "core", "intermediate", "dsa", "mastery"] as const;
+export const STAGE_LABELS: Record<string, string> = {
+  foundations: "Foundations",
+  core: "Core",
+  intermediate: "Intermediate",
+  dsa: "DSA",
+  mastery: "Mastery",
+};
 
 export function generateAssessmentIdempotencyKey(sessionId: string, itemId: string): string {
   const rand =
@@ -80,4 +94,111 @@ export function getNextUnansweredItemIndex(items: AssessmentItemPublicResponse[]
 
 export function getAssessmentOutcomeBadgeClass(isCorrect: boolean): string {
   return isCorrect ? "assessment-badge-correct" : "assessment-badge-incorrect";
+}
+
+export function formatLanguageFullLabel(lang: CodingLanguage): string {
+  if (lang === "cpp") return "C++20";
+  if (lang === "java") return "Java 25";
+  return "Python 3.12";
+}
+
+export function formatDifficultyLabel(diff: DifficultyLevel | null | undefined): string {
+  if (diff === "intermediate") return "Intermediate";
+  if (diff === "advanced") return "Advanced";
+  return "Beginner";
+}
+
+export function formatAdaptiveTierBadge(recommended: DifficultyLevel | null | undefined): string {
+  return `Next: ${formatDifficultyLabel(recommended)}`;
+}
+
+export function groupTopicsByStage(
+  topics: FilterTopicOption[],
+  language: CodingLanguage,
+  searchQuery: string = "",
+): { stage: string; label: string; topics: FilterTopicOption[] }[] {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = topics.filter((t) => {
+    if (t.language_slug !== language) return false;
+    if (!q) return true;
+    if (t.title.toLowerCase().includes(q) || t.slug.toLowerCase().includes(q)) return true;
+    return t.subtopics.some(
+      (s) => s.title.toLowerCase().includes(q) || s.slug.toLowerCase().includes(q),
+    );
+  });
+
+  const groups: { stage: string; label: string; topics: FilterTopicOption[] }[] = [];
+  for (const stage of STAGE_ORDER) {
+    const stageTopics = filtered.filter((t) => t.stage === stage);
+    if (stageTopics.length > 0) {
+      groups.push({
+        stage,
+        label: STAGE_LABELS[stage] ?? stage,
+        topics: stageTopics,
+      });
+    }
+  }
+  return groups;
+}
+
+export function canStartAssessmentLauncher(opts: {
+  scope: LauncherScope;
+  language: CodingLanguage | null;
+  selectedTopicSlug: string;
+  topicText: string;
+  isCreating: boolean;
+}): boolean {
+  if (opts.isCreating) return false;
+  if (opts.language !== "python" && opts.language !== "cpp" && opts.language !== "java") {
+    return false;
+  }
+  if (opts.scope === "language_grand") {
+    return true;
+  }
+  return opts.selectedTopicSlug.trim().length > 0 || opts.topicText.trim().length > 0;
+}
+
+export interface PartialLogicBannerView {
+  title: string;
+  penaltyLabel: string;
+  feedback: string;
+  reminder: string;
+}
+
+export function formatPartialLogicBanner(review: LogicReviewResponse): PartialLogicBannerView {
+  const pct = Math.round(review.partial_credit_percent);
+  const penalty = Math.round(review.syntax_deduction_percent);
+  const severityLabel =
+    review.error_severity === "minor_syntax"
+      ? "Minor syntax error"
+      : review.error_severity === "major_syntax"
+        ? "Major syntax error"
+        : "Logic flaw";
+  return {
+    title: `Partial Logic Credit (${pct}% — Syntax Penalty Applied)`,
+    penaltyLabel: `${severityLabel} · -${penalty}% syntax penalty`,
+    feedback: review.feedback,
+    reminder: "Fix the syntax error and re-run for full credit.",
+  };
+}
+
+export function resolveAssessmentPrefill(prefill: PendingAssessmentPrefill): {
+  language: CodingLanguage;
+  scope: LauncherScope;
+  topicSlug: string;
+  subtopicSlug: string;
+  topicText: string;
+  mode: AssessmentLauncherMode;
+} {
+  const scope: LauncherScope = prefill.scope === "language_grand" ? "language_grand" : "curriculum";
+  const mode: AssessmentLauncherMode =
+    scope === "language_grand" ? "mcq" : (prefill.mode ?? "mcq");
+  return {
+    language: prefill.languageSlug,
+    scope,
+    topicSlug: scope === "language_grand" ? "" : (prefill.topicSlug ?? ""),
+    subtopicSlug: scope === "language_grand" ? "" : (prefill.subtopicSlug ?? ""),
+    topicText: scope === "language_grand" ? "" : (prefill.topicText ?? ""),
+    mode,
+  };
 }

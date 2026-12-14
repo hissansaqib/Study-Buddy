@@ -7,6 +7,19 @@ from pydantic import BaseModel, ConfigDict, Field
 LanguageSlug = Literal["python", "cpp", "java"]
 ChallengeSessionStatus = Literal["in_progress", "completed", "abandoned", "expired"]
 ChallengeAttemptStatus = Literal["passed", "failed", "draft_unexecuted"]
+DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
+DifficultyMode = Literal["adaptive", "beginner", "intermediate", "advanced"]
+ErrorSeverity = Literal["minor_syntax", "major_syntax", "logic_flaw"]
+
+
+class LogicReviewResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    partial_credit_percent: float = Field(ge=0.0, le=65.0)
+    syntax_deduction_percent: float = Field(ge=0.0, le=100.0)
+    logic_score_percent: float = Field(ge=0.0, le=100.0)
+    error_severity: ErrorSeverity
+    feedback: str
 
 
 class VisibleTestCaseResponse(BaseModel):
@@ -48,8 +61,10 @@ class ChallengeSessionCreateRequest(BaseModel):
     topic_text: str | None = Field(default=None, max_length=200)
     challenge_slug: str | None = Field(default=None, max_length=120)
     topic_slug: str | None = Field(default=None, max_length=120)
+    subtopic_slug: str | None = Field(default=None, max_length=120)
     language_slug: LanguageSlug | None = None
-    difficulty_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
+    difficulty_mode: DifficultyMode = "adaptive"
+    difficulty_level: DifficultyLevel | None = None
     conversation_id: str | None = Field(default=None, max_length=36)
 
 
@@ -85,6 +100,7 @@ class ChallengeAttemptResponse(BaseModel):
     hidden_passed: int
     hidden_total: int
     feedback_text: str
+    logic_review: LogicReviewResponse | None = None
     learning_event_id: str | None
     submitted_at: datetime
 
@@ -103,6 +119,9 @@ class ChallengeSessionDetailResponse(BaseModel):
     starter_code: str
     language_slug: LanguageSlug
     topic_slug: str | None
+    topic_title: str | None = None
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
     concept_slug: str | None
     difficulty_level: str
     visible_tests: list[VisibleTestCaseResponse]

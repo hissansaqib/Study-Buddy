@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   checkCodingLabSandbox,
@@ -6,6 +6,8 @@ import {
   createChallengeSession,
   createCodeLibraryEntry,
   fetchAssessmentSession,
+  fetchCurriculumFilterOptions,
+  fetchRecommendedDifficulty,
   listAssessmentSessions,
   submitAssessmentAnswer,
   submitChallengeSolution,
@@ -14,20 +16,30 @@ import {
   type ChallengeSessionDetailResponse,
   type ChallengeSubmitResponse,
   type DifficultyLevel,
+  type DifficultyMode,
+  type FilterTopicOption,
 } from "../api/client.ts";
 import {
-  canStartDynamicAssessment,
+  canStartAssessmentLauncher,
   canSubmitAnswer,
+  formatAdaptiveTierBadge,
   formatAssessmentModeLabel,
   formatAssessmentScore,
+  formatDifficultyLabel,
+  formatLanguageFullLabel,
   formatLanguagePillLabel,
+  formatPartialLogicBanner,
   formatPastResultsToggleLabel,
   generateAssessmentIdempotencyKey,
   getAssessmentOutcomeBadgeClass,
   getNextUnansweredItemIndex,
   getQuestionSubtype,
+  groupTopicsByStage,
   isOptionBasedItem,
+  resolveAssessmentPrefill,
   type AssessmentLauncherMode,
+  type GrandQuizQuestionCount,
+  type LauncherScope,
   type McqQuestionCount,
 } from "../assessmentHelpers.ts";
 import { useWorkspace } from "../workspaceContext.tsx";
@@ -41,16 +53,33 @@ interface AssessmentsPageProps {
 }
 
 const LANGUAGES: CodingLanguage[] = ["python", "cpp", "java"];
+const DIFFICULTY_OPTIONS: { value: DifficultyMode; label: string }[] = [
+  { value: "adaptive", label: "Adaptive (Recommended)" },
+  { value: "beginner", label: "Beginner" },
+  { value: "intermediate", label: "Intermediate" },
+  { value: "advanced", label: "Advanced" },
+];
 
 export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: AssessmentsPageProps) {
-  const { selectedLanguage } = useWorkspace();
+  const { selectedLanguage, pendingAssessmentPrefill, setPendingAssessmentPrefill } = useWorkspace();
 
-  const [topicText, setTopicText] = useState<string>("");
   const [language, setLanguage] = useState<CodingLanguage>(
     selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python",
   );
+  const [scope, setScope] = useState<LauncherScope>("curriculum");
+  const [topicSearch, setTopicSearch] = useState<string>("");
+  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>("");
+  const [selectedSubtopicSlug, setSelectedSubtopicSlug] = useState<string>("");
+  const [topicText, setTopicText] = useState<string>("");
   const [mode, setMode] = useState<AssessmentLauncherMode>("mcq");
   const [questionCount, setQuestionCount] = useState<McqQuestionCount>(5);
+  const [grandCount, setGrandCount] = useState<GrandQuizQuestionCount>(10);
+  const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>("adaptive");
+  const [recommendedDifficulty, setRecommendedDifficulty] = useState<DifficultyLevel>(defaultDifficulty);
+  const [recommendedReason, setRecommendedReason] = useState<string>("");
+
+  const [curriculumTopics, setCurriculumTopics] = useState<FilterTopicOption[]>([]);
+  const [topicsLoading, setTopicsLoading] = useState<boolean>(true);
 
   const [sessions, setSessions] = useState<AssessmentSessionSummaryResponse[]>([]);
   const [showPastResults, setShowPastResults] = useState<boolean>(false);
@@ -74,6 +103,36 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Consume React-memory-only prefill from Analytics Roadmap or other views
+  useEffect(() => {
+    if (!pendingAssessmentPrefill) return;
+    const resolved = resolveAssessmentPrefill(pendingAssessmentPrefill);
+    setLanguage(resolved.language);
+    setScope(resolved.scope);
+    setSelectedTopicSlug(resolved.topicSlug);
+    setSelectedSubtopicSlug(resolved.subtopicSlug);
+    setTopicText(resolved.topicText);
+    setTopicSearch("");
+    setMode(resolved.mode);
+    setActiveMcq(null);
+    setActiveChallenge(null);
+    setChallengeResult(null);
+    setActionError(null);
+    setPendingAssessmentPrefill(null);
+  }, [pendingAssessmentPrefill, setPendingAssessmentPrefill]);
+
+  const loadCurriculumOptions = useCallback(async () => {
+    setTopicsLoading(true);
+    try {
+      const data = await fetchCurriculumFilterOptions(apiBase);
+      setCurriculumTopics(data.topics);
+    } catch {
+      // Non-blocking: custom topic text remains usable if filter options fail
+    } finally {
+      setTopicsLoading(false);
+    }
+  }, [apiBase]);
+
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
     try {
@@ -87,22 +146,122 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   }, [apiBase]);
 
   useEffect(() => {
+    void loadCurriculumOptions();
     void loadHistory();
-  }, [loadHistory]);
+  }, [loadCurriculumOptions, loadHistory]);
+
+  const groupedTopics = useMemo(
+    () => groupTopicsByStage(curriculumTopics, language, topicSearch),
+    [curriculumTopics, language, topicSearch],
+  );
+
+  const selectedTopic = useMemo(
+    () => curriculumTopics.find((t) => t.slug === selectedTopicSlug && t.language_slug === language) ?? null,
+    [curriculumTopics, selectedTopicSlug, language],
+  );
+
+  // Fetch read-only adaptive difficulty recommendation when target changes
+  useEffect(() => {
+    let cancelled = false;
+    const effectiveScope =
+      scope === "language_grand"
+        ? "language_grand"
+        : selectedSubtopicSlug
+          ? "subtopic"
+          : "topic";
+    const effectiveMode = scope === "language_grand" ? "mcq" : mode;
+    void fetchRecommendedDifficulty(
+      {
+        language_slug: language,
+        mode: effectiveMode,
+        scope: effectiveScope,
+        topic_slug: scope === "curriculum" && selectedTopicSlug ? selectedTopicSlug : null,
+        subtopic_slug: scope === "curriculum" && selectedSubtopicSlug ? selectedSubtopicSlug : null,
+      },
+      apiBase,
+    )
+      .then((res) => {
+        if (!cancelled) {
+          setRecommendedDifficulty(res.recommended_difficulty);
+          setRecommendedReason(res.reason);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRecommendedDifficulty(defaultDifficulty);
+          setRecommendedReason("");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBase, language, scope, selectedTopicSlug, selectedSubtopicSlug, mode, defaultDifficulty]);
+
+  const handleLanguageChange = (nextLang: CodingLanguage) => {
+    if (nextLang === language) return;
+    setLanguage(nextLang);
+    setSelectedTopicSlug("");
+    setSelectedSubtopicSlug("");
+    setTopicSearch("");
+  };
+
+  const handleScopeChange = (nextScope: LauncherScope) => {
+    setScope(nextScope);
+    if (nextScope === "language_grand") {
+      setMode("mcq");
+    }
+    setActionError(null);
+  };
+
+  const canStart = canStartAssessmentLauncher({
+    scope,
+    language,
+    selectedTopicSlug,
+    topicText,
+    isCreating: creating,
+  });
 
   const handleStartAssessment = async () => {
-    if (!canStartDynamicAssessment(topicText, language, mode, creating)) return;
+    if (!canStart) return;
     setCreating(true);
     setActionError(null);
     try {
-      const trimmedTopic = topicText.trim();
+      if (scope === "language_grand") {
+        const detail = await createAssessmentSession(
+          {
+            mode: "mcq",
+            assessment_scope: "language_grand",
+            language_slug: language,
+            difficulty_mode: difficultyMode,
+            question_count: grandCount,
+            allow_ai_fallback: true,
+          },
+          apiBase,
+        );
+        setActiveMcq(detail);
+        setActiveChallenge(null);
+        setCurrentItemIndex(0);
+        setSelectedOption(null);
+        setPredictedOutput("");
+        setPendingKey(null);
+        setSessions((prev) => [detail.session, ...prev.filter((s) => s.id !== detail.session.id)]);
+        return;
+      }
+
+      const trimmedCustom = topicText.trim();
+      const useCurriculumSlug = selectedTopicSlug.trim().length > 0;
+      const targetScope = selectedSubtopicSlug ? "subtopic" : "topic";
+
       if (mode === "mcq") {
         const detail = await createAssessmentSession(
           {
             mode: "mcq",
-            topic_text: trimmedTopic,
+            assessment_scope: targetScope,
+            topic_slug: useCurriculumSlug ? selectedTopicSlug : null,
+            subtopic_slug: useCurriculumSlug && selectedSubtopicSlug ? selectedSubtopicSlug : null,
+            topic_text: !useCurriculumSlug && trimmedCustom ? trimmedCustom : null,
             language_slug: language,
-            difficulty_level: defaultDifficulty,
+            difficulty_mode: difficultyMode,
             question_count: questionCount,
             allow_ai_fallback: true,
           },
@@ -118,9 +277,11 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
       } else {
         const challenge = await createChallengeSession(
           {
-            topic_text: trimmedTopic,
+            topic_slug: useCurriculumSlug ? selectedTopicSlug : null,
+            subtopic_slug: useCurriculumSlug && selectedSubtopicSlug ? selectedSubtopicSlug : null,
+            topic_text: !useCurriculumSlug && trimmedCustom ? trimmedCustom : null,
             language_slug: language,
-            difficulty_level: defaultDifficulty,
+            difficulty_mode: difficultyMode,
           },
           apiBase,
         );
@@ -275,6 +436,9 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   // --- ACTIVE PRACTICE CODING CHALLENGE (EMBEDDED IDE MORPH) ---
   if (activeChallenge) {
     const sandboxDown = !activeChallenge.sandbox_available || challengeResult?.sandbox_unavailable;
+    const logicReview = challengeResult?.attempt.logic_review ?? null;
+    const partialBanner = logicReview ? formatPartialLogicBanner(logicReview) : null;
+
     return (
       <div className="assessments-page assessments-page--ide">
         <div className="assessment-challenge-split">
@@ -282,8 +446,16 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
             <div className="assessment-runner-top">
               <div className="assessment-badges">
                 <span className="badge">{formatLanguagePillLabel(activeChallenge.language_slug)}</span>
-                {activeChallenge.custom_topic_title && (
-                  <span className="badge">{activeChallenge.custom_topic_title}</span>
+                <span className="badge badge--tier">
+                  {formatDifficultyLabel(activeChallenge.difficulty_level as DifficultyLevel)}
+                </span>
+                {activeChallenge.subtopic_title && (
+                  <span className="badge badge--subtopic">{activeChallenge.subtopic_title}</span>
+                )}
+                {!activeChallenge.subtopic_title && (activeChallenge.topic_title || activeChallenge.custom_topic_title) && (
+                  <span className="badge">
+                    {activeChallenge.topic_title ?? activeChallenge.custom_topic_title}
+                  </span>
                 )}
               </div>
               <button type="button" className="workspace-mini-btn" onClick={resetToLauncher}>
@@ -343,6 +515,18 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                   </span>
                 </div>
                 <p>{challengeResult.attempt.feedback_text}</p>
+
+                {partialBanner && (
+                  <div className="assessment-logic-review-callout" role="note" aria-label="Partial Logic Credit">
+                    <div className="assessment-logic-review-head">
+                      <strong>{partialBanner.title}</strong>
+                      <span className="badge">{partialBanner.penaltyLabel}</span>
+                    </div>
+                    <p>{partialBanner.feedback}</p>
+                    <p className="muted">{partialBanner.reminder}</p>
+                  </div>
+                )}
+
                 {challengeResult.attempt.visible_results.map((vr, idx) => (
                   <div key={vr.test_id} className="assessment-test-result-row">
                     <span>
@@ -436,6 +620,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     const optionBased = isOptionBasedItem(currentItem) || currentItem.item_type === "mcq";
     const topicLabel =
       activeMcq.session.custom_topic_title ?? activeMcq.session.topic_title ?? "Assessment";
+    const itemDifficulty = currentItem.difficulty_level ?? activeMcq.session.difficulty_level;
 
     return (
       <div className="assessments-page">
@@ -446,9 +631,13 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 Question {currentItemIndex + 1} of {activeMcq.items.length}
               </span>
               <span className="badge">{topicLabel}</span>
+              {currentItem.subtopic_title && (
+                <span className="badge badge--subtopic">{currentItem.subtopic_title}</span>
+              )}
               {activeMcq.session.language_slug && (
                 <span className="badge">{formatLanguagePillLabel(activeMcq.session.language_slug)}</span>
               )}
+              <span className="badge badge--tier">{formatDifficultyLabel(itemDifficulty)}</span>
               {subtype === "output_prediction" && <span className="badge">Code Output</span>}
             </div>
             <button type="button" className="workspace-mini-btn" onClick={resetToLauncher}>
@@ -610,29 +799,13 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     );
   }
 
-  // --- CLEAN 3-INPUT LAUNCHER VIEW ---
+  // --- CURRICULUM-MAPPED & GRAND QUIZ LAUNCHER VIEW ---
   return (
     <div className="assessments-page">
       <section className="panel assessment-launcher-card" aria-label="Assessment Launcher">
         <h2>New Assessment</h2>
 
-        <div className="assessment-field">
-          <label htmlFor="assessment-topic-input">Topic</label>
-          <input
-            id="assessment-topic-input"
-            type="text"
-            value={topicText}
-            onChange={(e) => setTopicText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                void handleStartAssessment();
-              }
-            }}
-            placeholder='e.g., "Loops", "Recursion", "Pointers", "OOP Inheritance"'
-            disabled={creating}
-          />
-        </div>
-
+        {/* 1. Language */}
         <div className="assessment-field">
           <span>Language</span>
           <div className="assessment-segmented" role="group" aria-label="Programming Language">
@@ -643,14 +816,149 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 className={`assessment-seg-btn ${language === lang ? "active" : ""}`}
                 aria-pressed={language === lang}
                 disabled={creating}
-                onClick={() => setLanguage(lang)}
+                onClick={() => handleLanguageChange(lang)}
               >
-                {formatLanguagePillLabel(lang)}
+                {formatLanguageFullLabel(lang)}
               </button>
             ))}
           </div>
         </div>
 
+        {/* 2. Scope */}
+        <div className="assessment-field">
+          <span>Scope</span>
+          <div className="assessment-segmented" role="group" aria-label="Assessment Scope">
+            <button
+              type="button"
+              className={`assessment-seg-btn ${scope === "curriculum" ? "active" : ""}`}
+              aria-pressed={scope === "curriculum"}
+              disabled={creating}
+              onClick={() => handleScopeChange("curriculum")}
+            >
+              Topic / Subtopic
+            </button>
+            <button
+              type="button"
+              className={`assessment-seg-btn ${scope === "language_grand" ? "active" : ""}`}
+              aria-pressed={scope === "language_grand"}
+              disabled={creating}
+              onClick={() => handleScopeChange("language_grand")}
+            >
+              Grand Language Quiz
+            </button>
+          </div>
+        </div>
+
+        {scope === "curriculum" ? (
+          <div className="assessment-curriculum-picker">
+            <div className="assessment-field">
+              <label htmlFor="assessment-topic-search">Topic</label>
+              <input
+                id="assessment-topic-search"
+                type="text"
+                value={topicSearch}
+                onChange={(e) => setTopicSearch(e.target.value)}
+                placeholder="Search curriculum topics or subtopics..."
+                disabled={creating || topicsLoading}
+              />
+              <select
+                id="assessment-topic-select"
+                aria-label="Curriculum Topic"
+                value={selectedTopicSlug}
+                disabled={creating || topicsLoading}
+                onChange={(e) => {
+                  const nextSlug = e.target.value;
+                  setSelectedTopicSlug(nextSlug);
+                  setSelectedSubtopicSlug("");
+                  if (nextSlug) setTopicText("");
+                }}
+              >
+                <option value="">
+                  {topicsLoading ? "Loading curriculum topics..." : "-- Select a curriculum topic --"}
+                </option>
+                {groupedTopics.map((group) => (
+                  <optgroup key={group.stage} label={group.label}>
+                    {group.topics.map((t) => (
+                      <option key={t.slug} value={t.slug}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+
+            {selectedTopic && selectedTopic.subtopics.length > 0 && (
+              <div className="assessment-field">
+                <label htmlFor="assessment-subtopic-select">Subtopic (Optional)</label>
+                <select
+                  id="assessment-subtopic-select"
+                  value={selectedSubtopicSlug}
+                  disabled={creating}
+                  onChange={(e) => setSelectedSubtopicSlug(e.target.value)}
+                >
+                  <option value="">Entire Topic (all subtopics)</option>
+                  {selectedTopic.subtopics.map((s) => (
+                    <option key={s.slug} value={s.slug}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="assessment-field">
+              <label htmlFor="assessment-topic-input">Or Custom Topic (auto-maps to curriculum)</label>
+              <input
+                id="assessment-topic-input"
+                type="text"
+                value={topicText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTopicText(val);
+                  if (val.trim()) {
+                    setSelectedTopicSlug("");
+                    setSelectedSubtopicSlug("");
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    void handleStartAssessment();
+                  }
+                }}
+                placeholder='e.g., "Loops", "Recursion", "Pointers", "OOP Inheritance"'
+                disabled={creating}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="assessment-field">
+            <span>Grand Quiz Length</span>
+            <div className="assessment-mode-meta">
+              <div
+                className="assessment-segmented assessment-segmented--compact"
+                role="group"
+                aria-label="Grand Quiz Question Count"
+              >
+                {([10, 15] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    className={`assessment-seg-btn ${grandCount === cnt ? "active" : ""}`}
+                    aria-pressed={grandCount === cnt}
+                    disabled={creating}
+                    onClick={() => setGrandCount(cnt)}
+                  >
+                    {cnt} Questions
+                  </button>
+                ))}
+              </div>
+              <span className="muted">MCQ + ~30% Output Prediction across all stages</span>
+            </div>
+          </div>
+        )}
+
+        {/* 3. Mode */}
         <div className="assessment-field">
           <span>Mode</span>
           <div className="assessment-segmented" role="group" aria-label="Assessment Mode">
@@ -663,20 +971,26 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
             >
               MCQ Quiz
             </button>
-            <button
-              type="button"
-              className={`assessment-seg-btn ${mode === "practical" ? "active" : ""}`}
-              aria-pressed={mode === "practical"}
-              disabled={creating}
-              onClick={() => setMode("practical")}
-            >
-              Practice Coding Challenge
-            </button>
+            {scope === "curriculum" && (
+              <button
+                type="button"
+                className={`assessment-seg-btn ${mode === "practical" ? "active" : ""}`}
+                aria-pressed={mode === "practical"}
+                disabled={creating}
+                onClick={() => setMode("practical")}
+              >
+                Practice Coding Challenge
+              </button>
+            )}
           </div>
 
-          {mode === "mcq" && (
+          {scope === "curriculum" && mode === "mcq" && (
             <div className="assessment-mode-meta">
-              <div className="assessment-segmented assessment-segmented--compact" role="group" aria-label="Question Count">
+              <div
+                className="assessment-segmented assessment-segmented--compact"
+                role="group"
+                aria-label="Question Count"
+              >
                 {([5, 10] as const).map((cnt) => (
                   <button
                     key={cnt}
@@ -695,6 +1009,30 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
           )}
         </div>
 
+        {/* 4. Difficulty */}
+        <div className="assessment-field">
+          <div className="assessment-difficulty-head">
+            <span>Difficulty</span>
+            <span className="badge badge--tier" title={recommendedReason || undefined}>
+              {formatAdaptiveTierBadge(recommendedDifficulty)}
+            </span>
+          </div>
+          <div className="assessment-segmented" role="group" aria-label="Assessment Difficulty">
+            {DIFFICULTY_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`assessment-seg-btn ${difficultyMode === opt.value ? "active" : ""}`}
+                aria-pressed={difficultyMode === opt.value}
+                disabled={creating}
+                onClick={() => setDifficultyMode(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {actionError && (
           <StatusState
             variant="error"
@@ -709,14 +1047,18 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
           <button
             type="button"
             className="workspace-primary-btn"
-            disabled={!canStartDynamicAssessment(topicText, language, mode, creating)}
+            disabled={!canStart}
             onClick={() => void handleStartAssessment()}
           >
             {creating
-              ? mode === "mcq"
-                ? "Generating Quiz..."
-                : "Generating Challenge..."
-              : "Start Assessment"}
+              ? scope === "language_grand"
+                ? "Generating Grand Quiz..."
+                : mode === "mcq"
+                  ? "Generating Quiz..."
+                  : "Generating Challenge..."
+              : scope === "language_grand"
+                ? "Start Grand Language Quiz"
+                : "Start Assessment"}
           </button>
         </div>
       </section>
@@ -738,11 +1080,15 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 {sessions.map((s) => (
                   <li key={s.id} className="assessment-session-row">
                     <div>
-                      <strong>{s.custom_topic_title ?? s.topic_title ?? "Topic Assessment"}</strong>
+                      <strong>
+                        {s.custom_topic_title ??
+                          (s.subtopic_title ? `${s.topic_title ?? "Topic"} — ${s.subtopic_title}` : s.topic_title) ??
+                          "Topic Assessment"}
+                      </strong>
                       <p className="muted">
                         {formatAssessmentModeLabel(s.assessment_mode)}
                         {s.language_slug ? ` · ${formatLanguagePillLabel(s.language_slug)}` : ""} ·{" "}
-                        {s.status} · {formatAssessmentScore(s)}
+                        {formatDifficultyLabel(s.difficulty_level)} · {s.status} · {formatAssessmentScore(s)}
                       </p>
                     </div>
                     <button

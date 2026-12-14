@@ -1522,3 +1522,26 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - `backend/tests/test_curriculum_mastery_engine.py` (`5/5` passing): verified `10->20->30` chat study credit & trivial-turn filtering, non-inflation of `ConceptMasteryRecord`, self-declared `15%` preservation, 3-tier `47.5% -> 100%` assessment math + `0.65` partial cap, `resolve_adaptive_difficulty()`, cross-language bridging, conversation filters, roadmap/filter-options APIs, and `recompute_profile()` idempotency.
 - Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `266` tests ran (`265` passed, `1` skipped Windows symlink privilege check).
+
+
+---
+
+## Adaptive Assessments, Grand Language Quiz & Bounded Syntax Partial Logic Credit (2026-12-14)
+
+### Summary of Changes
+- **Curriculum-Mapped Adaptive Quizzes & Grand Language Quiz (`backend/app/services/assessment_service.py`, `backend/app/api/assessments.py`, `backend/app/schemas/assessment.py`, `backend/app/services/prompt_templates.py`)**:
+  - Added support for 3 `assessment_scope` values (`"subtopic"`, `"topic"`, `"language_grand"`) and `difficulty_mode` (`"adaptive"` default, `"beginner"`, `"intermediate"`, `"advanced"`).
+  - Implemented Grand Language Quiz (`10` or `15` questions, `~30%` output-prediction mix) selecting balanced curriculum subtopics across all 5 stages (`foundations` -> `mastery`), generating in 5-question batches (`assessment_grand_quiz_batch` v1, `AdmissionLease` released in `finally`), and attributing each `AssessmentItem` and `LearningEvent` to its exact `topic_id`, `subtopic_id`, `language_slug`, and `difficulty_level`.
+  - Registered `assessment_mcq_mixed_batch` v2 with explicit beginner/intermediate/advanced prompt guidance via `resolve_adaptive_difficulty()`, and added read-only `GET /api/assessments/recommended-difficulty`.
+- **Adaptive Practical Challenges & Bounded AI Core-Logic Partial Credit (`backend/app/services/practical_challenge_service.py`, `backend/app/schemas/challenge.py`, `backend/app/services/prompt_templates.py`)**:
+  - Added `subtopic_slug`, `topic_slug`, `topic_text` auto-mapping, and `difficulty_mode` (`"adaptive"` default) with `assessment_challenge_generate` v2 tuning (preserving Java `public class Main` and Podman-only execution).
+  - Implemented `challenge_syntax_logic_review` v1 (using `AdmissionLease` and strict `SyntaxLogicReviewCandidate` Pydantic schema) triggered ONLY when Podman executes a submission and fails with `compile_error` (C++/Java) or Python `SyntaxError`/`IndentationError`/`TabError` (never when `draft_unexecuted`).
+  - Computed deterministic partial credit capped at `0.65` (`minor_syntax` with `logic_score_percent >= 50`) or `0.35` (`major_syntax`/`logic_flaw` with `logic_score_percent >= 50`), keeping attempt status `"failed"`, attaching `logic_review` in `ChallengeAttemptResponse`, emitting `evidence_origin="syntax_partial_logic"` in `LearningEvent`, and falling back gracefully to `0%` when Ollama is unavailable/busy/malformed.
+- **Upgraded Assessments Frontend & In-Memory Prefill (`frontend/src/components/AssessmentsPage.tsx`, `frontend/src/assessmentHelpers.ts`, `frontend/src/api/client.ts`, `frontend/src/workspaceContext.tsx`, `frontend/src/workspaceState.ts`, `frontend/src/index.css`)**:
+  - Upgraded the launcher with `Python 3.12 | C++20 | Java 25` pills, `Topic / Subtopic` (searchable stage-grouped topic dropdown + optional subtopic dropdown + custom-topic fallback) vs `Grand Language Quiz` (`10`/`15` questions), mode selector (`MCQ Quiz` vs `Practice Coding Challenge`), and `Adaptive (Recommended)` with live `Next: <Tier>` badge from `/api/assessments/recommended-difficulty`.
+  - Added React-memory-only `pendingAssessmentPrefill` (`openAssessmentPrefill` / `setPendingAssessmentPrefill`) consumed on mount, per-item subtopic pill & difficulty badge in active MCQ Quiz, and a crisp `Partial Logic Credit (X% — Syntax Penalty Applied)` callout in active Practical Coding Challenges.
+
+### Verification
+- `backend/tests/test_adaptive_and_grand_assessments.py` (`3/3` passing): verified 15-question Grand Language Quiz per-item `subtopic_id` persistence & multi-subtopic `SubtopicMasteryRecord` updates, adaptive difficulty progression `beginner -> intermediate -> advanced`, and Podman `compile_error` / Python `SyntaxError` bounded partial logic credit (`<= 0.65`, status `"failed"`, graceful `0%` Ollama fallback, and zero partial credit when `draft_unexecuted`).
+- Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `269` tests ran (`267` passed, `1` skipped Windows symlink privilege check, `1` pre-existing random UUID substring flake `"-15"` in `test_ws05_practical_challenges.py` which passed `6/6` in isolation).
+- Frontend suite (`npm test` & `npm run build` in `frontend/`): `65/65` tests passing in `frontend/src/shell.test.ts` and `tsc -b && vite build` (`362` modules) succeeded cleanly.

@@ -47,6 +47,15 @@ export interface PendingPdfOpen {
   mode: "read" | "split";
 }
 
+export interface PendingAssessmentPrefill {
+  languageSlug: CodingLanguage;
+  topicSlug?: string;
+  subtopicSlug?: string;
+  topicText?: string;
+  mode?: "mcq" | "practical";
+  scope?: "subtopic" | "topic" | "language_grand";
+}
+
 export interface WorkspaceState {
   pathname: string;
   activeRoute: AppRoute | null;
@@ -57,6 +66,7 @@ export interface WorkspaceState {
   selectedConceptSlug: string | null;
   selectedConversationId: string | null;
   pendingPdfOpen: PendingPdfOpen | null;
+  pendingAssessmentPrefill: PendingAssessmentPrefill | null;
   conversationRefreshToken: number;
   leftCollapsed: boolean;
   leftWidth: number;
@@ -83,6 +93,8 @@ export type WorkspaceAction =
   | { type: "SET_CONVERSATION_ID"; conversationId: string | null }
   | { type: "SET_PENDING_PDF_OPEN"; pending: PendingPdfOpen | null }
   | { type: "OPEN_PDF_WORKSPACE"; pdfId: string; mode: "read" | "split" }
+  | { type: "SET_PENDING_ASSESSMENT_PREFILL"; pending: PendingAssessmentPrefill | null }
+  | { type: "OPEN_ASSESSMENT_PREFILL"; prefill: PendingAssessmentPrefill }
   | { type: "BUMP_CONVERSATION_REFRESH" }
   | { type: "TOGGLE_LEFT_PANEL" }
   | { type: "SET_LEFT_COLLAPSED"; collapsed: boolean }
@@ -164,6 +176,7 @@ export function createInitialWorkspaceState(
     selectedConceptSlug: null,
     selectedConversationId: null,
     pendingPdfOpen: null,
+    pendingAssessmentPrefill: null,
     conversationRefreshToken: 0,
     leftCollapsed,
     leftWidth,
@@ -223,6 +236,20 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         activeRoute: resolved.route,
         activeMode: resolved.mode,
         pendingPdfOpen: { pdfId: action.pdfId, mode: action.mode },
+        mobileNavOpen: false,
+        mobileRightOpen: false,
+      };
+    }
+    case "SET_PENDING_ASSESSMENT_PREFILL":
+      return { ...state, pendingAssessmentPrefill: action.pending };
+    case "OPEN_ASSESSMENT_PREFILL": {
+      const resolved = resolveWorkspaceLocation("/assessments");
+      return {
+        ...state,
+        pathname: resolved.normalizedPath,
+        activeRoute: resolved.route,
+        activeMode: resolved.mode,
+        pendingAssessmentPrefill: action.prefill,
         mobileNavOpen: false,
         mobileRightOpen: false,
       };

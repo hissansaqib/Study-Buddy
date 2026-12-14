@@ -4,7 +4,7 @@ from datetime import timedelta
 import hashlib
 import json
 import time
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
@@ -19,7 +19,9 @@ from app.models.curriculum import (
     ContentItem,
     ContentVersion,
     ProgrammingLanguage,
+    Subtopic,
     Topic,
+    TopicConcept,
 )
 from app.models.student import new_uuid, utc_now
 from app.schemas.challenge import (
@@ -28,6 +30,8 @@ from app.schemas.challenge import (
     ChallengeSessionDetailResponse,
     ChallengeSubmitRequest,
     ChallengeSubmitResponse,
+    DifficultyLevel,
+    LogicReviewResponse,
     PracticalChallengeListResponse,
     PracticalChallengeSummaryResponse,
     VisibleTestCaseResponse,
@@ -37,10 +41,12 @@ from app.schemas.learning_event import LearningEventCreate
 from app.services.ai_admission import AIAdmissionBusyError, AdmissionLease, ai_admission
 from app.services.ai_diagnostics import log_ai_event
 from app.services.ai_response_parser import build_trusted_provenance
+from app.services.curriculum_mastery_service import resolve_adaptive_difficulty
 from app.services.execution_adapter import (
     ContainerExecutionAdapter,
     ExecutionAdapter,
     ExecutionRequest,
+    ExecutionResult,
     ExecutionValidationError,
     validate_execution_request,
 )
@@ -49,13 +55,26 @@ from app.services.llm_provider import (
     LLMConnectionError,
     LLMModelUnavailableError,
     LLMProvider,
+    LLMProviderError,
     LLMRequest,
     LLMTimeoutError,
     OllamaProvider,
 )
 from app.services.prompt_templates import prompt_registry
+from app.services.topic_detection import detect_topic_and_concepts
 
 SESSION_DURATION_MINUTES = 120
+CHALLENGE_DIFFICULTY_GUIDANCE: dict[str, str] = {
+    "beginner": (
+        "Beginner tier: focus on core syntax, straightforward single-loop or branching logic, and basic edge cases."
+    ),
+    "intermediate": (
+        "Intermediate tier: combine constructs, multi-step state tracking, and subtle edge-case hidden tests."
+    ),
+    "advanced": (
+        "Advanced tier: require algorithmic efficiency, tricky corner-case hidden tests, and language pitfalls."
+    ),
+}
 
 
 class ChallengeNotFoundError(LookupError):
@@ -111,6 +130,132 @@ class GeneratedChallengeCandidate(BaseModel):
         return cleaned
 
 
+class SyntaxLogicReviewCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    logic_score_percent: float = Field(ge=0.0, le=100.0)
+    error_severity: Literal["minor_syntax", "major_syntax", "logic_flaw"]
+    syntax_deduction_percent: float = Field(ge=15.0, le=40.0)
+    feedback: str = Field(min_length=5, max_length=1500)
+
+    @field_validator("feedback")
+    @classmethod
+    def _non_blank_feedback(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("feedback must not be blank.")
+        return cleaned
+
+
+def _compute_syntax_partial_ratio(cand: SyntaxLogicReviewCandidate) -> float:
+    if cand.logic_score_percent < 50.0:
+        return 0.0
+    raw = max(0.0, (cand.logic_score_percent - cand.syntax_deduction_percent) / 100.0)
+    if cand.error_severity == "minor_syntax":
+        return min(0.65, raw)
+    return min(0.35, raw)
+
+
+def _is_syntax_or_compile_failure(language_slug: str, results: list[ExecutionResult]) -> tuple[bool, str]:
+    for res in results:
+        if res.status == "compile_error":
+            err = (res.stderr or res.error_message or "").strip()
+            return True, err[:2000]
+        if (
+            language_slug == "python"
+            and res.status == "runtime_error"
+            and any(marker in (res.stderr or "") for marker in ("SyntaxError:", "IndentationError:", "TabError:"))
+        ):
+            return True, (res.stderr or "").strip()[:2000]
+    return False, ""
+
+
+def _run_syntax_logic_review(
+    *,
+    language_slug: str,
+    challenge_title: str,
+    instructions: str,
+    student_code: str,
+    compiler_error: str,
+    llm_provider: LLMProvider | None,
+) -> tuple[LogicReviewResponse, float] | None:
+    provider = llm_provider or OllamaProvider()
+    tmpl = prompt_registry.get("challenge_syntax_logic_review", version=1)
+    lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}.get(language_slug, language_slug)
+    prompt = tmpl.render(
+        language=lang_label,
+        challenge_title=challenge_title,
+        instructions=instructions[:1500],
+        student_code=student_code[:4000],
+        compiler_error=compiler_error[:1500],
+    )
+    started = time.perf_counter()
+    lease: AdmissionLease | None = None
+    try:
+        lease = AdmissionLease(ai_admission)
+        resp = provider.generate(
+            LLMRequest(
+                prompt=prompt,
+                temperature=0.1,
+                response_format="json",
+            )
+        )
+    except AIAdmissionBusyError:
+        log_ai_event(
+            event="challenge_syntax_logic_review",
+            status_code="busy",
+            template_id="challenge_syntax_logic_review",
+            template_version=1,
+        )
+        return None
+    except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError, LLMProviderError):
+        log_ai_event(
+            event="challenge_syntax_logic_review",
+            status_code="unavailable",
+            template_id="challenge_syntax_logic_review",
+            template_version=1,
+        )
+        return None
+    finally:
+        if lease is not None:
+            lease.release()
+
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    try:
+        raw_obj = _extract_json_object(resp.text)
+        cand = SyntaxLogicReviewCandidate.model_validate(raw_obj)
+    except (ValueError, ValidationError):
+        log_ai_event(
+            event="challenge_syntax_logic_review",
+            status_code="malformed_response",
+            provider=resp.provider,
+            model=resp.model,
+            duration_ms=duration_ms,
+            template_id="challenge_syntax_logic_review",
+            template_version=1,
+        )
+        return None
+
+    partial_ratio = _compute_syntax_partial_ratio(cand)
+    review = LogicReviewResponse(
+        partial_credit_percent=round(partial_ratio * 100.0, 1),
+        syntax_deduction_percent=round(cand.syntax_deduction_percent, 1),
+        logic_score_percent=round(cand.logic_score_percent, 1),
+        error_severity=cand.error_severity,
+        feedback=cand.feedback,
+    )
+    log_ai_event(
+        event="challenge_syntax_logic_review",
+        status_code="ok",
+        provider=resp.provider,
+        model=resp.model,
+        duration_ms=duration_ms,
+        template_id="challenge_syntax_logic_review",
+        template_version=1,
+    )
+    return review, partial_ratio
+
+
 def _validate_starter_code_for_language(starter_code: str, language_slug: str) -> None:
     if language_slug == "java" and "public class Main" not in starter_code:
         raise ValueError("Java starter_code must declare 'public class Main' for Main.java execution.")
@@ -139,17 +284,21 @@ def _generate_ai_challenge(
     llm_provider: LLMProvider | None,
 ) -> tuple[GeneratedChallengeCandidate, dict[str, Any]]:
     provider = llm_provider or OllamaProvider()
-    tmpl = prompt_registry.get("assessment_challenge_generate", version=1)
+    tmpl = prompt_registry.get("assessment_challenge_generate", version=2)
     lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
     language_rules = {
         "python": "Use standard Python 3.12 input() and print().",
         "cpp": "Use standard C++20 (#include <iostream>, int main()) reading from std::cin and writing to std::cout.",
         "java": "MUST declare 'public class Main' with 'public static void main(String[] args)' reading from System.in and printing to System.out.",
     }[language_slug]
+    diff_guidance = CHALLENGE_DIFFICULTY_GUIDANCE.get(
+        difficulty_level, CHALLENGE_DIFFICULTY_GUIDANCE["beginner"]
+    )
     base_prompt = tmpl.render(
         topic_title=topic_text,
         language=lang_label,
         difficulty=difficulty_level,
+        difficulty_guidance=diff_guidance,
         language_rules=language_rules,
     )
 
@@ -375,6 +524,13 @@ def _attempt_to_response(attempt: AssessmentAttempt) -> ChallengeAttemptResponse
         for r in raw_vis
         if isinstance(r, dict)
     ]
+    logic_review: LogicReviewResponse | None = None
+    raw_review = submitted.get("logic_review")
+    if isinstance(raw_review, dict):
+        try:
+            logic_review = LogicReviewResponse.model_validate(raw_review)
+        except ValidationError:
+            logic_review = None
     return ChallengeAttemptResponse(
         id=attempt.id,
         status=attempt.outcome_status,  # type: ignore[arg-type]
@@ -385,6 +541,7 @@ def _attempt_to_response(attempt: AssessmentAttempt) -> ChallengeAttemptResponse
         hidden_passed=int(submitted.get("hidden_passed", 0)),
         hidden_total=int(submitted.get("hidden_total", 0)),
         feedback_text=attempt.feedback_text,
+        logic_review=logic_review,
         learning_event_id=attempt.learning_event_id,
         submitted_at=attempt.submitted_at,
     )
@@ -446,6 +603,29 @@ def list_practical_challenges(
     )
 
 
+def _resolve_challenge_difficulty(
+    db: Session,
+    *,
+    student_id: str,
+    language_slug: str,
+    topic_id: str | None,
+    subtopic_id: str | None,
+    req: ChallengeSessionCreateRequest,
+) -> DifficultyLevel:
+    if req.difficulty_level is not None and "difficulty_mode" not in req.model_fields_set:
+        return req.difficulty_level
+    if req.difficulty_mode in ("beginner", "intermediate", "advanced"):
+        return req.difficulty_mode  # type: ignore[return-value]
+    return resolve_adaptive_difficulty(
+        db,
+        student_id,
+        "practical",
+        language_slug,
+        topic_id=topic_id,
+        subtopic_id=subtopic_id,
+    )
+
+
 def create_challenge_session(
     db: Session,
     *,
@@ -454,156 +634,89 @@ def create_challenge_session(
     adapter: ExecutionAdapter | None = None,
     llm_provider: LLMProvider | None = None,
 ) -> ChallengeSessionDetailResponse:
-    if req.topic_text is not None:
-        topic_text = req.topic_text.strip()
-        if not topic_text:
-            raise ChallengeValidationError("Topic text must not be blank.")
-        if req.language_slug not in ("python", "cpp", "java"):
-            raise ChallengeValidationError("Select a language (python, cpp, or java).")
+    if req.challenge_slug:
+        conversation: TopicConversation | None = None
+        if req.conversation_id:
+            conversation = db.execute(
+                select(TopicConversation).where(
+                    TopicConversation.id == req.conversation_id,
+                    TopicConversation.student_id == student_id,
+                )
+            ).scalar_one_or_none()
+            if conversation is None:
+                raise ChallengeNotFoundError("Conversation not found.")
 
+        rows = _load_canonical_challenges(db, challenge_slug=req.challenge_slug)
+        if not rows:
+            raise ChallengeNotFoundError("No practical coding challenge found for the requested topic or slug.")
+
+        c_item, c_ver, payload, topic, concept, item_lang = rows[0]
+        vis, hid = _extract_test_cases(payload)
         now = utc_now()
-        try:
-            cand, prov = _generate_ai_challenge(
-                topic_text=topic_text,
-                language_slug=req.language_slug,
-                difficulty_level=req.difficulty_level,
-                llm_provider=llm_provider,
-            )
-            vis = [
-                {
-                    "id": f"vis-{idx + 1}",
-                    "stdin": tc.stdin,
-                    "expected_stdout": tc.expected_stdout,
-                    "description": tc.description,
-                    "is_hidden": False,
-                }
-                for idx, tc in enumerate(cand.visible_tests)
-            ]
-            hid = [
-                {
-                    "id": f"hid-{idx + 1}",
-                    "stdin": tc.stdin,
-                    "expected_stdout": tc.expected_stdout,
-                    "description": tc.description,
-                    "is_hidden": True,
-                }
-                for idx, tc in enumerate(cand.hidden_tests)
-            ]
-            session_row = AssessmentSession(
-                id=new_uuid(),
-                student_id=student_id,
-                assessment_mode="practical",
-                status="in_progress",
-                topic_id=None,
-                concept_id=None,
-                conversation_id=None,
-                language_slug=req.language_slug,
-                custom_topic_title=topic_text,
-                difficulty_level=req.difficulty_level,
-                total_items=1,
-                answered_items=0,
-                correct_items=0,
-                score_pct=None,
-                started_at=now,
-                expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
-                completed_at=None,
-                updated_at=now,
-            )
-            item_row = AssessmentItem(
-                id=new_uuid(),
-                session_id=session_row.id,
-                item_index=0,
-                item_type="practical",
-                source_type="ai_generated",
-                content_item_id=None,
-                content_version_id=None,
-                topic_id=None,
-                concept_id=None,
-                language_slug=req.language_slug,
-                prompt_text=cand.instructions,
-                code_snippet=cand.starter_code,
-                options_json=None,
-                expected_answer_json=json.dumps({"test_cases": vis + hid}),
-                explanation_text=cand.constraints,
-                misconception_note=None,
-                provenance_json=json.dumps(
-                    {
-                        **prov,
-                        "challenge_slug": f"dynamic-{req.language_slug}",
-                        "title": cand.title,
-                        "difficulty_level": req.difficulty_level,
-                    }
-                ),
-            )
-            with transaction_scope(db):
-                db.add(session_row)
-                db.add(item_row)
-                db.flush()
-            return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
-        except ChallengeUnavailableError:
-            curated_row = _find_matching_curated_challenge(
-                db, topic_text=topic_text, language_slug=req.language_slug
-            )
-            if curated_row is None:
-                raise
-            c_item, c_ver, payload, topic, concept, item_lang = curated_row
-            vis, hid = _extract_test_cases(payload)
-            session_row = AssessmentSession(
-                id=new_uuid(),
-                student_id=student_id,
-                assessment_mode="practical",
-                status="in_progress",
-                topic_id=topic.id if topic else None,
-                concept_id=concept.id if concept else None,
-                conversation_id=None,
-                language_slug=item_lang,
-                custom_topic_title=topic_text,
-                difficulty_level=str(payload.get("difficulty_level", req.difficulty_level)),
-                total_items=1,
-                answered_items=0,
-                correct_items=0,
-                score_pct=None,
-                started_at=now,
-                expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
-                completed_at=None,
-                updated_at=now,
-            )
-            item_row = AssessmentItem(
-                id=new_uuid(),
-                session_id=session_row.id,
-                item_index=0,
-                item_type="practical",
-                source_type="canonical",
-                content_item_id=c_item.id,
-                content_version_id=c_ver.id,
-                topic_id=topic.id if topic else None,
-                concept_id=concept.id if concept else None,
-                language_slug=item_lang,
-                prompt_text=str(payload.get("instructions", c_ver.title)),
-                code_snippet=str(payload.get("starter_code", "")),
-                options_json=None,
-                expected_answer_json=json.dumps({"test_cases": vis + hid}),
-                explanation_text=str(payload.get("constraints", "")),
-                misconception_note=None,
-                provenance_json=json.dumps(
-                    {
-                        "source": "canonical",
-                        "challenge_slug": c_item.slug,
-                        "title": c_ver.title,
-                        "difficulty_level": str(payload.get("difficulty_level", req.difficulty_level)),
-                    }
-                ),
-            )
-            with transaction_scope(db):
-                db.add(session_row)
-                db.add(item_row)
-                db.flush()
-            return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
+        diff = str(payload.get("difficulty_level", "beginner"))
 
-    if not req.challenge_slug and not req.topic_slug:
-        raise ChallengeValidationError("Provide a topic_text, challenge_slug, or topic_slug.")
+        session_row = AssessmentSession(
+            id=new_uuid(),
+            student_id=student_id,
+            assessment_mode="practical",
+            assessment_scope="subtopic" if c_item.subtopic_id else "topic",
+            status="in_progress",
+            topic_id=topic.id if topic else None,
+            subtopic_id=c_item.subtopic_id,
+            concept_id=concept.id if concept else None,
+            conversation_id=conversation.id if conversation else None,
+            language_slug=item_lang,
+            custom_topic_title=None,
+            difficulty_level=diff,
+            total_items=1,
+            answered_items=0,
+            correct_items=0,
+            score_pct=None,
+            started_at=now,
+            expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
+            completed_at=None,
+            updated_at=now,
+        )
+        item_row = AssessmentItem(
+            id=new_uuid(),
+            session_id=session_row.id,
+            item_index=0,
+            item_type="practical",
+            source_type="canonical",
+            content_item_id=c_item.id,
+            content_version_id=c_ver.id,
+            topic_id=topic.id if topic else None,
+            subtopic_id=c_item.subtopic_id,
+            concept_id=concept.id if concept else None,
+            language_slug=item_lang,
+            prompt_text=str(payload.get("instructions", c_ver.title)),
+            code_snippet=str(payload.get("starter_code", "")),
+            options_json=None,
+            expected_answer_json=json.dumps({"test_cases": vis + hid}),
+            explanation_text=str(payload.get("constraints", "")),
+            misconception_note=None,
+            provenance_json=json.dumps(
+                {
+                    "source": "canonical",
+                    "challenge_slug": c_item.slug,
+                    "title": c_ver.title,
+                    "difficulty_level": diff,
+                }
+            ),
+        )
+        with transaction_scope(db):
+            db.add(session_row)
+            db.add(item_row)
+            db.flush()
+        return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
 
-    conversation: TopicConversation | None = None
+    topic_text = req.topic_text.strip() if req.topic_text is not None else None
+    if req.topic_text is not None and not topic_text:
+        raise ChallengeValidationError("Topic text must not be blank.")
+    if not topic_text and not req.topic_slug and not req.subtopic_slug:
+        raise ChallengeValidationError("Provide a topic_text, subtopic_slug, topic_slug, or challenge_slug.")
+
+    conversation = None
     if req.conversation_id:
         conversation = db.execute(
             select(TopicConversation).where(
@@ -614,72 +727,246 @@ def create_challenge_session(
         if conversation is None:
             raise ChallengeNotFoundError("Conversation not found.")
 
-    rows = _load_canonical_challenges(
+    topic: Topic | None = None
+    subtopic: Subtopic | None = None
+    concept: Concept | None = None
+    language_slug = req.language_slug
+
+    if req.subtopic_slug:
+        subtopic = db.execute(
+            select(Subtopic).where(Subtopic.slug == req.subtopic_slug, Subtopic.is_active.is_(True))
+        ).scalar_one_or_none()
+        if subtopic is None:
+            raise ChallengeNotFoundError("Subtopic not found.")
+        topic = db.execute(
+            select(Topic).where(Topic.id == subtopic.topic_id, Topic.is_active.is_(True))
+        ).scalar_one_or_none()
+        if topic is None:
+            raise ChallengeNotFoundError("Parent topic for subtopic not found.")
+        if topic.language_id:
+            lang = db.execute(
+                select(ProgrammingLanguage).where(ProgrammingLanguage.id == topic.language_id)
+            ).scalar_one_or_none()
+            if lang and lang.slug in ("python", "cpp", "java"):
+                language_slug = lang.slug  # type: ignore[assignment]
+    elif req.topic_slug:
+        topic = db.execute(
+            select(Topic).where(Topic.slug == req.topic_slug, Topic.is_active.is_(True))
+        ).scalar_one_or_none()
+        if topic is None:
+            raise ChallengeNotFoundError("Topic not found.")
+        if topic.language_id:
+            lang = db.execute(
+                select(ProgrammingLanguage).where(ProgrammingLanguage.id == topic.language_id)
+            ).scalar_one_or_none()
+            if lang and lang.slug in ("python", "cpp", "java"):
+                language_slug = lang.slug  # type: ignore[assignment]
+    elif topic_text:
+        if language_slug not in ("python", "cpp", "java"):
+            raise ChallengeValidationError("Select a language (python, cpp, or java).")
+        det = detect_topic_and_concepts(
+            db,
+            query=topic_text,
+            language_slug=language_slug,
+            use_ai=False,
+        )
+        if det.matched_topic_id:
+            topic = db.execute(
+                select(Topic).where(Topic.id == det.matched_topic_id, Topic.is_active.is_(True))
+            ).scalar_one_or_none()
+        if det.matched_subtopic_id and topic is not None:
+            subtopic = db.execute(
+                select(Subtopic).where(Subtopic.id == det.matched_subtopic_id, Subtopic.is_active.is_(True))
+            ).scalar_one_or_none()
+
+    if language_slug not in ("python", "cpp", "java"):
+        raise ChallengeValidationError("Select a language (python, cpp, or java).")
+
+    if subtopic is not None and subtopic.concept_id:
+        concept = db.execute(select(Concept).where(Concept.id == subtopic.concept_id)).scalar_one_or_none()
+    if topic is not None and concept is None:
+        topic_concept_ids = list(
+            db.execute(select(TopicConcept.concept_id).where(TopicConcept.topic_id == topic.id)).scalars()
+        )
+        if len(topic_concept_ids) == 1:
+            concept = db.execute(select(Concept).where(Concept.id == topic_concept_ids[0])).scalar_one_or_none()
+
+    resolved_topic_id = topic.id if topic else None
+    resolved_subtopic_id = subtopic.id if subtopic else None
+    resolved_concept_id = concept.id if concept else None
+    effective_scope = "subtopic" if resolved_subtopic_id else "topic"
+    resolved_difficulty = _resolve_challenge_difficulty(
         db,
-        challenge_slug=req.challenge_slug,
-        topic_slug=req.topic_slug if not req.challenge_slug else None,
-        language_slug=req.language_slug if not req.challenge_slug else None,
-    )
-    if not rows:
-        raise ChallengeNotFoundError("No practical coding challenge found for the requested topic or slug.")
-
-    c_item, c_ver, payload, topic, concept, item_lang = rows[0]
-    vis, hid = _extract_test_cases(payload)
-    now = utc_now()
-
-    session_row = AssessmentSession(
-        id=new_uuid(),
         student_id=student_id,
-        assessment_mode="practical",
-        status="in_progress",
-        topic_id=topic.id if topic else None,
-        concept_id=concept.id if concept else None,
-        conversation_id=conversation.id if conversation else None,
-        language_slug=item_lang,
-        custom_topic_title=None,
-        difficulty_level=str(payload.get("difficulty_level", "beginner")),
-        total_items=1,
-        answered_items=0,
-        correct_items=0,
-        score_pct=None,
-        started_at=now,
-        expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
-        completed_at=None,
-        updated_at=now,
+        language_slug=language_slug,
+        topic_id=resolved_topic_id,
+        subtopic_id=resolved_subtopic_id,
+        req=req,
     )
-    item_row = AssessmentItem(
-        id=new_uuid(),
-        session_id=session_row.id,
-        item_index=0,
-        item_type="practical",
-        source_type="canonical",
-        content_item_id=c_item.id,
-        content_version_id=c_ver.id,
-        topic_id=topic.id if topic else None,
-        concept_id=concept.id if concept else None,
-        language_slug=item_lang,
-        prompt_text=str(payload.get("instructions", c_ver.title)),
-        code_snippet=str(payload.get("starter_code", "")),
-        options_json=None,
-        expected_answer_json=json.dumps({"test_cases": vis + hid}),
-        explanation_text=str(payload.get("constraints", "")),
-        misconception_note=None,
-        provenance_json=json.dumps(
+
+    target_label = (
+        topic_text
+        or (f"{topic.title} — {subtopic.title}" if (topic and subtopic) else (topic.title if topic else "Programming"))
+    )
+    now = utc_now()
+    try:
+        cand, prov = _generate_ai_challenge(
+            topic_text=target_label,
+            language_slug=language_slug,
+            difficulty_level=resolved_difficulty,
+            llm_provider=llm_provider,
+        )
+        vis = [
             {
-                "source": "canonical",
-                "challenge_slug": c_item.slug,
-                "title": c_ver.title,
-                "difficulty_level": str(payload.get("difficulty_level", "beginner")),
+                "id": f"vis-{idx + 1}",
+                "stdin": tc.stdin,
+                "expected_stdout": tc.expected_stdout,
+                "description": tc.description,
+                "is_hidden": False,
             }
-        ),
-    )
-
-    with transaction_scope(db):
-        db.add(session_row)
-        db.add(item_row)
-        db.flush()
-
-    return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
+            for idx, tc in enumerate(cand.visible_tests)
+        ]
+        hid = [
+            {
+                "id": f"hid-{idx + 1}",
+                "stdin": tc.stdin,
+                "expected_stdout": tc.expected_stdout,
+                "description": tc.description,
+                "is_hidden": True,
+            }
+            for idx, tc in enumerate(cand.hidden_tests)
+        ]
+        session_row = AssessmentSession(
+            id=new_uuid(),
+            student_id=student_id,
+            assessment_mode="practical",
+            assessment_scope=effective_scope,
+            status="in_progress",
+            topic_id=resolved_topic_id,
+            subtopic_id=resolved_subtopic_id,
+            concept_id=resolved_concept_id,
+            conversation_id=conversation.id if conversation else None,
+            language_slug=language_slug,
+            custom_topic_title=topic_text,
+            difficulty_level=resolved_difficulty,
+            total_items=1,
+            answered_items=0,
+            correct_items=0,
+            score_pct=None,
+            started_at=now,
+            expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
+            completed_at=None,
+            updated_at=now,
+        )
+        item_row = AssessmentItem(
+            id=new_uuid(),
+            session_id=session_row.id,
+            item_index=0,
+            item_type="practical",
+            source_type="ai_generated",
+            content_item_id=None,
+            content_version_id=None,
+            topic_id=resolved_topic_id,
+            subtopic_id=resolved_subtopic_id,
+            concept_id=resolved_concept_id,
+            language_slug=language_slug,
+            prompt_text=cand.instructions,
+            code_snippet=cand.starter_code,
+            options_json=None,
+            expected_answer_json=json.dumps({"test_cases": vis + hid}),
+            explanation_text=cand.constraints,
+            misconception_note=None,
+            provenance_json=json.dumps(
+                {
+                    **prov,
+                    "challenge_slug": f"dynamic-{language_slug}",
+                    "title": cand.title,
+                    "difficulty_level": resolved_difficulty,
+                }
+            ),
+        )
+        with transaction_scope(db):
+            db.add(session_row)
+            db.add(item_row)
+            db.flush()
+        return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
+    except ChallengeUnavailableError:
+        curated_row = None
+        if topic is not None:
+            canon_rows = _load_canonical_challenges(
+                db,
+                topic_slug=topic.slug,
+                language_slug=language_slug,
+            )
+            if canon_rows:
+                curated_row = canon_rows[0]
+        if curated_row is None and topic_text:
+            curated_row = _find_matching_curated_challenge(
+                db, topic_text=topic_text, language_slug=language_slug
+            )
+        if curated_row is None:
+            raise
+        c_item, c_ver, payload, c_topic, c_concept, item_lang = curated_row
+        vis, hid = _extract_test_cases(payload)
+        fb_topic_id = c_item.topic_id or resolved_topic_id
+        fb_sub_id = c_item.subtopic_id or (
+            resolved_subtopic_id if fb_topic_id == resolved_topic_id else None
+        )
+        fb_diff = str(payload.get("difficulty_level", resolved_difficulty))
+        session_row = AssessmentSession(
+            id=new_uuid(),
+            student_id=student_id,
+            assessment_mode="practical",
+            assessment_scope="subtopic" if fb_sub_id else "topic",
+            status="in_progress",
+            topic_id=fb_topic_id,
+            subtopic_id=fb_sub_id,
+            concept_id=(c_concept.id if c_concept else resolved_concept_id),
+            conversation_id=conversation.id if conversation else None,
+            language_slug=item_lang,
+            custom_topic_title=topic_text,
+            difficulty_level=fb_diff,
+            total_items=1,
+            answered_items=0,
+            correct_items=0,
+            score_pct=None,
+            started_at=now,
+            expires_at=now + timedelta(minutes=SESSION_DURATION_MINUTES),
+            completed_at=None,
+            updated_at=now,
+        )
+        item_row = AssessmentItem(
+            id=new_uuid(),
+            session_id=session_row.id,
+            item_index=0,
+            item_type="practical",
+            source_type="canonical",
+            content_item_id=c_item.id,
+            content_version_id=c_ver.id,
+            topic_id=fb_topic_id,
+            subtopic_id=fb_sub_id,
+            concept_id=(c_concept.id if c_concept else resolved_concept_id),
+            language_slug=item_lang,
+            prompt_text=str(payload.get("instructions", c_ver.title)),
+            code_snippet=str(payload.get("starter_code", "")),
+            options_json=None,
+            expected_answer_json=json.dumps({"test_cases": vis + hid}),
+            explanation_text=str(payload.get("constraints", "")),
+            misconception_note=None,
+            provenance_json=json.dumps(
+                {
+                    "source": "canonical",
+                    "challenge_slug": c_item.slug,
+                    "title": c_ver.title,
+                    "difficulty_level": fb_diff,
+                }
+            ),
+        )
+        with transaction_scope(db):
+            db.add(session_row)
+            db.add(item_row)
+            db.flush()
+        return get_challenge_session_detail(db, student_id=student_id, session_id=session_row.id, adapter=adapter)
 
 
 def _load_owned_challenge_session(
@@ -718,10 +1005,19 @@ def get_challenge_session_detail(
     vis, hid = _extract_test_cases(expected)
 
     topic_slug: str | None = None
+    topic_title: str | None = None
     if session_row.topic_id:
         t = db.execute(select(Topic).where(Topic.id == session_row.topic_id)).scalar_one_or_none()
         if t:
             topic_slug = t.slug
+            topic_title = t.title
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
+    if session_row.subtopic_id:
+        s = db.execute(select(Subtopic).where(Subtopic.id == session_row.subtopic_id)).scalar_one_or_none()
+        if s:
+            subtopic_slug = s.slug
+            subtopic_title = s.title
     concept_slug: str | None = None
     if session_row.concept_id:
         c = db.execute(select(Concept).where(Concept.id == session_row.concept_id)).scalar_one_or_none()
@@ -740,6 +1036,9 @@ def get_challenge_session_detail(
         starter_code=item_row.code_snippet or "",
         language_slug=item_row.language_slug,  # type: ignore[arg-type]
         topic_slug=topic_slug,
+        topic_title=topic_title,
+        subtopic_slug=subtopic_slug,
+        subtopic_title=subtopic_title,
         concept_slug=concept_slug,
         difficulty_level=str(prov.get("difficulty_level", session_row.difficulty_level)),
         visible_tests=[
@@ -767,6 +1066,7 @@ def submit_challenge_solution(
     session_id: str,
     req: ChallengeSubmitRequest,
     adapter: ExecutionAdapter | None = None,
+    llm_provider: LLMProvider | None = None,
 ) -> ChallengeSubmitResponse:
     session_row, item_row = _load_owned_challenge_session(db, student_id=student_id, session_id=session_id)
     lang_slug = item_row.language_slug or "python"
@@ -850,6 +1150,7 @@ def submit_challenge_solution(
                 source_module="assessments",
                 evidence_origin="execution_result",
                 topic_id=item_row.topic_id,
+                subtopic_id=item_row.subtopic_id,
                 concept_id=item_row.concept_id,
                 language_slug=lang_slug,
                 content_item_id=item_row.content_item_id,
@@ -858,6 +1159,7 @@ def submit_challenge_solution(
                 outcome_status="unavailable",
                 details={
                     "evaluation_method": "deterministic",
+                    "difficulty_level": session_row.difficulty_level,
                     "challenge_attempt_id": attempt.id,
                     "execution_status": "sandbox_unavailable",
                 },
@@ -937,14 +1239,49 @@ def submit_challenge_solution(
 
     all_passed = (visible_passed == len(vis)) and (hidden_passed == len(hid))
     outcome_status = "passed" if all_passed else "failed"
-    feedback_text = (
-        f"All {len(vis)} visible and {len(hid)} hidden tests passed!"
-        if all_passed
-        else (
+
+    is_syntax_err, compiler_stderr = _is_syntax_or_compile_failure(lang_slug, batch_results)
+    if not all_passed and is_syntax_err:
+        error_category = "syntax"
+
+    logic_review: LogicReviewResponse | None = None
+    partial_ratio = 0.0
+    if not all_passed and is_syntax_err:
+        prov_meta = _parse_json_dict(item_row.provenance_json)
+        review_result = _run_syntax_logic_review(
+            language_slug=lang_slug,
+            challenge_title=str(prov_meta.get("title", "Practical Coding Challenge")),
+            instructions=item_row.prompt_text,
+            student_code=req.code,
+            compiler_error=compiler_stderr,
+            llm_provider=llm_provider,
+        )
+        if review_result is not None:
+            logic_review, partial_ratio = review_result
+
+    if all_passed:
+        feedback_text = f"All {len(vis)} visible and {len(hid)} hidden tests passed!"
+    elif logic_review is not None:
+        feedback_text = (
+            f"Compile / syntax error — Partial logic credit ({logic_review.partial_credit_percent:.0f}%, "
+            f"syntax penalty applied). Fix the syntax error and re-run for full credit."
+        )
+    else:
+        feedback_text = (
             f"Passed {visible_passed}/{len(vis)} visible tests and "
             f"{hidden_passed}/{len(hid)} hidden tests. Review the test feedback and try again."
         )
-    )
+
+    submitted_payload: dict[str, Any] = {
+        "code_bytes": len(req.code.encode("utf-8")),
+        "visible_results": [r.model_dump(mode="json") for r in visible_results],
+        "visible_passed": visible_passed,
+        "visible_total": len(vis),
+        "hidden_passed": hidden_passed,
+        "hidden_total": len(hid),
+    }
+    if logic_review is not None:
+        submitted_payload["logic_review"] = logic_review.model_dump(mode="json")
 
     attempt = AssessmentAttempt(
         id=new_uuid(),
@@ -953,16 +1290,7 @@ def submit_challenge_solution(
         student_id=student_id,
         idempotency_key=req.idempotency_key,
         payload_hash=payload_hash,
-        submitted_answer_json=json.dumps(
-            {
-                "code_bytes": len(req.code.encode("utf-8")),
-                "visible_results": [r.model_dump(mode="json") for r in visible_results],
-                "visible_passed": visible_passed,
-                "visible_total": len(vis),
-                "hidden_passed": hidden_passed,
-                "hidden_total": len(hid),
-            }
-        ),
+        submitted_answer_json=json.dumps(submitted_payload),
         is_correct=all_passed,
         outcome_status=outcome_status,
         feedback_text=feedback_text,
@@ -985,6 +1313,7 @@ def submit_challenge_solution(
 
     details: dict[str, Any] = {
         "evaluation_method": "deterministic",
+        "difficulty_level": session_row.difficulty_level,
         "challenge_attempt_id": attempt.id,
         "visible_passed": visible_passed,
         "visible_total": len(vis),
@@ -994,14 +1323,23 @@ def submit_challenge_solution(
     if error_category:
         details["error_category"] = error_category
 
+    evidence_origin = "execution_result"
+    if logic_review is not None:
+        evidence_origin = "syntax_partial_logic"
+        details["partial_ratio"] = round(partial_ratio, 4)
+        details["partial_credit_percent"] = logic_review.partial_credit_percent
+        details["error_severity"] = logic_review.error_severity
+        details["syntax_deduction_percent"] = logic_review.syntax_deduction_percent
+
     _, ev_resp = record_learning_event(
         db,
         LearningEventCreate(
             event_type="coding.execution.attempted",
             idempotency_key=f"challenge:{attempt.id}",
             source_module="assessments",
-            evidence_origin="execution_result",
+            evidence_origin=evidence_origin,  # type: ignore[arg-type]
             topic_id=item_row.topic_id,
+            subtopic_id=item_row.subtopic_id,
             concept_id=item_row.concept_id,
             language_slug=lang_slug,
             content_item_id=item_row.content_item_id,
@@ -1021,13 +1359,18 @@ def submit_challenge_solution(
                 source_module="assessments",
                 evidence_origin="execution_result",
                 topic_id=item_row.topic_id,
+                subtopic_id=item_row.subtopic_id,
                 concept_id=item_row.concept_id,
                 language_slug=lang_slug,
                 content_item_id=item_row.content_item_id,
                 content_version_id=item_row.content_version_id,
                 session_id=session_row.id,
                 outcome_status="passed",
-                details={"evaluation_method": "deterministic", "challenge_attempt_id": attempt.id},
+                details={
+                    "evaluation_method": "deterministic",
+                    "difficulty_level": session_row.difficulty_level,
+                    "challenge_attempt_id": attempt.id,
+                },
             ),
         )
 

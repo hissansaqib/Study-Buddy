@@ -1,14 +1,19 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.repositories.student_repo import get_local_student
 from app.schemas.assessment import (
+    AssessmentScope,
     AssessmentSessionCreateRequest,
     AssessmentSessionDetailResponse,
     AssessmentSessionListResponse,
     AssessmentSubmissionResponse,
     AssessmentSubmitRequest,
+    LanguageSlug,
+    RecommendedDifficultyResponse,
 )
 from app.services.assessment_service import (
     AssessmentConflictError,
@@ -18,6 +23,7 @@ from app.services.assessment_service import (
     complete_assessment_session,
     create_assessment_session,
     get_assessment_session_detail,
+    get_recommended_difficulty_info,
     list_assessment_sessions,
     submit_assessment_answer,
 )
@@ -33,6 +39,32 @@ def _require_student_id(db: Session) -> str:
             detail={"code": "STUDENT_NOT_FOUND", "message": "Local student profile not initialized."},
         )
     return student.id
+
+
+@router.get("/recommended-difficulty", response_model=RecommendedDifficultyResponse)
+def get_recommended_difficulty(
+    language_slug: LanguageSlug = Query(...),
+    mode: Literal["mcq", "output_prediction", "practical"] = Query(default="mcq"),
+    topic_slug: str | None = Query(default=None, max_length=120),
+    subtopic_slug: str | None = Query(default=None, max_length=120),
+    scope: AssessmentScope | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> RecommendedDifficultyResponse:
+    student_id = _require_student_id(db)
+    try:
+        return get_recommended_difficulty_info(
+            db,
+            student_id=student_id,
+            language_slug=language_slug,
+            mode=mode,
+            topic_slug=topic_slug,
+            subtopic_slug=subtopic_slug,
+            scope=scope,
+        )
+    except AssessmentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": "ASSESSMENT_TARGET_NOT_FOUND", "message": str(exc)}) from exc
+    except AssessmentValidationError as exc:
+        raise HTTPException(status_code=422, detail={"code": "ASSESSMENT_VALIDATION_ERROR", "message": str(exc)}) from exc
 
 
 @router.post("/sessions", response_model=AssessmentSessionDetailResponse, status_code=201)

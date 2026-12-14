@@ -5,9 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 AssessmentMode = Literal["mcq", "output_prediction"]
+AssessmentScope = Literal["subtopic", "topic", "language_grand"]
 QuestionSubtype = Literal["conceptual", "output_prediction"]
 AssessmentStatus = Literal["in_progress", "completed", "abandoned", "expired"]
 DifficultyLevel = Literal["beginner", "intermediate", "advanced"]
+DifficultyMode = Literal["adaptive", "beginner", "intermediate", "advanced"]
 LanguageSlug = Literal["python", "cpp", "java"]
 ItemSourceType = Literal["canonical", "ai_generated"]
 
@@ -16,14 +18,17 @@ class AssessmentSessionCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: AssessmentMode
+    assessment_scope: AssessmentScope | None = None
     topic_text: str | None = Field(default=None, max_length=200)
     topic_slug: str | None = Field(default=None, max_length=120)
+    subtopic_slug: str | None = Field(default=None, max_length=120)
     concept_slug: str | None = Field(default=None, max_length=120)
     conversation_id: str | None = Field(default=None, max_length=36)
     language_slug: LanguageSlug | None = None
     custom_topic_title: str | None = Field(default=None, max_length=200)
-    difficulty_level: DifficultyLevel = "beginner"
-    question_count: int = Field(default=5, ge=1, le=10)
+    difficulty_mode: DifficultyMode = "adaptive"
+    difficulty_level: DifficultyLevel | None = None
+    question_count: int = Field(default=5, ge=1, le=15)
     allow_ai_fallback: bool = True
 
 
@@ -59,8 +64,12 @@ class AssessmentItemPublicResponse(BaseModel):
     question_subtype: QuestionSubtype = "conceptual"
     source_type: ItemSourceType
     topic_id: str | None
+    subtopic_id: str | None = None
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
     concept_id: str | None
     language_slug: LanguageSlug | None
+    difficulty_level: DifficultyLevel | None = None
     prompt_text: str
     code_snippet: str | None
     options: list[str] | None
@@ -102,10 +111,14 @@ class AssessmentSessionSummaryResponse(BaseModel):
 
     id: str
     assessment_mode: AssessmentMode
+    assessment_scope: AssessmentScope = "topic"
     status: AssessmentStatus
     topic_id: str | None
     topic_slug: str | None
     topic_title: str | None
+    subtopic_id: str | None = None
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
     concept_id: str | None
     concept_slug: str | None
     conversation_id: str | None
@@ -143,3 +156,15 @@ class AssessmentSubmissionResponse(BaseModel):
     session: AssessmentSessionSummaryResponse
     item: AssessmentItemPublicResponse
     feedback: AssessmentFeedbackResponse | None = None
+
+
+class RecommendedDifficultyResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language_slug: LanguageSlug
+    mode: Literal["mcq", "output_prediction", "practical"]
+    scope: AssessmentScope
+    topic_slug: str | None = None
+    subtopic_slug: str | None = None
+    recommended_difficulty: DifficultyLevel
+    reason: str

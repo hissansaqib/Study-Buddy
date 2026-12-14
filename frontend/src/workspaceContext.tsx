@@ -21,6 +21,7 @@ import {
   normalizeWorkspaceLanguage,
   workspaceReducer,
   type CodingLanguage,
+  type PendingAssessmentPrefill,
   type PendingPdfOpen,
   type WorkspaceLanguage,
   type WorkspaceState,
@@ -35,6 +36,8 @@ export interface WorkspaceContextValue extends WorkspaceState {
   setConversationId: (conversationId: string | null) => void;
   setPendingPdfOpen: (pending: PendingPdfOpen | null) => void;
   openPdfWorkspace: (pdfId: string, mode?: "read" | "split") => void;
+  setPendingAssessmentPrefill: (pending: PendingAssessmentPrefill | null) => void;
+  openAssessmentPrefill: (prefill: PendingAssessmentPrefill) => void;
   bumpConversationRefresh: () => void;
   toggleLeftPanel: () => void;
   setLeftCollapsed: (collapsed: boolean) => void;
@@ -183,6 +186,17 @@ export function WorkspaceProvider({
     dispatch({ type: "OPEN_PDF_WORKSPACE", pdfId, mode });
   }, []);
 
+  const setPendingAssessmentPrefill = useCallback((pending: PendingAssessmentPrefill | null) => {
+    dispatch({ type: "SET_PENDING_ASSESSMENT_PREFILL", pending });
+  }, []);
+
+  const openAssessmentPrefill = useCallback((prefill: PendingAssessmentPrefill) => {
+    if (typeof window !== "undefined" && window.location.pathname !== "/assessments") {
+      window.history.pushState({}, "", "/assessments");
+    }
+    dispatch({ type: "OPEN_ASSESSMENT_PREFILL", prefill });
+  }, []);
+
   const bumpConversationRefresh = useCallback(() => {
     dispatch({ type: "BUMP_CONVERSATION_REFRESH" });
   }, []);
@@ -325,6 +339,8 @@ export function WorkspaceProvider({
       setConversationId,
       setPendingPdfOpen,
       openPdfWorkspace,
+      setPendingAssessmentPrefill,
+      openAssessmentPrefill,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,
@@ -355,6 +371,8 @@ export function WorkspaceProvider({
       setConversationId,
       setPendingPdfOpen,
       openPdfWorkspace,
+      setPendingAssessmentPrefill,
+      openAssessmentPrefill,
       bumpConversationRefresh,
       toggleLeftPanel,
       setLeftCollapsed,

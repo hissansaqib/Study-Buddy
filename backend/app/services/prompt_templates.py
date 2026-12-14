@@ -379,6 +379,55 @@ prompt_registry.register(
 
 prompt_registry.register(
     PromptTemplate(
+        template_id="assessment_mcq_mixed_batch",
+        version=2,
+        description="Generate a difficulty-tuned mixed batch of conceptual MCQs and deterministic code-output prediction MCQs.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author.\n"
+            "Target: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Difficulty Guidance: {difficulty_guidance}\n"
+            "Generate EXACTLY {total_count} multiple-choice questions:\n"
+            "- {conceptual_count} items with \"question_subtype\": \"conceptual\" (\"code_snippet\": null)\n"
+            "- {output_prediction_count} items with \"question_subtype\": \"output_prediction\"\n"
+            "Rules for \"output_prediction\" items:\n"
+            "- Include a short, deterministic, self-contained \"code_snippet\" in {language} with NO stdin/user input and NO randomness/time.\n"
+            "- Set \"stem\" to \"What will this code output?\" (or a concise variation).\n"
+            "Rules for ALL items:\n"
+            "- Match the specified difficulty tier strictly.\n"
+            "- Provide exactly 4 distinct, non-empty \"options\" and integer \"correct_index\" (0, 1, 2, or 3).\n"
+            "- Provide a concise \"explanation\" and optional \"misconception_note\" (string or null).\n"
+            "{avoid_stems}\n"
+            "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_grand_quiz_batch",
+        version=1,
+        description="Generate a 5-question Grand Language Quiz batch mapped 1-to-1 to planned curriculum subtopics.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author creating a Grand Language Quiz.\n"
+            "Language: {language} | Difficulty: {difficulty}.\n"
+            "Difficulty Guidance: {difficulty_guidance}\n"
+            "Generate EXACTLY {total_count} multiple-choice questions matching these exact planned slots in order:\n"
+            "{subtopic_plan}\n"
+            "Mix constraints: {conceptual_count} \"conceptual\" (\"code_snippet\": null) and "
+            "{output_prediction_count} \"output_prediction\" (deterministic self-contained \"code_snippet\" in {language} with NO stdin/randomness/time).\n"
+            "Rules for EVERY item:\n"
+            "- Include \"subtopic_slug\" matching the assigned slot's subtopic_slug.\n"
+            "- Include \"question_subtype\" matching the assigned slot.\n"
+            "- Include \"stem\", \"code_snippet\" (null for conceptual), 4 distinct non-empty \"options\", "
+            "integer \"correct_index\" (0-3), concise \"explanation\", and \"misconception_note\" (string or null).\n"
+            "{avoid_stems}\n"
+            "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
         template_id="assessment_challenge_generate",
         version=1,
         description="Generate a practice coding challenge with starter code, 2 visible tests, and 2 hidden tests.",
@@ -393,6 +442,50 @@ prompt_registry.register(
             "- Provide \"hidden_tests\" (array of EXACTLY 2 objects: {{\"stdin\": str, \"expected_stdout\": str, \"description\": str}}).\n"
             "Return ONLY a valid JSON object with exact keys: "
             "\"title\", \"instructions\", \"constraints\", \"starter_code\", \"visible_tests\", \"hidden_tests\"."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_challenge_generate",
+        version=2,
+        description="Generate an adaptive-difficulty practice coding challenge with starter code, 2 visible tests, and 2 hidden tests.",
+        template_text=(
+            "You are Study Buddy, a local programming challenge author.\n"
+            "Target: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Difficulty Guidance: {difficulty_guidance}\n"
+            "Language rules:\n{language_rules}\n"
+            "Rules:\n"
+            "- Tune problem complexity, algorithmic constraints, and edge-case hidden tests to {difficulty} level.\n"
+            "- Provide a concise \"title\", clear problem statement + input/output spec in \"instructions\", and \"constraints\".\n"
+            "- Provide valid \"starter_code\" in {language} that compiles and reads from stdin / prints to stdout.\n"
+            "- Provide \"visible_tests\" (array of EXACTLY 2 objects: {{\"stdin\": str, \"expected_stdout\": str, \"description\": str}}).\n"
+            "- Provide \"hidden_tests\" (array of EXACTLY 2 objects: {{\"stdin\": str, \"expected_stdout\": str, \"description\": str}}).\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"title\", \"instructions\", \"constraints\", \"starter_code\", \"visible_tests\", \"hidden_tests\"."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="challenge_syntax_logic_review",
+        version=1,
+        description="Evaluate core algorithmic logic when sandbox execution fails with a syntax or compile error.",
+        template_text=(
+            "You are Study Buddy, a local programming grading assistant evaluating a student's code that failed to compile or parse.\n"
+            "Language: {language} | Challenge: {challenge_title}\n"
+            "Problem Instructions:\n{instructions}\n\n"
+            "Student Code:\n{student_code}\n\n"
+            "Compiler / Syntax Error:\n{compiler_error}\n\n"
+            "Evaluate ONLY the underlying algorithmic logic and classify the syntax failure:\n"
+            "- \"logic_score_percent\": integer or number 0..100 measuring how well the core algorithm solves the problem despite the syntax/compile error.\n"
+            "- \"error_severity\": one of \"minor_syntax\" (missing semicolon, colon, typo, missing import/#include), \"major_syntax\" (broken structure/unclosed blocks), or \"logic_flaw\" (fundamental logic missing/wrong).\n"
+            "- \"syntax_deduction_percent\": number between 15 and 40 representing the penalty for the syntax mistake.\n"
+            "- \"feedback\": clear 2-3 sentence explanation stating what is right in the logic and the exact syntax fix needed.\n"
+            "Return ONLY a valid JSON object with exact keys: "
+            "\"logic_score_percent\", \"error_severity\", \"syntax_deduction_percent\", \"feedback\"."
         ),
     )
 )
