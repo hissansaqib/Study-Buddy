@@ -21,6 +21,7 @@ from app.models.learning_profile import (
     SkillDimensionProfile,
 )
 from app.models.student import utc_now
+from app.services.curriculum_mastery_service import recompute_subtopic_mastery_for_student
 
 RULE_VERSION = "v1"
 
@@ -393,6 +394,9 @@ def _aggregate_records(
         ).scalars().all()
     }
     state_changed = bool(prev_states) and new_states != prev_states
+
+    # Recompute event-sourced 30/70 tiered subtopic mastery inside the same transaction
+    recompute_subtopic_mastery_for_student(db, student_id)
 
     # Milestone snapshot check (never rewrite historical snapshots)
     last_snap = db.execute(

@@ -211,6 +211,7 @@ def list_conversations(
     *,
     student_id: str,
     topic_id: str | None = None,
+    subtopic_id: str | None = None,
     language_slug: str | None = None,
     q: str | None = None,
     limit: int = 50,
@@ -219,6 +220,8 @@ def list_conversations(
     stmt = select(TopicConversation).where(TopicConversation.student_id == student_id)
     if topic_id is not None:
         stmt = stmt.where(TopicConversation.topic_id == topic_id)
+    if subtopic_id is not None:
+        stmt = stmt.where(TopicConversation.subtopic_id == subtopic_id)
     if language_slug is not None:
         normalized_lang = _normalize_language_slug(language_slug)
         stmt = stmt.where(TopicConversation.language_slug == normalized_lang)

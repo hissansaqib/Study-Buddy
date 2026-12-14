@@ -1500,3 +1500,25 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - `backend/tests/test_curriculum_catalog.py` (`4/4` passing): verified topic/subtopic counts (`38` topics, `161` subtopics), 70-point weight sums, DAG validation + cycle rejection, shared concepts across Python/C++/Java, idempotent re-seed preserving student/mastery rows, `0014` clean downgrade & fail-closed guards, and `sync_curriculum_on_startup()`.
 - Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `261` tests ran (`259` passed, `1` skipped Windows symlink privilege check, `1` UUID substring flake `-15` in `test_ws05_practical_challenges.py` which then passed `6/6` in isolation).
+
+
+---
+
+## 30/70 Tiered Curriculum Mastery Engine, Auto-Tagging, Cross-Language Bridging & Roadmap APIs (2026-12-14)
+
+### Summary of Changes
+- **Event-Sourced 30/70 Tiered Mastery Engine (`backend/app/services/curriculum_mastery_service.py`, `backend/app/schemas/curriculum_mastery.py`, `backend/app/schemas/learning_event.py`, `backend/app/services/learning_profile_derivation.py`)**:
+  - Derived `SubtopicMasteryRecord` deterministically from `LearningEvent`s inside `_aggregate_records()` (post-commit and inside `recompute_profile()`), keeping `ConceptMasteryRecord` untouched by `tutor.subtopic.studied` and `curriculum.prerequisite.self_declared`.
+  - Implemented `0..30` theory scale (`10.0 -> 20.0 -> 30.0` cap for substantive chat turns, `15.0` for prerequisite self-declaration without overwriting higher chat credit, `0.0` for neutral revision) and `0..70` 3-tier assessment math (`25%` Beginner, `35%` Intermediate, `40%` Advanced across subtopic `mcq_weight + coding_weight = 70`, with `1.0x` subtopic / `0.5x` topic-only scaling, `0.0` for `draft_unexecuted`, and `<= 0.65` cap for `syntax_partial_logic`).
+  - Implemented `resolve_adaptive_difficulty()` (`beginner -> intermediate -> advanced` at `0.75` tier thresholds) and deterministic roll-ups (`get_curriculum_roadmap`, `get_language_roadmap`) strictly scoped to `python`, `cpp`, and `java`.
+- **Priority-Scored Auto-Tagging & Substantive Study Events (`backend/app/services/topic_detection.py`, `backend/app/api/tutor.py`, `backend/app/services/tutor_persistence.py`, `backend/app/schemas/tutor.py`)**:
+  - Upgraded `detect_topic_and_concepts()` with priority-scored topic/subtopic/keyword matching (`>= 30` threshold, deduplicated topic/subtopic keywords) returning `matched_language_slug`, `matched_topic_id`/`slug`, and `matched_subtopic_id`/`slug`.
+  - Auto-assigned `language_slug`, `topic_id`, and `subtopic_id` on permanent AI Tutor chats (preserving user titles) and emitted idempotent `tutor.subtopic.studied` events for substantive turns (`user >= 12` chars, `assistant >= 120` chars).
+- **Upgraded Cross-Language AI Tutor Bridging (`backend/app/services/ai_context.py`)**:
+  - Upgraded `build_student_memory_prompt_block()` (`<= 1,100` chars) to inject warm `CROSS-LANGUAGE BRIDGE` directives when `SubtopicMasteryRecord` on a shared `Concept` is `>= 30%` in another language, plus concise current-language mastery (`theory` vs `MCQ`/`Coding`) and recurring mistakes, while keeping Temporary Chat isolated.
+- **Roadmap & Filter APIs (`backend/app/api/analytics.py`, `backend/app/api/curriculum.py`, `backend/app/schemas/curriculum.py`)**:
+  - Added `GET /api/analytics/roadmap`, `GET /api/analytics/roadmap/{language_slug}`, `GET /api/curriculum/filter-options`, and `subtopic_slug` filtering + `topic_title`/`subtopic_slug`/`subtopic_title` fields on `GET /api/tutor/conversations`.
+
+### Verification
+- `backend/tests/test_curriculum_mastery_engine.py` (`5/5` passing): verified `10->20->30` chat study credit & trivial-turn filtering, non-inflation of `ConceptMasteryRecord`, self-declared `15%` preservation, 3-tier `47.5% -> 100%` assessment math + `0.65` partial cap, `resolve_adaptive_difficulty()`, cross-language bridging, conversation filters, roadmap/filter-options APIs, and `recompute_profile()` idempotency.
+- Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `266` tests ran (`265` passed, `1` skipped Windows symlink privilege check).

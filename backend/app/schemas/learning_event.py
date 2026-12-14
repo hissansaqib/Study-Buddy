@@ -23,6 +23,7 @@ EvidenceOrigin = Literal[
     "execution_result",
     "approved_chat_signal",
     "system_derived",
+    "syntax_partial_logic",
 ]
 
 

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.curriculum import Concept, ProgrammingLanguage, Topic, TopicConcept
+from app.models.curriculum import Concept, ProgrammingLanguage, Subtopic, Topic, TopicConcept
 from app.services.ai_admission import AIAdmissionBusyError, ai_admission
 from app.services.llm_provider import LLMProvider, LLMProviderError, LLMRequest
 
@@ -119,6 +119,10 @@ class TopicDetectionResult:
     custom_concept_labels: tuple[str, ...]
     auto_title: str
     detection_source: Literal["deterministic", "ai_enriched"] = "deterministic"
+    matched_language_slug: str | None = None
+    matched_subtopic_id: str | None = None
+    matched_subtopic_slug: str | None = None
+    matched_subtopic_title: str | None = None
 
 
 def _normalize_whitespace(text: str) -> str:
@@ -198,6 +202,42 @@ def _extract_custom_labels(query: str) -> tuple[str, ...]:
     return tuple(deduped)
 
 
+def _parse_keywords(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(item).strip().lower() for item in parsed if isinstance(item, str) and item.strip()]
+    except Exception:
+        pass
+    return []
+
+
+def _score_keywords(
+    lowered_query: str,
+    query_tokens: set[str],
+    keywords: list[str],
+    seen_matched: set[str] | None = None,
+) -> int:
+    score = 0
+    for kw in keywords:
+        if seen_matched is not None and kw in seen_matched:
+            continue
+        matched = False
+        if " " in kw or "-" in kw or "::" in kw:
+            if kw in lowered_query:
+                score += 35
+                matched = True
+        else:
+            if kw in query_tokens or (len(kw) >= 4 and kw in lowered_query):
+                score += 15
+                matched = True
+        if matched and seen_matched is not None:
+            seen_matched.add(kw)
+    return score
+
+
 def detect_topic_and_concepts(
     db: Session,
     *,
@@ -214,16 +254,23 @@ def detect_topic_and_concepts(
     lowered_query = cleaned_query.lower()
     query_tokens = _tokenize(cleaned_query)
 
-    # Load active languages, topics, and concepts (read-only; never mutates canonical tables)
+    # Load active languages, topics, subtopics, and concepts (read-only; never mutates canonical tables)
     lang_by_id = {
         row.id: row.slug
         for row in db.execute(select(ProgrammingLanguage).where(ProgrammingLanguage.is_active.is_(True))).scalars()
     }
     topics = list(db.execute(select(Topic).where(Topic.is_active.is_(True))).scalars())
+    subtopics = list(db.execute(select(Subtopic).where(Subtopic.is_active.is_(True))).scalars())
     concepts = list(db.execute(select(Concept).where(Concept.is_active.is_(True))).scalars())
     concept_by_slug = {c.slug: c for c in concepts}
+    concept_by_id = {c.id: c for c in concepts}
+
+    subs_by_topic: dict[str, list[Subtopic]] = {}
+    for s in subtopics:
+        subs_by_topic.setdefault(s.topic_id, []).append(s)
 
     best_topic: Topic | None = None
+    best_subtopic: Subtopic | None = None
     best_score = 0
 
     for topic in topics:
@@ -246,21 +293,63 @@ def detect_topic_and_concepts(
             if len(overlap) >= 2:
                 score += 10 * len(overlap)
 
-        if score > 0 and effective_lang is not None and topic_lang == effective_lang:
-            score += 5
+        seen_topic_kws: set[str] = set()
+        score += _score_keywords(
+            lowered_query,
+            query_tokens,
+            _parse_keywords(getattr(topic, "keywords_json", "[]")),
+            seen_topic_kws,
+        )
 
-        if score > best_score:
-            best_score = score
+        # Score subtopics under this topic
+        topic_best_sub: Subtopic | None = None
+        topic_best_sub_score = 0
+        for sub in subs_by_topic.get(topic.id, ()):
+            sub_score = 0
+            sub_slug_norm = sub.slug.lower()
+            sub_title_norm = _normalize_whitespace(sub.title).lower()
+            if lowered_query == sub_slug_norm or lowered_query == sub_title_norm:
+                sub_score += 120
+            elif sub_slug_norm in lowered_query or (sub_title_norm and sub_title_norm in lowered_query):
+                sub_score += 65
+            else:
+                sub_overlap = query_tokens & _tokenize(sub_title_norm)
+                if len(sub_overlap) >= 2:
+                    sub_score += 14 * len(sub_overlap)
+                elif len(sub_overlap) == 1 and score > 0:
+                    sub_score += 8
+            sub_score += _score_keywords(
+                lowered_query,
+                query_tokens,
+                _parse_keywords(getattr(sub, "keywords_json", "[]")),
+                set(seen_topic_kws),
+            )
+            if sub_score > topic_best_sub_score:
+                topic_best_sub_score = sub_score
+                topic_best_sub = sub
+
+        total_score = score + topic_best_sub_score
+        if total_score > 0 and effective_lang is not None and topic_lang == effective_lang:
+            total_score += 5
+
+        if total_score >= 30 and total_score > best_score:
+            best_score = total_score
             best_topic = topic
+            best_subtopic = topic_best_sub
 
     suggested_slugs: list[str] = []
     seen_slugs: set[str] = set()
+
+    if best_subtopic is not None and getattr(best_subtopic, "concept_id", None):
+        c = concept_by_id.get(best_subtopic.concept_id)  # type: ignore[arg-type]
+        if c is not None and c.slug not in seen_slugs:
+            seen_slugs.add(c.slug)
+            suggested_slugs.append(c.slug)
 
     if best_topic is not None:
         linked_ids = list(
             db.execute(select(TopicConcept.concept_id).where(TopicConcept.topic_id == best_topic.id)).scalars()
         )
-        concept_by_id = {c.id: c for c in concepts}
         for cid in linked_ids:
             c = concept_by_id.get(cid)
             if c is not None and c.slug not in seen_slugs:
@@ -296,6 +385,10 @@ def detect_topic_and_concepts(
             custom_concept_labels=(),
             auto_title=auto_title,
             detection_source="deterministic",
+            matched_language_slug=matched_lang,
+            matched_subtopic_id=best_subtopic.id if best_subtopic else None,
+            matched_subtopic_slug=best_subtopic.slug if best_subtopic else None,
+            matched_subtopic_title=best_subtopic.title if best_subtopic else None,
         )
     else:
         custom_title = cleaned_query[:MAX_CUSTOM_TOPIC_LEN].strip()
@@ -311,6 +404,7 @@ def detect_topic_and_concepts(
             custom_concept_labels=custom_labels,
             auto_title=auto_title,
             detection_source="deterministic",
+            matched_language_slug=effective_lang,
         )
 
     if not use_ai or provider is None:
@@ -372,6 +466,10 @@ def detect_topic_and_concepts(
             custom_concept_labels=tuple(merged_labels),
             auto_title=enriched_title,
             detection_source="ai_enriched",
+            matched_language_slug=deterministic.matched_language_slug,
+            matched_subtopic_id=deterministic.matched_subtopic_id,
+            matched_subtopic_slug=deterministic.matched_subtopic_slug,
+            matched_subtopic_title=deterministic.matched_subtopic_title,
         )
     except (AIAdmissionBusyError, LLMProviderError, TimeoutError, ValueError, Exception):
         return deterministic

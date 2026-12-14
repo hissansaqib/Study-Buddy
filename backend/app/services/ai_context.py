@@ -4,8 +4,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.ai_tutor import TopicConversation
-from app.models.curriculum import Concept, ProgrammingLanguage, Topic, TopicConcept
-from app.models.learning_profile import ConceptMasteryRecord, LearningProfile, RecurringMistakeRecord
+from app.models.curriculum import Concept, ProgrammingLanguage, Subtopic, Topic, TopicConcept
+from app.models.learning_profile import (
+    ConceptMasteryRecord,
+    LearningProfile,
+    RecurringMistakeRecord,
+    SubtopicMasteryRecord,
+)
 from app.repositories.student_repo import get_local_student
 
 MAX_HISTORY_TURNS = 20
@@ -342,9 +347,10 @@ def build_student_memory_prompt_block(
     current_topic_text: str,
     current_conversation_id: str | None = None,
     matched_topic_slug: str | None = None,
+    matched_subtopic_id: str | None = None,
     detected_concept_slugs: list[str] | tuple[str, ...] | None = None,
 ) -> str:
-    """Build a compact (~250-token) cross-language memory & prerequisite prompt block."""
+    """Build a compact (<= 1,100-char) cross-language memory, mastery, and prerequisite prompt block."""
     from app.services.prerequisite_readiness import TopicNotFoundError, resolve_topic_readiness
     from app.services.topic_detection import detect_topic_and_concepts
 
@@ -367,6 +373,7 @@ def build_student_memory_prompt_block(
         else (detection.language_slug if detection and detection.language_slug in ("python", "cpp", "java") else None)
     )
     resolved_topic_slug = matched_topic_slug or (detection.matched_topic_slug if detection else None)
+    resolved_subtopic_id = matched_subtopic_id or (detection.matched_subtopic_id if detection else None)
 
     active_concept_slugs: set[str] = {
         s.strip() for s in (detected_concept_slugs or ()) if isinstance(s, str) and s.strip()
@@ -374,6 +381,7 @@ def build_student_memory_prompt_block(
     if detection is not None:
         active_concept_slugs.update(detection.suggested_concept_slugs)
 
+    topic_row: Topic | None = None
     if resolved_topic_slug:
         topic_row = db.execute(
             select(Topic).where(Topic.slug == resolved_topic_slug, Topic.is_active.is_(True))
@@ -386,7 +394,16 @@ def build_student_memory_prompt_block(
             ).scalars()
             active_concept_slugs.update(linked_slugs)
 
-    # Load mastery records across python, cpp, java, and conceptual (kept strictly separate)
+    if resolved_subtopic_id:
+        sub_concept_slug = db.execute(
+            select(Concept.slug)
+            .join(Subtopic, Subtopic.concept_id == Concept.id)
+            .where(Subtopic.id == resolved_subtopic_id, Concept.is_active.is_(True))
+        ).scalar_one_or_none()
+        if sub_concept_slug:
+            active_concept_slugs.add(sub_concept_slug)
+
+    # Load ConceptMasteryRecord + SubtopicMasteryRecord (kept strictly separate by language)
     mastery_rows = list(
         db.execute(
             select(ConceptMasteryRecord, Concept)
@@ -395,6 +412,13 @@ def build_student_memory_prompt_block(
                 ConceptMasteryRecord.student_id == student_id,
                 Concept.is_active.is_(True),
             )
+        ).all()
+    )
+    sub_mastery_rows = list(
+        db.execute(
+            select(SubtopicMasteryRecord, Subtopic)
+            .join(Subtopic, Subtopic.id == SubtopicMasteryRecord.subtopic_id)
+            .where(SubtopicMasteryRecord.student_id == student_id, Subtopic.is_active.is_(True))
         ).all()
     )
 
@@ -426,10 +450,63 @@ def build_student_memory_prompt_block(
         ).all():
             concept_title_by_slug[c_slug] = c_title
 
+    lang_display = {"python": "Python", "cpp": "C++", "java": "Java"}
     sections: list[str] = []
 
-    # 1. Prior Cross-Language Knowledge
-    if effective_lang in ("python", "cpp", "java") and active_concept_slugs:
+    # 1. Cross-Language Bridging from SubtopicMasteryRecord (>= 30% on shared Concept)
+    bridge_injected = False
+    if effective_lang in ("python", "cpp", "java") and active_concept_slugs and sub_mastery_rows:
+        concept_id_to_slug = {
+            c.id: c.slug
+            for c in db.execute(
+                select(Concept).where(Concept.slug.in_(active_concept_slugs), Concept.is_active.is_(True))
+            ).scalars()
+        }
+        sub_topic_ids = {sub.topic_id for _, sub in sub_mastery_rows}
+        sub_topic_concepts: dict[str, set[str]] = {}
+        if sub_topic_ids:
+            for tid, cslug in db.execute(
+                select(TopicConcept.topic_id, Concept.slug)
+                .join(Concept, Concept.id == TopicConcept.concept_id)
+                .where(TopicConcept.topic_id.in_(sub_topic_ids), Concept.is_active.is_(True))
+            ).all():
+                sub_topic_concepts.setdefault(tid, set()).add(cslug)
+
+        # Aggregate (concept_slug, other_lang) -> list[total_percent]
+        bridge_pcts: dict[tuple[str, str], list[float]] = {}
+        for rec, sub in sub_mastery_rows:
+            if rec.language_slug == effective_lang or rec.language_slug not in ("python", "cpp", "java"):
+                continue
+            matched_c_slugs: set[str] = set()
+            if sub.concept_id and sub.concept_id in concept_id_to_slug:
+                matched_c_slugs.add(concept_id_to_slug[sub.concept_id])
+            matched_c_slugs.update(sub_topic_concepts.get(sub.topic_id, set()) & active_concept_slugs)
+            for cslug in matched_c_slugs:
+                bridge_pcts.setdefault((cslug, rec.language_slug), []).append(float(rec.total_percent))
+
+        best_bridge: tuple[float, str, str] | None = None
+        for (cslug, other_lang), pcts in bridge_pcts.items():
+            avg_pct = sum(pcts) / len(pcts)
+            if avg_pct >= 30.0:
+                if best_bridge is None or avg_pct > best_bridge[0]:
+                    best_bridge = (avg_pct, cslug, other_lang)
+
+        if best_bridge is not None:
+            pct_int = int(round(best_bridge[0]))
+            c_title = concept_title_by_slug.get(best_bridge[1], best_bridge[1])
+            other_name = lang_display.get(best_bridge[2], best_bridge[2])
+            target_name = lang_display.get(effective_lang, effective_lang)
+            c_lower = c_title.lower()
+            sections.append(
+                f"CROSS-LANGUAGE BRIDGE: The student already has {pct_int}% mastery of {c_title} in {other_name}. "
+                f"Do not waste time re-explaining basic {c_lower} theory from scratch. "
+                f"Warmly reference their prior knowledge (e.g., 'Just like the {c_lower} we covered in {other_name}, "
+                f"{target_name} handles this by...') and focus on {target_name} syntax, idioms, and key differences."
+            )
+            bridge_injected = True
+
+    # Fallback: Prior Cross-Language Knowledge from ConceptMasteryRecord / recent_convs
+    if not bridge_injected and effective_lang in ("python", "cpp", "java") and active_concept_slugs:
         prior_by_concept: dict[str, set[str]] = {}
         for rec, concept in mastery_rows:
             if (
@@ -450,16 +527,35 @@ def build_student_memory_prompt_block(
 
         if prior_by_concept:
             items: list[str] = []
-            other_langs_all: set[str] = set()
             for slug in sorted(prior_by_concept.keys())[:3]:
                 langs = sorted(prior_by_concept[slug])
-                other_langs_all.update(langs)
                 label = concept_title_by_slug.get(slug, slug)
                 items.append(f"{label} ({', '.join(langs)})")
             sections.append(
                 f"Prior Cross-Language Knowledge: Student already studied {', '.join(items)}. "
                 f"Do NOT assume {effective_lang} mastery, but skip re-teaching basic concept theory from scratch; "
                 f"focus on {effective_lang} syntax, idioms, and behavioral differences."
+            )
+
+    # Current-language subtopic mastery summary (theory vs MCQ/Coding)
+    if effective_lang in ("python", "cpp", "java") and sub_mastery_rows:
+        target_recs = [
+            (rec, sub)
+            for rec, sub in sub_mastery_rows
+            if rec.language_slug == effective_lang
+            and (
+                (resolved_subtopic_id is not None and sub.id == resolved_subtopic_id)
+                or (topic_row is not None and sub.topic_id == topic_row.id)
+            )
+        ]
+        if target_recs:
+            avg_theory = sum(float(r.theory_score) for r, _ in target_recs) / len(target_recs)
+            avg_mcq = sum(float(r.mcq_score) for r, _ in target_recs) / len(target_recs)
+            avg_cod = sum(float(r.coding_score) for r, _ in target_recs) / len(target_recs)
+            avg_tot = sum(float(r.total_percent) for r, _ in target_recs) / len(target_recs)
+            sections.append(
+                f"Current {lang_display.get(effective_lang, effective_lang)} Mastery: "
+                f"{avg_tot:.0f}% (theory {avg_theory:.0f}/30, MCQ {avg_mcq:.0f}, coding {avg_cod:.0f})."
             )
 
     # 2. Known Mistakes to Watch For
@@ -539,6 +635,6 @@ def build_student_memory_prompt_block(
         )
 
     combined = "\n".join(sections)
-    if len(combined) > 950:
-        combined = combined[:947].rstrip() + "..."
+    if len(combined) > 1100:
+        combined = combined[:1097].rstrip() + "..."
     return combined

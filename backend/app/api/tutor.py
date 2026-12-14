@@ -11,12 +11,13 @@ from app.api.ai import get_llm_provider
 from app.config import settings
 from app.db.session import get_db, transaction_scope
 from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
-from app.models.curriculum import Concept, ProgrammingLanguage, Topic
+from app.models.curriculum import Concept, ProgrammingLanguage, Subtopic, Topic
 from app.models.learning_profile import RecurringMistakeRecord
 from app.models.pdf_document import PdfDocument
 from app.models.student import Student, utc_now
 from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
+from app.schemas.learning_event import LearningEventCreate
 from app.schemas.tutor import (
     ChatMessageCreateRequest,
     ChatMessageResponse,
@@ -44,6 +45,7 @@ from app.services.ai_context import (
     format_profile_context_for_prompt,
 )
 from app.services.ai_diagnostics import log_ai_event
+from app.services.learning_event_service import record_learning_event
 from app.services.llm_provider import (
     LLMCancelledError,
     LLMChatMessage,
@@ -148,12 +150,27 @@ def _to_conversation_response(
     suggested_concept_slugs: list[str] | None = None,
 ) -> ConversationResponse:
     topic_slug: str | None = None
+    topic_title: str | None = None
     if row.topic_id is not None:
-        topic_slug = db.execute(select(Topic.slug).where(Topic.id == row.topic_id)).scalar_one_or_none()
+        topic_row = db.execute(select(Topic.slug, Topic.title).where(Topic.id == row.topic_id)).one_or_none()
+        if topic_row is not None:
+            topic_slug, topic_title = topic_row[0], topic_row[1]
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
+    if row.subtopic_id is not None:
+        sub_row = db.execute(
+            select(Subtopic.slug, Subtopic.title).where(Subtopic.id == row.subtopic_id)
+        ).one_or_none()
+        if sub_row is not None:
+            subtopic_slug, subtopic_title = sub_row[0], sub_row[1]
     return ConversationResponse(
         id=row.id,
         topic_id=row.topic_id,
         topic_slug=topic_slug,
+        topic_title=topic_title,
+        subtopic_id=row.subtopic_id,
+        subtopic_slug=subtopic_slug,
+        subtopic_title=subtopic_title,
         pdf_document_id=row.pdf_document_id,
         custom_topic_title=row.custom_topic_title,
         language_slug=row.language_slug,
@@ -418,6 +435,7 @@ def get_saved_lectures(
 @router.get("/conversations", response_model=list[ConversationResponse])
 def get_conversations(
     topic_slug: Annotated[str | None, Query()] = None,
+    subtopic_slug: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     language_slug: Annotated[Literal["python", "cpp", "java"] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -428,10 +446,19 @@ def get_conversations(
     topic_id: str | None = None
     if topic_slug is not None:
         topic_id = _require_active_topic(db, topic_slug).id
+    subtopic_id: str | None = None
+    if subtopic_slug is not None:
+        sub_stmt = select(Subtopic.id).where(Subtopic.slug == subtopic_slug, Subtopic.is_active.is_(True))
+        if topic_id is not None:
+            sub_stmt = sub_stmt.where(Subtopic.topic_id == topic_id)
+        subtopic_id = db.execute(sub_stmt.limit(1)).scalar_one_or_none()
+        if subtopic_id is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active subtopic not found.")
     rows = list_conversations(
         db,
         student_id=student.id,
         topic_id=topic_id,
+        subtopic_id=subtopic_id,
         language_slug=language_slug,
         q=q,
         limit=limit,
@@ -765,6 +792,13 @@ def _run_silent_background_detection(
 
     if conv.language_slug is None and detection.language_slug in ("python", "cpp", "java"):
         conv.language_slug = detection.language_slug
+    if conv.pdf_document_id is None:
+        if conv.topic_id is None and detection.matched_topic_id is not None:
+            conv.topic_id = detection.matched_topic_id
+        if detection.matched_subtopic_id is not None and (
+            conv.topic_id is None or conv.topic_id == detection.matched_topic_id
+        ):
+            conv.subtopic_id = detection.matched_subtopic_id
 
     existing_slugs = _parse_json_list(conv.detected_concept_slugs_json)
     seen_slugs = set(existing_slugs)
@@ -889,6 +923,7 @@ def post_conversation_message_stream(
             current_topic_text=f"{topic_title}: {cleaned_msg}",
             current_conversation_id=conv.id,
             matched_topic_slug=topic.slug if topic else (bg_detection.matched_topic_slug if bg_detection else None),
+            matched_subtopic_id=conv.subtopic_id,
             detected_concept_slugs=confirmed_concepts,
         )
         profile_parts = [
@@ -980,6 +1015,34 @@ def post_conversation_message_stream(
                 db.add(asst_msg)
                 conv.updated_at = utc_now()
                 db.flush()
+
+            if (
+                conv.pdf_document_id is None
+                and conv.subtopic_id is not None
+                and conv.language_slug in ("python", "cpp", "java")
+                and len(cleaned_msg) >= 12
+                and len(full_text) >= 120
+            ):
+                record_learning_event(
+                    db,
+                    LearningEventCreate(
+                        event_type="tutor.subtopic.studied",
+                        idempotency_key=f"tutor-subtopic-studied-{asst_msg.id}",
+                        source_module="tutor",
+                        evidence_origin="system_derived",
+                        topic_id=conv.topic_id,
+                        subtopic_id=conv.subtopic_id,
+                        language_slug=conv.language_slug,
+                        session_id=conv.id,
+                        outcome_status="studied",
+                        details={
+                            "conversation_id": conv.id,
+                            "message_id": asst_msg.id,
+                            "user_chars": len(cleaned_msg),
+                            "assistant_chars": len(full_text),
+                        },
+                    ),
+                )
 
             log_ai_event(
                 event="ai.tutor_stream_completed",

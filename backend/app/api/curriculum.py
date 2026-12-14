@@ -20,7 +20,11 @@ from app.models.curriculum import (
 from app.repositories.student_repo import get_local_student
 from app.schemas.curriculum import (
     ConceptDetail,
+    CurriculumFilterOptionsResponse,
     CurriculumProgressSummary,
+    FilterLanguageOption,
+    FilterSubtopicOption,
+    FilterTopicOption,
     LanguageSummary,
     LearningObjectiveDetail,
     PrerequisiteDetail,
@@ -309,3 +313,55 @@ def get_topic_readiness(topic_slug: str, db: Session = Depends(get_db)) -> Topic
         return resolve_topic_readiness(db, student_id=student.id, topic_slug=topic_slug)
     except TopicNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.") from exc
+
+
+@router.get("/filter-options", response_model=CurriculumFilterOptionsResponse)
+def get_curriculum_filter_options(db: Session = Depends(get_db)) -> CurriculumFilterOptionsResponse:
+    target_langs = ("python", "cpp", "java")
+    langs = list(
+        db.execute(
+            select(ProgrammingLanguage)
+            .where(ProgrammingLanguage.slug.in_(target_langs), ProgrammingLanguage.is_active.is_(True))
+            .order_by(ProgrammingLanguage.sort_order.asc(), ProgrammingLanguage.slug.asc())
+        ).scalars()
+    )
+    lang_by_id = {l.id: l.slug for l in langs}
+    topics = list(
+        db.execute(
+            select(Topic)
+            .where(Topic.language_id.in_(list(lang_by_id.keys())), Topic.is_active.is_(True))
+            .order_by(Topic.sort_order.asc(), Topic.slug.asc())
+        ).scalars()
+    )
+    topic_ids = [t.id for t in topics]
+    subs_by_topic: dict[str, list[Subtopic]] = {}
+    if topic_ids:
+        for s in db.execute(
+            select(Subtopic)
+            .where(Subtopic.topic_id.in_(topic_ids), Subtopic.is_active.is_(True))
+            .order_by(Subtopic.sort_order.asc(), Subtopic.slug.asc())
+        ).scalars():
+            subs_by_topic.setdefault(s.topic_id, []).append(s)
+
+    return CurriculumFilterOptionsResponse(
+        languages=[FilterLanguageOption(slug=l.slug, name=l.name) for l in langs],
+        topics=[
+            FilterTopicOption(
+                slug=t.slug,
+                title=t.title,
+                language_slug=lang_by_id[t.language_id],  # type: ignore[index]
+                stage=t.stage,
+                subtopics=[
+                    FilterSubtopicOption(
+                        slug=s.slug,
+                        title=s.title,
+                        mcq_weight=int(s.mcq_weight),
+                        coding_weight=int(s.coding_weight),
+                    )
+                    for s in subs_by_topic.get(t.id, [])
+                ],
+            )
+            for t in topics
+            if t.language_id in lang_by_id
+        ],
+    )

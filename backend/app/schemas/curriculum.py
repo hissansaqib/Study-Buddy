@@ -102,3 +102,28 @@ class CurriculumProgressSummary(BaseModel):
     total_topics: int
     completed_count: int
     completed_topic_slugs: list[str]
+
+
+class FilterSubtopicOption(BaseModel):
+    slug: str
+    title: str
+    mcq_weight: int
+    coding_weight: int
+
+
+class FilterTopicOption(BaseModel):
+    slug: str
+    title: str
+    language_slug: str
+    stage: str
+    subtopics: list[FilterSubtopicOption]
+
+
+class FilterLanguageOption(BaseModel):
+    slug: str
+    name: str
+
+
+class CurriculumFilterOptionsResponse(BaseModel):
+    languages: list[FilterLanguageOption]
+    topics: list[FilterTopicOption]

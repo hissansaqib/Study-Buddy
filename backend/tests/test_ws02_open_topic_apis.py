@@ -149,14 +149,14 @@ class WS02OpenTopicAPITests(unittest.TestCase):
 
             custom = detect_topic_and_concepts(
                 db,
-                query="Python asyncio event loops and coroutines",
+                query="Python FastAPI dependency injection",
             )
             self.assertIsNone(custom.matched_topic_id)
             self.assertIsNone(custom.matched_topic_slug)
-            self.assertEqual(custom.custom_topic_title, "Python asyncio event loops and coroutines")
+            self.assertEqual(custom.custom_topic_title, "Python FastAPI dependency injection")
             self.assertEqual(custom.language_slug, "python")
             self.assertTrue(len(custom.custom_concept_labels) > 0)
-            self.assertEqual(custom.auto_title, "Python asyncio event loops and coroutines")
+            self.assertEqual(custom.auto_title, "Python FastAPI dependency injection")
 
             self.assertEqual(db.execute(select(func.count(Topic.id))).scalar_one(), topics_before)
             self.assertEqual(db.execute(select(func.count(Concept.id))).scalar_one(), concepts_before)
@@ -262,7 +262,7 @@ class WS02OpenTopicAPITests(unittest.TestCase):
         with self.Session() as db:
             # 1) Create open-topic conversation without user-supplied title (auto-title)
             open_conv = post_conversation(
-                ConversationCreateRequest(prompt="How does Python asyncio work?", language_slug="python"),
+                ConversationCreateRequest(prompt="How does Python FastAPI work?", language_slug="python"),
                 db=db,
                 provider=self.provider,
             )
@@ -279,7 +279,7 @@ class WS02OpenTopicAPITests(unittest.TestCase):
             self.assertEqual(canon_conv.language_slug, "cpp")
 
             # 3) Search by q and language_slug
-            found = get_conversations(topic_slug=None, q="asyncio", language_slug="python", limit=50, offset=0, db=db)
+            found = get_conversations(topic_slug=None, q="FastAPI", language_slug="python", limit=50, offset=0, db=db)
             self.assertEqual([c.id for c in found], [open_conv.id])
 
             # 4) Rename conversation

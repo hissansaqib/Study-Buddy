@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -8,7 +10,15 @@ from app.schemas.analytics import (
     AnalyticsWindow,
     LearningAnalyticsResponse,
 )
+from app.schemas.curriculum_mastery import (
+    CurriculumRoadmapOverviewResponse,
+    LanguageRoadmapResponse,
+)
 from app.services.analytics_service import get_learning_analytics_overview
+from app.services.curriculum_mastery_service import (
+    get_curriculum_roadmap,
+    get_language_roadmap,
+)
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -40,3 +50,18 @@ def get_analytics_overview(
         window=window,
         language_slug=language_slug,
     )
+
+
+@router.get("/roadmap", response_model=CurriculumRoadmapOverviewResponse)
+def get_analytics_roadmap(db: Session = Depends(get_db)) -> CurriculumRoadmapOverviewResponse:
+    student = _require_student(db)
+    return get_curriculum_roadmap(db, student_id=student.id)
+
+
+@router.get("/roadmap/{language_slug}", response_model=LanguageRoadmapResponse)
+def get_analytics_language_roadmap(
+    language_slug: Literal["python", "cpp", "java"],
+    db: Session = Depends(get_db),
+) -> LanguageRoadmapResponse:
+    student = _require_student(db)
+    return get_language_roadmap(db, student_id=student.id, language_slug=language_slug)
