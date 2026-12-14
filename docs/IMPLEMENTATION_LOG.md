@@ -1590,3 +1590,30 @@ Chronological, append-only record of implementation tasks.
 - Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 272 tests in 458.603s — OK (skipped=1)` (`271` passed, `1` skipped Windows symlink privilege check).
 - Frontend tests (`npm test` in `frontend/`): `67/67` passing in `frontend/src/shell.test.ts` (including `CircularProgressRing` clamping/colors, roadmap API clients, `E`/`M`/`H` tier badges, prerequisite met checks, and `Study`/`Quiz`/`Code`/`Grand Quiz` handoffs).
 - Production build (`npm run build` in `frontend/`): `tsc -b && vite build` passed cleanly (`365` modules, `11.11s`).
+
+
+---
+
+## Multi-Subtopic Curriculum Classification, `conversation_tags` (`0015`), Analytics Sync, Resilient Micro-Batch Quizzes & 16k Code Paste Trimming (2026-12-14)
+
+### Summary of Changes
+- **Schema & Migration `0015_conversation_tags_and_categories` (`backend/app/models/ai_tutor.py`, `backend/app/models/__init__.py`, `backend/alembic/versions/0015_conversation_tags_and_categories.py`, `backend/scripts/reset_learning_data.py`, `backend/app/services/tutor_persistence.py`)**:
+  - Added `ConversationTag` (`conversation_tags` table with `ON DELETE CASCADE` on `conversation_id`, `ON DELETE SET NULL` on `topic_id`/`subtopic_id`/`concept_id`, `confidence`, `source`, and `uq_conversation_tags_conv_topic_subtopic`) and `TopicConversation.general_category` constrained to 6 fixed off-curriculum categories (`Lab & Assignment`, `Debugging & Code Review`, `Algorithms & Problem Solving`, `Databases & SQL`, `Systems & CS Fundamentals`, `General Programming`).
+  - Added fail-closed `0015` downgrade guard blocking downgrade if `conversation_tags` rows or non-null `general_category` values exist; updated `reset_learning_data.py` FK order and `delete_conversation_records_in_tx()` cleanup.
+- **Context-Aware Language & Curriculum Classifier + Anti-Inflation Study Attribution (`backend/app/services/curriculum_catalog.py`, `backend/app/services/topic_detection.py`, `backend/app/services/prerequisite_readiness.py`, `backend/app/api/tutor.py`)**:
+  - Enriched natural student keywords across all 38 topics and 161 subtopics (e.g., `"data structures"`/`"dsa"`, `"oop"`, `"for loop"`, `"do-while"`, `"pointers"`, `"stl"`, `"collections"`, `"streams"`, `"recursion"`, `"sorting"`, `"searching"`, `"concurrency"`).
+  - Updated `infer_language_slug()` to prioritize explicit language mentions/syntax in the message (`"teach data structures in cpp"` -> `cpp` + `cpp-dsa-core`, clean C++ title, `check-prerequisites` `should_prompt=True`) over workspace selector defaults, and added `detect_curriculum_matches()` with `ConversationClassificationContext`, confidence bands, max-2 subtopics/turn anti-inflation cap, broad-topic intro subtopic fallback, and `classify_general_category()`.
+  - Persisted multi-subtopic tags into `conversation_tags` and emitted idempotent `tutor.subtopic.studied` `LearningEvent`s for strongly matched subtopics (or conversation fallback) on substantive permanent tutor turns.
+- **Assessment-to-Analytics Sync (`backend/app/services/curriculum_mastery_service.py`, `backend/app/services/assessment_service.py`, `backend/app/services/practical_challenge_service.py`)**:
+  - Ensured `submit_assessment_answer()` and `submit_challenge_solution()` emit complete `topic_id`, `subtopic_id`, `language_slug`, and `score_ratio` fields, and updated `recompute_subtopic_mastery_for_student()` to resolve missing `subtopic_id`/`topic_id` from linked `AssessmentItem`/`AssessmentSession` rows and support `challenge.attempted`.
+- **Unified Cross-Language & Multi-Tag Chat History Filtering (`backend/app/api/curriculum.py`, `backend/app/schemas/curriculum.py`, `backend/app/api/tutor.py`, `backend/app/schemas/tutor.py`)**:
+  - Extended `GET /api/curriculum/filter-options` with `unified_topics` and `general_categories`, and extended `GET /api/tutor/conversations` and `ConversationResponse` with `tags`, `general_category`, and `concept_slug`/`general_category` filtering joining `conversation_tags`.
+- **Resilient Micro-Batch MCQ & Grand Quiz Generation (`backend/app/services/llm_provider.py`, `backend/app/services/assessment_service.py`, `backend/app/schemas/assessment.py`)**:
+  - Extended `OllamaProvider` to accept JSON Schema dicts in `response_format` (`format` parameter) and per-request `timeout_seconds`.
+  - Switched MCQ & Grand Language Quiz generation (`8` default, `12`, `5..15`) to 2-question micro-batches with `GeneratedMixedMCQBatch.model_json_schema()`, forgiving per-item salvage, normalized stem/snippet duplicate rejection, up to 2 shortfall retries, and curated SQLite fallback.
+- **16,000-Char Code Paste & Dynamic `num_ctx=8192` History Trimming (`backend/app/schemas/tutor.py`, `backend/app/services/ai_context.py`, `backend/app/api/tutor.py`)**:
+  - Raised `ChatMessageCreateRequest.content` and `PrerequisiteCheckRequest.message` limits to `16000` chars and added `trim_chat_history_for_context()` preserving the system prompt and full latest user message while trimming older history turns to fit `num_ctx=8192`.
+
+### Verification
+- Added `backend/tests/test_curriculum_classification_and_resilience.py` (`6/6` passing).
+- Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 278 tests in 249.388s — OK (skipped=1)` (`277` passed, `1` skipped Windows symlink privilege check).

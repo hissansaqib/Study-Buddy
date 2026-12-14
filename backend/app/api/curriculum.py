@@ -1,9 +1,11 @@
 import json
+import re
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db, transaction_scope
+from app.models.ai_tutor import GENERAL_CATEGORIES
 from app.models.curriculum import (
     Concept,
     ContentItem,
@@ -34,6 +36,8 @@ from app.schemas.curriculum import (
     TopicCompletionStatus,
     TopicDetailResponse,
     TopicSummary,
+    UnifiedSubtopicOption,
+    UnifiedTopicOption,
 )
 from app.schemas.prerequisite import TopicReadinessResponse
 from app.services.prerequisite_readiness import (
@@ -315,6 +319,14 @@ def get_topic_readiness(topic_slug: str, db: Session = Depends(get_db)) -> Topic
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Topic not found.") from exc
 
 
+def _clean_topic_title(title: str) -> str:
+    return re.sub(r"\s*\((?:Python|C\+\+|C\+\+ STL|Java(?:\s+25)?)\)\s*$", "", title, flags=re.IGNORECASE).strip() or title
+
+
+def _norm_key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+
 @router.get("/filter-options", response_model=CurriculumFilterOptionsResponse)
 def get_curriculum_filter_options(db: Session = Depends(get_db)) -> CurriculumFilterOptionsResponse:
     target_langs = ("python", "cpp", "java")
@@ -343,12 +355,89 @@ def get_curriculum_filter_options(db: Session = Depends(get_db)) -> CurriculumFi
         ).scalars():
             subs_by_topic.setdefault(s.topic_id, []).append(s)
 
+    concepts = {
+        c.id: c
+        for c in db.execute(select(Concept).where(Concept.is_active.is_(True))).scalars()
+    }
+    topic_concept_links: dict[str, list[str]] = {}
+    if topic_ids:
+        for tid, cid in db.execute(
+            select(TopicConcept.topic_id, TopicConcept.concept_id).where(TopicConcept.topic_id.in_(topic_ids))
+        ).all():
+            if cid in concepts:
+                topic_concept_links.setdefault(tid, []).append(cid)
+
+    # Group topics into unified cross-language topics by primary shared concept or normalized base title
+    unified_buckets: dict[str, dict] = {}
+    for t in topics:
+        t_lang = lang_by_id.get(t.language_id) if t.language_id else None
+        if not t_lang:
+            continue
+        clean_title = _clean_topic_title(t.title)
+        cids = topic_concept_links.get(t.id, [])
+        primary_concept = concepts[cids[0]] if len(cids) == 1 else None
+        if primary_concept is not None:
+            bucket_key = f"concept:{primary_concept.slug}"
+            bucket_title = primary_concept.title
+            bucket_slug = primary_concept.slug
+            concept_slug: str | None = primary_concept.slug
+        else:
+            norm = _norm_key(clean_title)
+            bucket_key = f"title:{norm}"
+            bucket_title = clean_title
+            bucket_slug = re.sub(r"[^a-z0-9]+", "-", norm).strip("-") or t.slug
+            concept_slug = concepts[cids[0]].slug if cids else None
+
+        bucket = unified_buckets.setdefault(
+            bucket_key,
+            {
+                "concept_slug": concept_slug,
+                "slug": bucket_slug,
+                "title": bucket_title,
+                "stage": t.stage,
+                "sort_order": t.sort_order,
+                "language_topic_slugs": {},
+                "sub_buckets": {},
+            },
+        )
+        bucket["language_topic_slugs"][t_lang] = t.slug
+        for s in subs_by_topic.get(t.id, []):
+            s_key = _norm_key(s.title)
+            s_bucket = bucket["sub_buckets"].setdefault(
+                s_key,
+                {
+                    "slug": s.slug,
+                    "title": s.title,
+                    "language_subtopic_slugs": {},
+                },
+            )
+            s_bucket["language_subtopic_slugs"][t_lang] = s.slug
+
+    unified_topics = [
+        UnifiedTopicOption(
+            concept_slug=b["concept_slug"],
+            slug=b["slug"],
+            title=b["title"],
+            stage=b["stage"],
+            language_topic_slugs=b["language_topic_slugs"],
+            subtopics=[
+                UnifiedSubtopicOption(
+                    slug=sb["slug"],
+                    title=sb["title"],
+                    language_subtopic_slugs=sb["language_subtopic_slugs"],
+                )
+                for sb in b["sub_buckets"].values()
+            ],
+        )
+        for b in unified_buckets.values()
+    ]
+
     return CurriculumFilterOptionsResponse(
         languages=[FilterLanguageOption(slug=l.slug, name=l.name) for l in langs],
         topics=[
             FilterTopicOption(
                 slug=t.slug,
-                title=t.title,
+                title=_clean_topic_title(t.title),
                 language_slug=lang_by_id[t.language_id],  # type: ignore[index]
                 stage=t.stage,
                 subtopics=[
@@ -364,4 +453,6 @@ def get_curriculum_filter_options(db: Session = Depends(get_db)) -> CurriculumFi
             for t in topics
             if t.language_id in lang_by_id
         ],
+        unified_topics=unified_topics,
+        general_categories=list(GENERAL_CATEGORIES),
     )

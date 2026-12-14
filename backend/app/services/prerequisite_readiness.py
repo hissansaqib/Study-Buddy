@@ -19,7 +19,7 @@ from app.models.curriculum import (
 )
 from app.models.learning_event import LearningEvent
 from app.models.learning_profile import ConceptMasteryRecord, SubtopicMasteryRecord
-from app.models.student import utc_now
+from app.models.student import StudentSettings, utc_now
 from app.schemas.learning_event import LearningEventCreate
 from app.schemas.prerequisite import (
     PrerequisiteReadinessItem,
@@ -37,7 +37,7 @@ from app.schemas.tutor import (
     PrerequisiteUpdatedMasteryItem,
 )
 from app.services.learning_event_service import record_learning_event
-from app.services.topic_detection import detect_topic_and_concepts
+from app.services.topic_detection import ConversationClassificationContext, detect_topic_and_concepts
 
 
 class TopicNotFoundError(LookupError):
@@ -344,6 +344,7 @@ def check_tutor_prerequisites(
     """Fast deterministic check (<20ms, zero LLM calls) for unmet mandatory prerequisites."""
     conv: TopicConversation | None = None
     effective_lang = language_slug
+    conv_ctx: ConversationClassificationContext | None = None
     if conversation_id is not None:
         conv = db.execute(
             select(TopicConversation).where(
@@ -357,12 +358,23 @@ def check_tutor_prerequisites(
             return PrerequisiteCheckResponse(should_prompt=False)
         if effective_lang is None and conv.language_slug in ("python", "cpp", "java"):
             effective_lang = conv.language_slug
+        conv_ctx = ConversationClassificationContext(
+            language_slug=conv.language_slug,
+            topic_id=conv.topic_id,
+            subtopic_id=conv.subtopic_id,
+        )
+
+    preferred_lang = db.execute(
+        select(StudentSettings.preferred_language).where(StudentSettings.student_id == student_id)
+    ).scalar_one_or_none()
 
     try:
         detection = detect_topic_and_concepts(
             db,
             query=message,
             language_slug=effective_lang,
+            preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
+            conversation_context=conv_ctx,
             use_ai=False,
         )
     except ValueError:

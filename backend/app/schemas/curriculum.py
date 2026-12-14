@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SubjectSummary(BaseModel):
@@ -124,6 +124,23 @@ class FilterLanguageOption(BaseModel):
     name: str
 
 
+class UnifiedSubtopicOption(BaseModel):
+    slug: str
+    title: str
+    language_subtopic_slugs: dict[str, str] = Field(default_factory=dict)
+
+
+class UnifiedTopicOption(BaseModel):
+    concept_slug: str | None = None
+    slug: str
+    title: str
+    stage: str
+    language_topic_slugs: dict[str, str] = Field(default_factory=dict)
+    subtopics: list[UnifiedSubtopicOption] = Field(default_factory=list)
+
+
 class CurriculumFilterOptionsResponse(BaseModel):
     languages: list[FilterLanguageOption]
     topics: list[FilterTopicOption]
+    unified_topics: list[UnifiedTopicOption] = Field(default_factory=list)
+    general_categories: list[str] = Field(default_factory=list)

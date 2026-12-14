@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.models.assessment import AssessmentItem, AssessmentSession
 from app.models.curriculum import (
     Concept,
     ProgrammingLanguage,
@@ -55,6 +56,7 @@ CODING_EVENT_TYPES = frozenset(
     {
         "coding.execution.attempted",
         "coding.debugging.attempted",
+        "challenge.attempted",
     }
 )
 
@@ -128,6 +130,10 @@ def _extract_verified_ratio(ev: LearningEvent, details: dict[str, Any]) -> float
         return 1.0
     if outcome in {"incorrect", "failed"}:
         return 0.0
+    if details.get("is_correct") is True or details.get("passed") is True:
+        return 1.0
+    if details.get("is_correct") is False or details.get("passed") is False:
+        return 0.0
     return 0.0
 
 
@@ -176,32 +182,68 @@ def recompute_subtopic_mastery_for_student(db: Session, student_id: str) -> list
         ).scalars()
     )
 
+    session_by_id = {
+        s.id: s
+        for s in db.execute(
+            select(AssessmentSession).where(AssessmentSession.student_id == student_id)
+        ).scalars()
+    }
+    item_by_id = {
+        it.id: it
+        for it in db.execute(
+            select(AssessmentItem)
+            .join(AssessmentSession, AssessmentSession.id == AssessmentItem.session_id)
+            .where(AssessmentSession.student_id == student_id)
+        ).scalars()
+    }
+
     for ev in events:
         if ev.event_type == "revision.activity.completed":
             continue
 
+        details = _parse_details(ev.details_json)
+
+        resolved_sub_id = ev.subtopic_id
+        resolved_topic_id = ev.topic_id
+        resolved_lang = ev.language_slug
+
+        if resolved_sub_id is None or resolved_topic_id is None or resolved_lang not in LANGUAGE_ORDER:
+            item_id = details.get("item_id")
+            linked_item = item_by_id.get(item_id) if isinstance(item_id, str) else None
+            linked_sess = session_by_id.get(ev.session_id) if ev.session_id else None
+            if linked_item is not None:
+                resolved_sub_id = resolved_sub_id or linked_item.subtopic_id
+                resolved_topic_id = resolved_topic_id or linked_item.topic_id
+                if resolved_lang not in LANGUAGE_ORDER:
+                    resolved_lang = linked_item.language_slug
+            if linked_sess is not None:
+                resolved_sub_id = resolved_sub_id or linked_sess.subtopic_id
+                resolved_topic_id = resolved_topic_id or linked_sess.topic_id
+                if resolved_lang not in LANGUAGE_ORDER:
+                    resolved_lang = linked_sess.language_slug
+
         target_sub_ids: list[str] = []
         scale = 1.0
-        if ev.subtopic_id and ev.subtopic_id in acc_by_sub_id:
-            target_sub_ids = [ev.subtopic_id]
+        if resolved_sub_id and resolved_sub_id in acc_by_sub_id:
+            target_sub_ids = [resolved_sub_id]
             scale = 1.0
-        elif ev.topic_id and ev.topic_id in subs_by_topic_id:
-            target_sub_ids = subs_by_topic_id[ev.topic_id]
+            if resolved_lang not in LANGUAGE_ORDER:
+                resolved_lang = acc_by_sub_id[resolved_sub_id].language_slug
+        elif resolved_topic_id and resolved_topic_id in subs_by_topic_id:
+            target_sub_ids = subs_by_topic_id[resolved_topic_id]
             scale = 0.5
         else:
             continue
 
-        if ev.language_slug in LANGUAGE_ORDER:
+        if resolved_lang in LANGUAGE_ORDER:
             target_sub_ids = [
-                sid for sid in target_sub_ids if acc_by_sub_id[sid].language_slug == ev.language_slug
+                sid for sid in target_sub_ids if acc_by_sub_id[sid].language_slug == resolved_lang
             ]
         if not target_sub_ids:
             continue
 
-        details = _parse_details(ev.details_json)
-
         if ev.event_type == "tutor.subtopic.studied":
-            if ev.subtopic_id is None:
+            if resolved_sub_id is None:
                 continue
             acc = acc_by_sub_id[target_sub_ids[0]]
             acc.chat_turns_count += 1

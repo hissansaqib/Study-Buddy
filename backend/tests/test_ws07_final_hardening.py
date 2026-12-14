@@ -127,7 +127,7 @@ class WS07FinalHardeningTests(unittest.TestCase):
         # 1. Verify head revision, integrity, and seeding idempotency across Python, C++, Java
         with self.Session() as db:
             ver = db.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            self.assertEqual(ver, "0014_curriculum_mastery_engine")
+            self.assertEqual(ver, "0015_conversation_tags_and_categories")
             self.assertEqual(db.execute(text("PRAGMA integrity_check")).scalar_one(), "ok")
             self.assertEqual(db.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 
@@ -148,9 +148,10 @@ class WS07FinalHardeningTests(unittest.TestCase):
             self.assertEqual(counts_1, counts_2)
             self.assertGreaterEqual(counts_1[0], 3)  # python, cpp, java
 
-        # 2. Clean downgrade/re-upgrade cycle 0014 -> 0008 -> 0014 when no guarded rows exist
+        # 2. Clean downgrade/re-upgrade cycle 0015 -> 0008 -> 0015 when no guarded rows exist
         self.engine.dispose()
         for rev in (
+            "0014_curriculum_mastery_engine",
             "0013_pdf_documents",
             "0012_java_language_support",
             "0011_practical_challenges",
@@ -217,7 +218,7 @@ class WS07FinalHardeningTests(unittest.TestCase):
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
                 self.assertEqual(
                     conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one(),
-                    "0014_curriculum_mastery_engine",
+                    "0015_conversation_tags_and_categories",
                 )
                 self.assertEqual(conn.execute(text("SELECT COUNT(*) FROM code_library_entries")).scalar_one(), 1)
                 self.assertEqual(conn.execute(text("SELECT COUNT(*) FROM learning_events")).scalar_one(), 1)

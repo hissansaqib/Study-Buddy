@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import re
 import time
 from typing import Any
 
@@ -596,13 +597,111 @@ def _generate_ai_mcq(
 
 
 def _get_mixed_batch_plan(question_count: int) -> list[tuple[int, int]]:
-    if question_count == 5:
-        return [(3, 2)]
-    if question_count == 10:
-        return [(3, 2), (4, 1)]
-    if question_count == 15:
-        return [(3, 2), (4, 1), (3, 2)]
-    raise AssessmentValidationError("Question count must be 5, 10, or 15.")
+    if not (1 <= question_count <= 15):
+        raise AssessmentValidationError("Question count must be between 1 and 15.")
+    total_output = max(1, round(question_count * 0.35)) if question_count >= 2 else 0
+    total_conceptual = question_count - total_output
+    batches: list[tuple[int, int]] = []
+    rem_c = total_conceptual
+    rem_o = total_output
+    while rem_c + rem_o > 0:
+        batch_size = min(2, rem_c + rem_o)
+        c_take = 0
+        o_take = 0
+        for _ in range(batch_size):
+            if rem_c > 0 and (rem_c >= rem_o or rem_o == 0):
+                c_take += 1
+                rem_c -= 1
+            elif rem_o > 0:
+                o_take += 1
+                rem_o -= 1
+            elif rem_c > 0:
+                c_take += 1
+                rem_c -= 1
+        batches.append((c_take, o_take))
+    return batches
+
+
+def _question_dedup_key(stem: str, code_snippet: str | None = None) -> str:
+    norm_stem = re.sub(r"\s+", " ", stem.strip().lower())
+    norm_snip = re.sub(r"\s+", " ", (code_snippet or "").strip().lower())
+    return f"{norm_stem}||{norm_snip}"
+
+
+def _normalize_raw_correct_index(raw_val: Any, options: list[str]) -> int | None:
+    if isinstance(raw_val, bool):
+        return None
+    if isinstance(raw_val, int):
+        return raw_val if 0 <= raw_val <= 3 else None
+    if isinstance(raw_val, str):
+        s = raw_val.strip()
+        if s.isdigit():
+            idx = int(s)
+            return idx if 0 <= idx <= 3 else None
+        cleaned = re.sub(r"^(?:option|choice|answer)\s*", "", s, flags=re.IGNORECASE).strip().rstrip(").:")
+        letter_map = {"a": 0, "b": 1, "c": 2, "d": 3}
+        if cleaned.lower() in letter_map:
+            return letter_map[cleaned.lower()]
+        for i, opt in enumerate(options):
+            if opt.strip().casefold() == s.casefold():
+                return i
+    return None
+
+
+def _salvage_mixed_mcq_items(raw_text: str) -> list[GeneratedMixedMCQItem]:
+    text = raw_text.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+
+    parsed = json.loads(text)
+    if isinstance(parsed, list):
+        raw_items = parsed
+    elif isinstance(parsed, dict):
+        raw_items = parsed.get("questions") if isinstance(parsed.get("questions"), list) else [parsed]
+    else:
+        raise ValueError("Expected JSON object or list.")
+
+    salvaged: list[GeneratedMixedMCQItem] = []
+    for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        raw_opts = item.get("options")
+        if not isinstance(raw_opts, list) or len(raw_opts) != 4:
+            continue
+        opts = [str(o).strip() for o in raw_opts]
+
+        raw_idx = item.get("correct_index", item.get("correct_option_index", item.get("answer")))
+        norm_idx = _normalize_raw_correct_index(raw_idx, opts)
+        if norm_idx is None:
+            continue
+        item["options"] = opts
+        item["correct_index"] = norm_idx
+        item.pop("correct_option_index", None)
+        item.pop("answer", None)
+
+        raw_sub = str(item.get("question_subtype") or "").strip().lower()
+        has_snippet = bool(str(item.get("code_snippet") or "").strip())
+        if raw_sub in ("output_prediction", "output", "code_output", "tracing"):
+            item["question_subtype"] = "output_prediction"
+        elif raw_sub in ("conceptual", "mcq", "concept", "theory"):
+            item["question_subtype"] = "conceptual"
+        else:
+            item["question_subtype"] = "output_prediction" if has_snippet else "conceptual"
+
+        if not item.get("explanation"):
+            item["explanation"] = "Review the concept and trace the option carefully."
+
+        try:
+            salvaged.append(GeneratedMixedMCQItem.model_validate(item))
+        except ValidationError:
+            continue
+    return salvaged
 
 
 def _resolve_effective_difficulty(
@@ -855,16 +954,18 @@ def _generate_mixed_mcq_quiz(
     lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
     diff_guidance = DIFFICULTY_GUIDANCE.get(difficulty_level, DIFFICULTY_GUIDANCE["beginner"])
     batches = _get_mixed_batch_plan(question_count)
+    schema = GeneratedMixedMCQBatch.model_json_schema()
+    batch_timeout = min(getattr(provider, "timeout_seconds", settings.ollama_timeout_seconds), 60.0)
     collected: list[tuple[GeneratedMixedMCQItem, dict[str, Any]]] = []
+    seen_keys: set[str] = set()
 
-    for conceptual_count, output_count in batches:
+    def _run_batch(conceptual_count: int, output_count: int, attempt_hint: str = "") -> bool:
         total_batch = conceptual_count + output_count
         avoid_stems = ""
         if collected:
-            prior = "; ".join(item.stem[:80] for item, _ in collected)
+            prior = "; ".join(item.stem[:80] for item, _ in collected[-8:])
             avoid_stems = f"Avoid repeating these stems: {prior}"
-
-        base_prompt = tmpl.render(
+        prompt = tmpl.render(
             topic_title=topic_title,
             language=lang_label,
             difficulty=difficulty_level,
@@ -874,106 +975,122 @@ def _generate_mixed_mcq_quiz(
             output_prediction_count=output_count,
             avoid_stems=avoid_stems,
         )
+        if attempt_hint:
+            prompt = f"{prompt}\n\n{attempt_hint}"
 
-        batch_items: list[GeneratedMixedMCQItem] | None = None
-        last_resp = None
-        for attempt in range(2):
-            prompt = base_prompt
-            if attempt == 1:
-                prompt = (
-                    f"{base_prompt}\n\n"
-                    f"IMPORTANT: Your previous output was invalid. Return ONLY valid JSON with "
-                    f"\"questions\" containing exactly {conceptual_count} conceptual and "
-                    f"{output_count} output_prediction items."
+        started = time.perf_counter()
+        lease: AdmissionLease | None = None
+        try:
+            lease = AdmissionLease(ai_admission)
+            resp = provider.generate(
+                LLMRequest(
+                    prompt=prompt,
+                    temperature=0.2,
+                    response_format=schema,
+                    timeout_seconds=batch_timeout,
                 )
-            started = time.perf_counter()
-            lease: AdmissionLease | None = None
-            try:
-                lease = AdmissionLease(ai_admission)
-                resp = provider.generate(
-                    LLMRequest(
-                        prompt=prompt,
-                        temperature=0.2,
-                        response_format="json",
-                    )
-                )
-            except AIAdmissionBusyError as exc:
-                log_ai_event(
-                    event="assessment_mcq_mixed_batch",
-                    status_code="busy",
-                    template_id="assessment_mcq_mixed_batch",
-                    template_version=tmpl.version,
-                )
-                raise AssessmentUnavailableError(
-                    "AI_BUSY",
-                    "Local AI runtime is currently busy. Please try again in a moment.",
-                ) from exc
-            except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError) as exc:
-                log_ai_event(
-                    event="assessment_mcq_mixed_batch",
-                    status_code="unavailable",
-                    template_id="assessment_mcq_mixed_batch",
-                    template_version=tmpl.version,
-                )
-                raise AssessmentUnavailableError(
-                    "AI_UNAVAILABLE",
-                    "Local AI runtime is unavailable to generate the quiz right now.",
-                ) from exc
-            finally:
-                if lease is not None:
-                    lease.release()
-
-            duration_ms = int((time.perf_counter() - started) * 1000)
-            last_resp = resp
-            try:
-                raw_obj = _extract_json_object(resp.text)
-                parsed_batch = GeneratedMixedMCQBatch.model_validate(raw_obj)
-                c_items = [q for q in parsed_batch.questions if q.question_subtype == "conceptual"]
-                o_items = [q for q in parsed_batch.questions if q.question_subtype == "output_prediction"]
-                if len(c_items) != conceptual_count or len(o_items) != output_count:
-                    raise ValueError(
-                        f"Expected {conceptual_count} conceptual + {output_count} output_prediction, "
-                        f"got {len(c_items)} + {len(o_items)}."
-                    )
-                batch_items = parsed_batch.questions
-                log_ai_event(
-                    event="assessment_mcq_mixed_batch",
-                    status_code="ok",
-                    provider=resp.provider,
-                    model=resp.model,
-                    duration_ms=duration_ms,
-                    template_id="assessment_mcq_mixed_batch",
-                    template_version=tmpl.version,
-                )
-                break
-            except (ValueError, ValidationError):
-                log_ai_event(
-                    event="assessment_mcq_mixed_batch",
-                    status_code="malformed_response",
-                    provider=resp.provider,
-                    model=resp.model,
-                    duration_ms=duration_ms,
-                    template_id="assessment_mcq_mixed_batch",
-                    template_version=tmpl.version,
-                )
-                continue
-
-        if batch_items is None or last_resp is None:
-            raise AssessmentUnavailableError(
-                "AI_INVALID_QUESTION",
-                "Generated quiz questions failed validation. Please retry.",
             )
+        except AIAdmissionBusyError as exc:
+            log_ai_event(
+                event="assessment_mcq_mixed_batch",
+                status_code="busy",
+                template_id="assessment_mcq_mixed_batch",
+                template_version=tmpl.version,
+            )
+            raise AssessmentUnavailableError(
+                "AI_BUSY",
+                "Local AI runtime is currently busy. Try again or pick a canonical topic.",
+            ) from exc
+        except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError) as exc:
+            log_ai_event(
+                event="assessment_mcq_mixed_batch",
+                status_code="unavailable",
+                template_id="assessment_mcq_mixed_batch",
+                template_version=tmpl.version,
+            )
+            raise AssessmentUnavailableError(
+                "AI_UNAVAILABLE",
+                "Local AI runtime is unavailable to generate the quiz right now.",
+            ) from exc
+        finally:
+            if lease is not None:
+                lease.release()
+
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        try:
+            salvaged = _salvage_mixed_mcq_items(resp.text)
+        except (ValueError, Exception):
+            salvaged = []
+
+        if not salvaged:
+            log_ai_event(
+                event="assessment_mcq_mixed_batch",
+                status_code="malformed_response",
+                provider=resp.provider,
+                model=resp.model,
+                duration_ms=duration_ms,
+                template_id="assessment_mcq_mixed_batch",
+                template_version=tmpl.version,
+            )
+            return False
 
         prov = build_trusted_provenance(
             task_family="question_generation",
             template=tmpl,
-            llm_response=last_resp,
+            llm_response=resp,
         ).model_dump(mode="json")
         prov["difficulty_level"] = difficulty_level
-        for q in batch_items:
-            collected.append((q, prov))
 
-    return collected
+        added_here = 0
+        for q in salvaged:
+            if len(collected) >= question_count:
+                break
+            dkey = _question_dedup_key(q.stem, q.code_snippet)
+            if dkey in seen_keys:
+                continue
+            seen_keys.add(dkey)
+            collected.append((q, prov))
+            added_here += 1
+
+        log_ai_event(
+            event="assessment_mcq_mixed_batch",
+            status_code="ok" if added_here > 0 else "malformed_response",
+            provider=resp.provider,
+            model=resp.model,
+            duration_ms=duration_ms,
+            template_id="assessment_mcq_mixed_batch",
+            template_version=tmpl.version,
+        )
+        return added_here > 0
+
+    for conceptual_count, output_count in batches:
+        if len(collected) >= question_count:
+            break
+        ok = _run_batch(conceptual_count, output_count)
+        if not ok and len(collected) < question_count:
+            _run_batch(
+                conceptual_count,
+                output_count,
+                attempt_hint="IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3.",
+            )
+
+    # Retry up to 2 micro-batches for any remaining shortfall
+    for _ in range(2):
+        remaining = question_count - len(collected)
+        if remaining <= 0:
+            break
+        batch_n = min(2, remaining)
+        c_cnt = max(1, batch_n - (1 if batch_n == 2 else 0))
+        o_cnt = batch_n - c_cnt
+        _run_batch(c_cnt, o_cnt)
+
+    if not collected:
+        raise AssessmentUnavailableError(
+            "AI_INVALID_QUESTION",
+            "Generated quiz questions failed validation. Please retry.",
+        )
+
+    return collected[:question_count]
 
 
 def _generate_grand_quiz(
@@ -987,17 +1104,19 @@ def _generate_grand_quiz(
     tmpl = prompt_registry.get("assessment_grand_quiz_batch", version=1)
     lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
     diff_guidance = DIFFICULTY_GUIDANCE.get(difficulty_level, DIFFICULTY_GUIDANCE["beginner"])
-    batches = _get_mixed_batch_plan(len(planned_slots))
+    target_count = len(planned_slots)
+    batches = _get_mixed_batch_plan(target_count)
+    schema = GeneratedMixedMCQBatch.model_json_schema()
+    batch_timeout = min(getattr(provider, "timeout_seconds", settings.ollama_timeout_seconds), 60.0)
     collected: list[tuple[GeneratedMixedMCQItem, dict[str, Any], Topic, Subtopic, str | None]] = []
+    seen_keys: set[str] = set()
+    used_slot_indices: set[int] = set()
 
-    slot_offset = 0
-    for conceptual_count, output_count in batches:
+    def _run_grand_batch(batch_slot_indices: list[int], conceptual_count: int, output_count: int, attempt_hint: str = "") -> bool:
         total_batch = conceptual_count + output_count
-        batch_slots = planned_slots[slot_offset : slot_offset + total_batch]
-        slot_offset += total_batch
-
         plan_lines: list[str] = []
-        for idx, (topic, sub, _) in enumerate(batch_slots):
+        for idx, slot_idx in enumerate(batch_slot_indices):
+            topic, sub, _ = planned_slots[slot_idx]
             desired_subtype = "conceptual" if idx < conceptual_count else "output_prediction"
             plan_lines.append(
                 f"{idx + 1}. subtopic_slug=\"{sub.slug}\" | topic=\"{topic.title}\" | "
@@ -1006,10 +1125,10 @@ def _generate_grand_quiz(
 
         avoid_stems = ""
         if collected:
-            prior = "; ".join(item.stem[:80] for item, *_ in collected)
+            prior = "; ".join(item.stem[:80] for item, *_ in collected[-8:])
             avoid_stems = f"Avoid repeating these stems: {prior}"
 
-        base_prompt = tmpl.render(
+        prompt = tmpl.render(
             language=lang_label,
             difficulty=difficulty_level,
             difficulty_guidance=diff_guidance,
@@ -1019,123 +1138,98 @@ def _generate_grand_quiz(
             subtopic_plan="\n".join(plan_lines),
             avoid_stems=avoid_stems,
         )
+        if attempt_hint:
+            prompt = f"{prompt}\n\n{attempt_hint}"
 
-        batch_items: list[GeneratedMixedMCQItem] | None = None
-        last_resp = None
-        for attempt in range(2):
-            prompt = base_prompt
-            if attempt == 1:
-                prompt = (
-                    f"{base_prompt}\n\n"
-                    f"IMPORTANT: Your previous output was invalid. Return ONLY valid JSON with "
-                    f"\"questions\" containing exactly {conceptual_count} conceptual and "
-                    f"{output_count} output_prediction items."
+        started = time.perf_counter()
+        lease: AdmissionLease | None = None
+        try:
+            lease = AdmissionLease(ai_admission)
+            resp = provider.generate(
+                LLMRequest(
+                    prompt=prompt,
+                    temperature=0.2,
+                    response_format=schema,
+                    timeout_seconds=batch_timeout,
                 )
-            started = time.perf_counter()
-            lease: AdmissionLease | None = None
-            try:
-                lease = AdmissionLease(ai_admission)
-                resp = provider.generate(
-                    LLMRequest(
-                        prompt=prompt,
-                        temperature=0.2,
-                        response_format="json",
-                    )
-                )
-            except AIAdmissionBusyError as exc:
-                log_ai_event(
-                    event="assessment_grand_quiz_batch",
-                    status_code="busy",
-                    template_id="assessment_grand_quiz_batch",
-                    template_version=1,
-                )
-                raise AssessmentUnavailableError(
-                    "AI_BUSY",
-                    "Local AI runtime is currently busy. Please try again in a moment.",
-                ) from exc
-            except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError) as exc:
-                log_ai_event(
-                    event="assessment_grand_quiz_batch",
-                    status_code="unavailable",
-                    template_id="assessment_grand_quiz_batch",
-                    template_version=1,
-                )
-                raise AssessmentUnavailableError(
-                    "AI_UNAVAILABLE",
-                    "Local AI runtime is unavailable to generate the Grand Language Quiz right now.",
-                ) from exc
-            finally:
-                if lease is not None:
-                    lease.release()
-
-            duration_ms = int((time.perf_counter() - started) * 1000)
-            last_resp = resp
-            try:
-                raw_obj = _extract_json_object(resp.text)
-                parsed_batch = GeneratedMixedMCQBatch.model_validate(raw_obj)
-                c_items = [q for q in parsed_batch.questions if q.question_subtype == "conceptual"]
-                o_items = [q for q in parsed_batch.questions if q.question_subtype == "output_prediction"]
-                if len(c_items) != conceptual_count or len(o_items) != output_count:
-                    raise ValueError(
-                        f"Expected {conceptual_count} conceptual + {output_count} output_prediction, "
-                        f"got {len(c_items)} + {len(o_items)}."
-                    )
-                batch_items = parsed_batch.questions
-                log_ai_event(
-                    event="assessment_grand_quiz_batch",
-                    status_code="ok",
-                    provider=resp.provider,
-                    model=resp.model,
-                    duration_ms=duration_ms,
-                    template_id="assessment_grand_quiz_batch",
-                    template_version=1,
-                )
-                break
-            except (ValueError, ValidationError):
-                log_ai_event(
-                    event="assessment_grand_quiz_batch",
-                    status_code="malformed_response",
-                    provider=resp.provider,
-                    model=resp.model,
-                    duration_ms=duration_ms,
-                    template_id="assessment_grand_quiz_batch",
-                    template_version=1,
-                )
-                continue
-
-        if batch_items is None or last_resp is None:
-            raise AssessmentUnavailableError(
-                "AI_INVALID_QUESTION",
-                "Generated Grand Language Quiz questions failed validation. Please retry.",
             )
+        except AIAdmissionBusyError as exc:
+            log_ai_event(
+                event="assessment_grand_quiz_batch",
+                status_code="busy",
+                template_id="assessment_grand_quiz_batch",
+                template_version=1,
+            )
+            raise AssessmentUnavailableError(
+                "AI_BUSY",
+                "Local AI runtime is currently busy. Please try again in a moment.",
+            ) from exc
+        except (LLMConnectionError, LLMModelUnavailableError, LLMTimeoutError) as exc:
+            log_ai_event(
+                event="assessment_grand_quiz_batch",
+                status_code="unavailable",
+                template_id="assessment_grand_quiz_batch",
+                template_version=1,
+            )
+            raise AssessmentUnavailableError(
+                "AI_UNAVAILABLE",
+                "Local AI runtime is unavailable to generate the Grand Language Quiz right now.",
+            ) from exc
+        finally:
+            if lease is not None:
+                lease.release()
+
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        try:
+            salvaged = _salvage_mixed_mcq_items(resp.text)
+        except (ValueError, Exception):
+            salvaged = []
+
+        if not salvaged:
+            log_ai_event(
+                event="assessment_grand_quiz_batch",
+                status_code="malformed_response",
+                provider=resp.provider,
+                model=resp.model,
+                duration_ms=duration_ms,
+                template_id="assessment_grand_quiz_batch",
+                template_version=1,
+            )
+            return False
 
         base_prov = build_trusted_provenance(
             task_family="question_generation",
             template=tmpl,
-            llm_response=last_resp,
+            llm_response=resp,
         ).model_dump(mode="json")
         base_prov["difficulty_level"] = difficulty_level
 
-        # Attribute each generated item deterministically to its planned (Topic, Subtopic, concept_id)
-        remaining_indices = list(range(len(batch_slots)))
-        assigned_slots: list[tuple[Topic, Subtopic, str | None] | None] = [None] * len(batch_items)
-        for q_idx, q in enumerate(batch_items):
+        added_here = 0
+        for q in salvaged:
+            if len(collected) >= target_count:
+                break
+            dkey = _question_dedup_key(q.stem, q.code_snippet)
+            if dkey in seen_keys:
+                continue
+
+            # Match to an unused slot from batch_slot_indices or any remaining unused slot
+            avail_batch = [i for i in batch_slot_indices if i not in used_slot_indices]
+            avail_all = avail_batch or [i for i in range(target_count) if i not in used_slot_indices]
+            if not avail_all:
+                break
+
+            chosen_idx: int | None = None
             if q.subtopic_slug:
-                match_pos = next(
-                    (pos for pos in remaining_indices if batch_slots[pos][1].slug == q.subtopic_slug),
+                chosen_idx = next(
+                    (i for i in avail_all if planned_slots[i][1].slug == q.subtopic_slug),
                     None,
                 )
-                if match_pos is not None:
-                    assigned_slots[q_idx] = batch_slots[match_pos]
-                    remaining_indices.remove(match_pos)
-        for q_idx, slot in enumerate(assigned_slots):
-            if slot is None:
-                fallback_pos = remaining_indices.pop(0)
-                assigned_slots[q_idx] = batch_slots[fallback_pos]
+            if chosen_idx is None:
+                chosen_idx = avail_all[0]
 
-        for q, slot in zip(batch_items, assigned_slots):
-            assert slot is not None
-            topic, sub, concept_id = slot
+            used_slot_indices.add(chosen_idx)
+            seen_keys.add(dkey)
+            topic, sub, concept_id = planned_slots[chosen_idx]
             item_prov = {
                 **base_prov,
                 "subtopic_slug": sub.slug,
@@ -1144,8 +1238,54 @@ def _generate_grand_quiz(
                 "stage": topic.stage,
             }
             collected.append((q, item_prov, topic, sub, concept_id))
+            added_here += 1
 
-    return collected
+        log_ai_event(
+            event="assessment_grand_quiz_batch",
+            status_code="ok" if added_here > 0 else "malformed_response",
+            provider=resp.provider,
+            model=resp.model,
+            duration_ms=duration_ms,
+            template_id="assessment_grand_quiz_batch",
+            template_version=1,
+        )
+        return added_here > 0
+
+    slot_offset = 0
+    for conceptual_count, output_count in batches:
+        if len(collected) >= target_count:
+            break
+        total_batch = conceptual_count + output_count
+        batch_indices = list(range(slot_offset, min(slot_offset + total_batch, target_count)))
+        slot_offset += total_batch
+        if not batch_indices:
+            continue
+        ok = _run_grand_batch(batch_indices, conceptual_count, output_count)
+        if not ok and len(collected) < target_count:
+            _run_grand_batch(
+                batch_indices,
+                conceptual_count,
+                output_count,
+                attempt_hint="IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3.",
+            )
+
+    # Retry up to 2 micro-batches for any remaining shortfall
+    for _ in range(2):
+        remaining_indices = [i for i in range(target_count) if i not in used_slot_indices]
+        if not remaining_indices or len(collected) >= target_count:
+            break
+        chunk = remaining_indices[:2]
+        c_cnt = max(1, len(chunk) - (1 if len(chunk) == 2 else 0))
+        o_cnt = len(chunk) - c_cnt
+        _run_grand_batch(chunk, c_cnt, o_cnt)
+
+    if not collected:
+        raise AssessmentUnavailableError(
+            "AI_INVALID_QUESTION",
+            "Generated Grand Language Quiz questions failed validation. Please retry.",
+        )
+
+    return collected[:target_count]
 
 
 def _fetch_curated_fallback_for_topic_text(
@@ -1193,6 +1333,11 @@ def create_assessment_session(
     effective_scope: AssessmentScope = req.assessment_scope or (
         "subtopic" if req.subtopic_slug else "topic"
     )
+    effective_question_count = (
+        req.question_count
+        if req.question_count is not None
+        else (8 if effective_scope == "language_grand" else 5)
+    )
 
     built_items: list[AssessmentItem] = []
 
@@ -1201,8 +1346,8 @@ def create_assessment_session(
             raise AssessmentValidationError("Grand Language Quiz only supports mode='mcq'.")
         if language_slug not in ("python", "cpp", "java"):
             raise AssessmentValidationError("Select a language (python, cpp, or java) for Grand Language Quiz.")
-        if req.question_count not in (10, 15):
-            raise AssessmentValidationError("Grand Language Quiz question_count must be 10 or 15.")
+        if not (5 <= effective_question_count <= 15):
+            raise AssessmentValidationError("Grand Language Quiz question_count must be between 5 and 15.")
 
         resolved_difficulty = _resolve_effective_difficulty(
             db,
@@ -1217,7 +1362,7 @@ def create_assessment_session(
             db,
             student_id=student_id,
             language_slug=language_slug,
-            count=req.question_count,
+            count=effective_question_count,
         )
         grand_items = _generate_grand_quiz(
             language_slug=language_slug,
@@ -1225,7 +1370,9 @@ def create_assessment_session(
             planned_slots=planned_slots,
             llm_provider=llm_provider,
         )
+        seen_grand_keys: set[str] = set()
         for idx, (cand, prov, item_topic, item_sub, item_concept_id) in enumerate(grand_items):
+            seen_grand_keys.add(_question_dedup_key(cand.stem, cand.code_snippet))
             item_type = "output_prediction" if cand.question_subtype == "output_prediction" else "mcq"
             built_items.append(
                 AssessmentItem(
@@ -1247,6 +1394,65 @@ def create_assessment_session(
                     provenance_json=json.dumps(prov),
                 )
             )
+        if len(built_items) < effective_question_count:
+            # Top up shortfall from curated language MCQs if available
+            lang_row = db.execute(
+                select(ProgrammingLanguage).where(ProgrammingLanguage.slug == language_slug)
+            ).scalar_one_or_none()
+            if lang_row is not None:
+                c_items = list(
+                    db.execute(
+                        select(ContentItem)
+                        .where(
+                            ContentItem.content_type == "question_item",
+                            ContentItem.language_id == lang_row.id,
+                            ContentItem.is_active.is_(True),
+                            ContentItem.current_published_version_id.is_not(None),
+                        )
+                        .order_by(ContentItem.sort_order.asc(), ContentItem.slug.asc())
+                    ).scalars()
+                )
+                for c_item in c_items:
+                    if len(built_items) >= effective_question_count:
+                        break
+                    ver = db.execute(
+                        select(ContentVersion).where(ContentVersion.id == c_item.current_published_version_id)
+                    ).scalar_one_or_none()
+                    if ver is None:
+                        continue
+                    payload = _parse_json_dict(ver.body_json)
+                    if payload.get("question_kind") != "mcq":
+                        continue
+                    stem = str(payload.get("prompt", ""))
+                    if _question_dedup_key(stem) in seen_grand_keys:
+                        continue
+                    seen_grand_keys.add(_question_dedup_key(stem))
+                    built_items.append(
+                        AssessmentItem(
+                            item_index=len(built_items),
+                            item_type="mcq",
+                            source_type="canonical",
+                            content_item_id=c_item.id,
+                            content_version_id=ver.id,
+                            topic_id=c_item.topic_id,
+                            subtopic_id=c_item.subtopic_id,
+                            concept_id=c_item.concept_id,
+                            language_slug=language_slug,
+                            prompt_text=stem,
+                            code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                            options_json=json.dumps(list(payload["options"])),
+                            expected_answer_json=json.dumps(
+                                {"correct_option_index": int(payload["correct_option_index"])}
+                            ),
+                            explanation_text=str(payload["explanation"]),
+                            misconception_note=str(payload["misconception_note"])
+                            if payload.get("misconception_note")
+                            else None,
+                            provenance_json=json.dumps(
+                                {"source": "canonical", "content_slug": c_item.slug, "difficulty_level": "beginner"}
+                            ),
+                        )
+                    )
         resolved_topic_id = None
         resolved_subtopic_id = None
         resolved_concept_id = None
@@ -1259,8 +1465,8 @@ def create_assessment_session(
                 raise AssessmentValidationError("Dynamic topic_text assessments only support mode='mcq'.")
             if language_slug not in ("python", "cpp", "java"):
                 raise AssessmentValidationError("Select a language (python, cpp, or java).")
-            if req.question_count not in (5, 10):
-                raise AssessmentValidationError("Question count must be 5 or 10.")
+            if not (5 <= effective_question_count <= 15):
+                raise AssessmentValidationError("Question count must be between 5 and 15.")
             custom_topic_title = topic_text
 
         if req.conversation_id:
@@ -1385,10 +1591,12 @@ def create_assessment_session(
                     topic_title=topic_text,
                     language_slug=language_slug,
                     difficulty_level=resolved_difficulty,
-                    question_count=req.question_count,
+                    question_count=effective_question_count,
                     llm_provider=llm_provider,
                 )
+                seen_mixed_keys: set[str] = set()
                 for idx, (cand, prov) in enumerate(mixed_items):
+                    seen_mixed_keys.add(_question_dedup_key(cand.stem, cand.code_snippet))
                     item_type = "output_prediction" if cand.question_subtype == "output_prediction" else "mcq"
                     item_prov = {**prov, "difficulty_level": resolved_difficulty}
                     if subtopic and resolved_subtopic_id:
@@ -1414,12 +1622,56 @@ def create_assessment_session(
                             provenance_json=json.dumps(item_prov),
                         )
                     )
+                if len(built_items) < effective_question_count:
+                    curated_topup = _fetch_curated_fallback_for_topic_text(
+                        db,
+                        topic_text=topic_text,
+                        language_slug=language_slug,
+                        limit=effective_question_count,
+                    )
+                    for c_item, c_ver, payload, item_lang in curated_topup:
+                        if len(built_items) >= effective_question_count:
+                            break
+                        stem = str(payload["prompt"])
+                        if _question_dedup_key(stem) in seen_mixed_keys:
+                            continue
+                        seen_mixed_keys.add(_question_dedup_key(stem))
+                        item_topic_id = c_item.topic_id or resolved_topic_id
+                        item_sub_id = c_item.subtopic_id or (
+                            resolved_subtopic_id if item_topic_id == resolved_topic_id else None
+                        )
+                        built_items.append(
+                            AssessmentItem(
+                                item_index=len(built_items),
+                                item_type="mcq",
+                                source_type="canonical",
+                                content_item_id=c_item.id,
+                                content_version_id=c_ver.id,
+                                topic_id=item_topic_id,
+                                subtopic_id=item_sub_id,
+                                concept_id=c_item.concept_id or resolved_concept_id,
+                                language_slug=item_lang or language_slug,
+                                prompt_text=stem,
+                                code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                                options_json=json.dumps(list(payload["options"])),
+                                expected_answer_json=json.dumps(
+                                    {"correct_option_index": int(payload["correct_option_index"])}
+                                ),
+                                explanation_text=str(payload["explanation"]),
+                                misconception_note=str(payload["misconception_note"])
+                                if payload.get("misconception_note")
+                                else None,
+                                provenance_json=json.dumps(
+                                    {"source": "canonical", "content_slug": c_item.slug, "difficulty_level": "beginner"}
+                                ),
+                            )
+                        )
             except AssessmentUnavailableError:
                 curated = _fetch_curated_fallback_for_topic_text(
                     db,
                     topic_text=topic_text,
                     language_slug=language_slug,
-                    limit=req.question_count,
+                    limit=effective_question_count,
                 )
                 if not curated:
                     raise
@@ -1462,7 +1714,7 @@ def create_assessment_session(
                 topic_id=resolved_topic_id,
                 concept_id=resolved_concept_id,
                 language_slug=language_slug,
-                limit=req.question_count,
+                limit=effective_question_count,
             )
             if not canonical_rows:
                 raise AssessmentUnavailableError(
@@ -1506,15 +1758,15 @@ def create_assessment_session(
                 topic_id=resolved_topic_id,
                 concept_id=resolved_concept_id,
                 language_slug=language_slug,
-                limit=req.question_count,
+                limit=effective_question_count,
             )
             use_mixed_for_curriculum = bool(
                 (req.subtopic_slug or req.topic_slug)
-                and req.question_count in (5, 10)
+                and effective_question_count >= 5
                 and req.allow_ai_fallback
                 and language_slug in ("python", "cpp", "java")
                 and (
-                    len(canonical_rows) < req.question_count
+                    len(canonical_rows) < effective_question_count
                     or resolved_difficulty != "beginner"
                     or req.subtopic_slug is not None
                 )
@@ -1530,7 +1782,7 @@ def create_assessment_session(
                         topic_title=target_label,
                         language_slug=language_slug,
                         difficulty_level=resolved_difficulty,
-                        question_count=req.question_count,
+                        question_count=effective_question_count,
                         llm_provider=llm_provider,
                     )
                     for idx, (cand, prov) in enumerate(mixed_items):
@@ -1841,6 +2093,10 @@ def submit_assessment_answer(
     item_diff = item_prov.get("difficulty_level") or session_row.difficulty_level
     if item_diff not in ("beginner", "intermediate", "advanced"):
         item_diff = session_row.difficulty_level
+    ev_topic_id = item.topic_id or session_row.topic_id
+    ev_subtopic_id = item.subtopic_id or session_row.subtopic_id
+    ev_concept_id = item.concept_id or session_row.concept_id
+    ev_lang = item.language_slug or session_row.language_slug
     _, ev_resp = record_learning_event(
         db,
         LearningEventCreate(
@@ -1848,10 +2104,10 @@ def submit_assessment_answer(
             idempotency_key=f"assessment:{attempt.id}",
             source_module="assessments",
             evidence_origin="direct_attempt",
-            topic_id=item.topic_id,
-            subtopic_id=item.subtopic_id,
-            concept_id=item.concept_id,
-            language_slug=item.language_slug,
+            topic_id=ev_topic_id,
+            subtopic_id=ev_subtopic_id,
+            concept_id=ev_concept_id,
+            language_slug=ev_lang,
             content_item_id=item.content_item_id,
             content_version_id=item.content_version_id,
             session_id=session_row.id,
@@ -1864,6 +2120,7 @@ def submit_assessment_answer(
                 "question_subtype": "output_prediction" if item.item_type == "output_prediction" else "conceptual",
                 "item_id": item.id,
                 "is_correct": is_correct,
+                "score_ratio": 1.0 if is_correct else 0.0,
                 "source_type": item.source_type,
             },
         ),

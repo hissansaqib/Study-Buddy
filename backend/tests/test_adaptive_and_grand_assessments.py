@@ -239,7 +239,7 @@ class AdaptiveAndGrandAssessmentsTests(unittest.TestCase):
 
     def test_01_grand_language_quiz_per_question_subtopic_attribution_and_mastery_updates(self) -> None:
         with self.Session() as db:
-            # Invalid question count (e.g., 5) rejected for language_grand
+            # Invalid question count (e.g., 4) rejected for language_grand
             with self.assertRaises(AssessmentValidationError):
                 create_assessment_session(
                     db,
@@ -248,7 +248,7 @@ class AdaptiveAndGrandAssessmentsTests(unittest.TestCase):
                         mode="mcq",
                         assessment_scope="language_grand",
                         language_slug="python",
-                        question_count=5,
+                        question_count=4,
                     ),
                     llm_provider=_PromptAwareGrandQuizProvider(),
                 )
@@ -266,7 +266,7 @@ class AdaptiveAndGrandAssessmentsTests(unittest.TestCase):
                 ),
                 llm_provider=provider,
             )
-            self.assertEqual(len(provider.calls), 3)  # 3 clean 5-question batches
+            self.assertEqual(len(provider.calls), 8)  # 7x2 + 1x1 micro-batches for 15 Qs
             self.assertEqual(detail.session.assessment_scope, "language_grand")
             self.assertEqual(detail.session.language_slug, "python")
             self.assertEqual(detail.session.difficulty_level, "beginner")

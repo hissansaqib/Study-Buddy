@@ -203,14 +203,16 @@ class CurriculumCatalogAndMigration0014Tests(unittest.TestCase):
             student_id = db.execute(text("SELECT id FROM students LIMIT 1")).scalar_one()
             with transaction_scope(db):
                 db.execute(text("DELETE FROM subtopic_mastery_records"))
-                db.add(
-                    TopicConversation(
-                        student_id=student_id,
-                        subtopic_id=sub.id,
-                        title="Subtopic chat",
-                        custom_topic_title="Subtopic",
-                        language_slug="python",
-                    )
+                db.execute(
+                    text(
+                        "INSERT INTO topic_conversations "
+                        "(id, student_id, subtopic_id, title, custom_topic_title, language_slug, "
+                        "detected_concept_slugs_json, custom_concept_labels_json, resolved_prerequisites_json, "
+                        "created_at, updated_at) "
+                        "VALUES (:id, :sid, :sub_id, 'Subtopic chat', 'Subtopic', 'python', '[]', '[]', '[]', "
+                        "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ),
+                    {"id": "0014-guard-conv", "sid": student_id, "sub_id": sub.id},
                 )
         self.engine.dispose()
         with self.assertRaises(RuntimeError) as ctx2:

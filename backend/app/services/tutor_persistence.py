@@ -1,16 +1,18 @@
 import json
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import and_, delete, exists, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import transaction_scope
 from app.models.ai_tutor import (
+    ConversationTag,
+    GENERAL_CATEGORIES,
     GeneratedLecture,
     TopicConversation,
     TopicConversationSummary,
     TopicMessage,
 )
 from app.models.assessment import AssessmentSession
-from app.models.curriculum import Concept, Topic
+from app.models.curriculum import Concept, Subtopic, Topic, TopicConcept
 from app.models.student import Student, utc_now
 from app.schemas.ai import AIProvenance
 
@@ -132,6 +134,7 @@ def create_conversation(
     subtopic_id: str | None = None,
     custom_topic_title: str | None = None,
     language_slug: str | None = None,
+    general_category: str | None = None,
     confirmed_concept_slugs: list[str] | None = None,
     custom_concept_labels: list[str] | None = None,
 ) -> TopicConversation:
@@ -140,6 +143,8 @@ def create_conversation(
     if topic_id is None and cleaned_custom_topic is None:
         raise TutorValidationError("Either topic_id or a non-empty custom_topic_title is required.")
     normalized_lang = _normalize_language_slug(language_slug)
+    if general_category is not None and general_category not in GENERAL_CATEGORIES:
+        raise TutorValidationError("Invalid general_category.")
 
     _require_student(db, student_id)
     if topic_id is not None:
@@ -155,6 +160,7 @@ def create_conversation(
         title=cleaned_title,
         custom_topic_title=cleaned_custom_topic,
         language_slug=normalized_lang,
+        general_category=general_category,
         detected_concept_slugs_json=concepts_json,
         custom_concept_labels_json=custom_labels_json,
     )
@@ -162,6 +168,75 @@ def create_conversation(
         db.add(conv)
         db.flush()
     return conv
+
+
+def upsert_conversation_tag(
+    db: Session,
+    *,
+    conversation_id: str,
+    language_slug: str | None = None,
+    topic_id: str | None = None,
+    subtopic_id: str | None = None,
+    concept_id: str | None = None,
+    confidence: float = 1.0,
+    source: str = "auto",
+) -> ConversationTag:
+    """Insert or update a ConversationTag row inside caller's transaction, handling SQLite NULLs cleanly."""
+    normalized_lang = _normalize_language_slug(language_slug)
+    clamped_conf = max(0.0, min(1.0, float(confidence)))
+    if source not in ("auto", "manual", "prerequisite"):
+        source = "auto"
+
+    existing = db.execute(
+        select(ConversationTag).where(
+            ConversationTag.conversation_id == conversation_id,
+            ConversationTag.topic_id == topic_id if topic_id is not None else ConversationTag.topic_id.is_(None),
+            ConversationTag.subtopic_id == subtopic_id
+            if subtopic_id is not None
+            else ConversationTag.subtopic_id.is_(None),
+        )
+    ).scalar_one_or_none()
+
+    if existing is not None:
+        if normalized_lang is not None:
+            existing.language_slug = normalized_lang
+        if concept_id is not None:
+            existing.concept_id = concept_id
+        if clamped_conf > existing.confidence:
+            existing.confidence = clamped_conf
+        if source != "auto":
+            existing.source = source
+        db.flush()
+        return existing
+
+    tag = ConversationTag(
+        conversation_id=conversation_id,
+        language_slug=normalized_lang,
+        topic_id=topic_id,
+        subtopic_id=subtopic_id,
+        concept_id=concept_id,
+        confidence=clamped_conf,
+        source=source,
+    )
+    db.add(tag)
+    db.flush()
+    return tag
+
+
+def list_tags_for_conversations(db: Session, conversation_ids: list[str]) -> dict[str, list[ConversationTag]]:
+    if not conversation_ids:
+        return {}
+    rows = list(
+        db.execute(
+            select(ConversationTag)
+            .where(ConversationTag.conversation_id.in_(conversation_ids))
+            .order_by(ConversationTag.confidence.desc(), ConversationTag.created_at.asc())
+        ).scalars()
+    )
+    grouped: dict[str, list[ConversationTag]] = {}
+    for r in rows:
+        grouped.setdefault(r.conversation_id, []).append(r)
+    return grouped
 
 
 def get_conversation(db: Session, *, student_id: str, conversation_id: str) -> TopicConversation:
@@ -215,18 +290,73 @@ def list_conversations(
     topic_id: str | None = None,
     subtopic_id: str | None = None,
     language_slug: str | None = None,
+    concept_id: str | None = None,
+    general_category: str | None = None,
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[TopicConversation]:
     stmt = select(TopicConversation).where(TopicConversation.student_id == student_id)
     if topic_id is not None:
-        stmt = stmt.where(TopicConversation.topic_id == topic_id)
+        stmt = stmt.where(
+            or_(
+                TopicConversation.topic_id == topic_id,
+                exists(
+                    select(1).where(
+                        ConversationTag.conversation_id == TopicConversation.id,
+                        ConversationTag.topic_id == topic_id,
+                    )
+                ),
+            )
+        )
     if subtopic_id is not None:
-        stmt = stmt.where(TopicConversation.subtopic_id == subtopic_id)
+        stmt = stmt.where(
+            or_(
+                TopicConversation.subtopic_id == subtopic_id,
+                exists(
+                    select(1).where(
+                        ConversationTag.conversation_id == TopicConversation.id,
+                        ConversationTag.subtopic_id == subtopic_id,
+                    )
+                ),
+            )
+        )
     if language_slug is not None:
         normalized_lang = _normalize_language_slug(language_slug)
-        stmt = stmt.where(TopicConversation.language_slug == normalized_lang)
+        stmt = stmt.where(
+            or_(
+                TopicConversation.language_slug == normalized_lang,
+                exists(
+                    select(1).where(
+                        ConversationTag.conversation_id == TopicConversation.id,
+                        ConversationTag.language_slug == normalized_lang,
+                    )
+                ),
+            )
+        )
+    if concept_id is not None:
+        concept_topic_ids = select(TopicConcept.topic_id).where(TopicConcept.concept_id == concept_id)
+        concept_sub_ids = select(Subtopic.id).where(Subtopic.concept_id == concept_id)
+        stmt = stmt.where(
+            or_(
+                TopicConversation.topic_id.in_(concept_topic_ids),
+                TopicConversation.subtopic_id.in_(concept_sub_ids),
+                exists(
+                    select(1).where(
+                        ConversationTag.conversation_id == TopicConversation.id,
+                        or_(
+                            ConversationTag.concept_id == concept_id,
+                            ConversationTag.topic_id.in_(concept_topic_ids),
+                            ConversationTag.subtopic_id.in_(concept_sub_ids),
+                        ),
+                    )
+                ),
+            )
+        )
+    if general_category is not None:
+        if general_category not in GENERAL_CATEGORIES:
+            raise TutorValidationError("Invalid general_category.")
+        stmt = stmt.where(TopicConversation.general_category == general_category)
     if q is not None and q.strip():
         pattern = f"%{_escape_like(q.strip())}%"
         stmt = stmt.where(
@@ -316,6 +446,7 @@ def delete_conversation_records_in_tx(db: Session, conv: TopicConversation) -> N
         .where(AssessmentSession.conversation_id == conv.id)
         .values(conversation_id=None)
     )
+    db.execute(delete(ConversationTag).where(ConversationTag.conversation_id == conv.id))
     db.execute(delete(TopicMessage).where(TopicMessage.conversation_id == conv.id))
     db.execute(delete(TopicConversationSummary).where(TopicConversationSummary.conversation_id == conv.id))
     db.delete(conv)

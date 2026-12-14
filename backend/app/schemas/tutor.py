@@ -78,6 +78,21 @@ class ConversationConfirmConceptsRequest(BaseModel):
     concept_slugs: list[str] = Field(max_length=20)
 
 
+class ConversationTagResponse(BaseModel):
+    id: str
+    language_slug: str | None = None
+    topic_id: str | None = None
+    topic_slug: str | None = None
+    topic_title: str | None = None
+    subtopic_id: str | None = None
+    subtopic_slug: str | None = None
+    subtopic_title: str | None = None
+    concept_id: str | None = None
+    concept_slug: str | None = None
+    confidence: float = 1.0
+    source: str = "auto"
+
+
 class ConversationResponse(BaseModel):
     id: str
     topic_id: str | None = None
@@ -89,16 +104,18 @@ class ConversationResponse(BaseModel):
     pdf_document_id: str | None = None
     custom_topic_title: str | None = None
     language_slug: str | None = None
+    general_category: str | None = None
     title: str
     confirmed_concept_slugs: list[str] = Field(default_factory=list)
     suggested_concept_slugs: list[str] = Field(default_factory=list)
     custom_concept_labels: list[str] = Field(default_factory=list)
+    tags: list[ConversationTagResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
 
 class ChatMessageCreateRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=2000)
+    content: str = Field(min_length=1, max_length=16000)
     prerequisite_instruction: str | None = Field(default=None, max_length=600)
 
 
@@ -108,7 +125,7 @@ PrerequisiteResolveAction = Literal["teach_brief", "teach_detailed", "already_kn
 class PrerequisiteCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=16000)
     language_slug: Literal["python", "cpp", "java"] | None = None
     conversation_id: str | None = Field(default=None, max_length=36)
 

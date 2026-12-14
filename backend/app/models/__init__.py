@@ -14,6 +14,8 @@ from app.models.learning_profile import (
 )
 from app.models.pdf_document import PdfChunk, PdfDocument
 from app.models.ai_tutor import (
+    ConversationTag,
+    GENERAL_CATEGORIES,
     GeneratedLecture,
     TopicConversation,
     TopicConversationSummary,
@@ -49,4 +51,6 @@ __all__ = [
     "PdfDocument",
     "PdfChunk",
     "SubtopicMasteryRecord",
+    "ConversationTag",
+    "GENERAL_CATEGORIES",
 ]

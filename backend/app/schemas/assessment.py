@@ -28,7 +28,7 @@ class AssessmentSessionCreateRequest(BaseModel):
     custom_topic_title: str | None = Field(default=None, max_length=200)
     difficulty_mode: DifficultyMode = "adaptive"
     difficulty_level: DifficultyLevel | None = None
-    question_count: int = Field(default=5, ge=1, le=15)
+    question_count: int | None = Field(default=None, ge=1, le=15)
     allow_ai_fallback: bool = True
 
 

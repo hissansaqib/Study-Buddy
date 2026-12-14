@@ -160,8 +160,12 @@ class DynamicAssessmentsTests(unittest.TestCase):
 
     def test_01_mixed_mcq_5_and_10_splits_key_hiding_and_events(self) -> None:
         with self.Session() as db:
-            # 5-question quiz: 3 conceptual + 2 output_prediction
-            provider5 = _QueuedLLMProvider([_make_mixed_batch(3, 2, "B1")])
+            # 5-question quiz: 3 conceptual + 2 output_prediction across 2-question micro-batches
+            provider5 = _QueuedLLMProvider([
+                _make_mixed_batch(1, 1, "B1"),
+                _make_mixed_batch(1, 1, "B2"),
+                _make_mixed_batch(1, 0, "B3"),
+            ])
             detail5 = create_assessment_session(
                 db,
                 student_id=self.student_id,
@@ -207,10 +211,13 @@ class DynamicAssessmentsTests(unittest.TestCase):
             )
             self.assertTrue(all(e.language_slug == "python" for e in events))
 
-            # 10-question quiz: 7 conceptual + 3 output_prediction across 2 batches
+            # 10-question quiz: 7 conceptual + 3 output_prediction across 5 micro-batches
             provider10 = _QueuedLLMProvider([
-                _make_mixed_batch(3, 2, "Batch1"),
-                _make_mixed_batch(4, 1, "Batch2"),
+                _make_mixed_batch(1, 1, "Batch1"),
+                _make_mixed_batch(1, 1, "Batch2"),
+                _make_mixed_batch(1, 1, "Batch3"),
+                _make_mixed_batch(2, 0, "Batch4"),
+                _make_mixed_batch(2, 0, "Batch5"),
             ])
             detail10 = create_assessment_session(
                 db,
@@ -223,7 +230,7 @@ class DynamicAssessmentsTests(unittest.TestCase):
                 ),
                 llm_provider=provider10,
             )
-            self.assertEqual(provider10.calls, 2)
+            self.assertEqual(provider10.calls, 5)
             self.assertEqual(len(detail10.items), 10)
             subtypes10 = [it.question_subtype for it in detail10.items]
             self.assertEqual(subtypes10.count("conceptual"), 7)
@@ -231,8 +238,13 @@ class DynamicAssessmentsTests(unittest.TestCase):
 
     def test_02_mixed_mcq_retry_once_and_zero_writes_on_failure(self) -> None:
         with self.Session() as db:
-            # Malformed JSON on first try, valid on second try
-            retry_provider = _QueuedLLMProvider(["not json", _make_mixed_batch(3, 2, "Retry")])
+            # Malformed JSON on first try, valid micro-batches afterwards
+            retry_provider = _QueuedLLMProvider([
+                "not json",
+                _make_mixed_batch(1, 1, "Retry1"),
+                _make_mixed_batch(1, 1, "Retry2"),
+                _make_mixed_batch(1, 0, "Retry3"),
+            ])
             detail = create_assessment_session(
                 db,
                 student_id=self.student_id,
@@ -244,7 +256,7 @@ class DynamicAssessmentsTests(unittest.TestCase):
                 ),
                 llm_provider=retry_provider,
             )
-            self.assertEqual(retry_provider.calls, 2)
+            self.assertEqual(retry_provider.calls, 4)
             self.assertEqual(len(detail.items), 5)
 
             # Unmatched topic + offline Ollama -> clean AssessmentUnavailableError with zero new DB rows

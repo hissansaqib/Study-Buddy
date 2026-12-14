@@ -26,6 +26,7 @@ ACTIVITY_TABLES_TO_CLEAR: tuple[str, ...] = (
     "topic_messages",
     "topic_conversation_summaries",
     "generated_lectures",
+    "conversation_tags",
     "topic_conversations",
     "pdf_chunks_fts",
     "pdf_chunks",

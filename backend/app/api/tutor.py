@@ -10,11 +10,18 @@ from sqlalchemy.orm import Session
 from app.api.ai import get_llm_provider
 from app.config import settings
 from app.db.session import get_db, transaction_scope
-from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
+from app.models.ai_tutor import (
+    ConversationTag,
+    GENERAL_CATEGORIES,
+    GeneratedLecture,
+    TopicConversation,
+    TopicConversationSummary,
+    TopicMessage,
+)
 from app.models.curriculum import Concept, ProgrammingLanguage, Subtopic, Topic
 from app.models.learning_profile import RecurringMistakeRecord
 from app.models.pdf_document import PdfDocument
-from app.models.student import Student, utc_now
+from app.models.student import Student, StudentSettings, utc_now
 from app.repositories.student_repo import get_local_student
 from app.schemas.ai import AIProvenance, AITaskResponse
 from app.schemas.learning_event import LearningEventCreate
@@ -28,6 +35,7 @@ from app.schemas.tutor import (
     ConversationResponse,
     ConversationRevisionResponse,
     ConversationSummaryResponse,
+    ConversationTagResponse,
     GeneratedLectureResponse,
     LectureGenerateRequest,
     PrerequisiteCheckRequest,
@@ -52,7 +60,9 @@ from app.services.ai_context import (
     PDF_MAX_HISTORY_TURNS,
     assemble_ai_context,
     build_student_memory_prompt_block,
+    estimate_tokens_conservative,
     format_profile_context_for_prompt,
+    trim_chat_history_for_context,
 )
 from app.services.ai_diagnostics import log_ai_event
 from app.services.learning_event_service import record_learning_event
@@ -74,7 +84,12 @@ from app.services.pdf_service import (
     retrieve_pdf_chunks_for_query,
 )
 from app.services.prompt_templates import prompt_registry
-from app.services.topic_detection import detect_topic_and_concepts, generate_auto_title
+from app.services.topic_detection import (
+    ConversationClassificationContext,
+    detect_curriculum_matches,
+    detect_topic_and_concepts,
+    generate_auto_title,
+)
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
 from app.services.tutor_persistence import (
     TutorConflictError,
@@ -89,8 +104,10 @@ from app.services.tutor_persistence import (
     list_generated_lectures,
     list_messages,
     list_recent_messages,
+    list_tags_for_conversations,
     rename_conversation,
     save_generated_lecture,
+    upsert_conversation_tag,
 )
 
 router = APIRouter(prefix="/api/tutor", tags=["tutor"])
@@ -153,11 +170,57 @@ def _to_lecture_response(row: GeneratedLecture) -> GeneratedLectureResponse:
     )
 
 
+def _hydrate_tag_responses(db: Session, tags: list[ConversationTag]) -> list[ConversationTagResponse]:
+    if not tags:
+        return []
+    t_ids = {t.topic_id for t in tags if t.topic_id}
+    s_ids = {t.subtopic_id for t in tags if t.subtopic_id}
+    c_ids = {t.concept_id for t in tags if t.concept_id}
+    topic_map = (
+        {r.id: r for r in db.execute(select(Topic).where(Topic.id.in_(list(t_ids)))).scalars()}
+        if t_ids
+        else {}
+    )
+    sub_map = (
+        {r.id: r for r in db.execute(select(Subtopic).where(Subtopic.id.in_(list(s_ids)))).scalars()}
+        if s_ids
+        else {}
+    )
+    concept_map = (
+        {r.id: r for r in db.execute(select(Concept).where(Concept.id.in_(list(c_ids)))).scalars()}
+        if c_ids
+        else {}
+    )
+    out: list[ConversationTagResponse] = []
+    for tag in tags:
+        t_row = topic_map.get(tag.topic_id) if tag.topic_id else None
+        s_row = sub_map.get(tag.subtopic_id) if tag.subtopic_id else None
+        c_row = concept_map.get(tag.concept_id) if tag.concept_id else None
+        out.append(
+            ConversationTagResponse(
+                id=tag.id,
+                language_slug=tag.language_slug,
+                topic_id=tag.topic_id,
+                topic_slug=t_row.slug if t_row else None,
+                topic_title=t_row.title if t_row else None,
+                subtopic_id=tag.subtopic_id,
+                subtopic_slug=s_row.slug if s_row else None,
+                subtopic_title=s_row.title if s_row else None,
+                concept_id=tag.concept_id,
+                concept_slug=c_row.slug if c_row else None,
+                confidence=float(tag.confidence),
+                source=tag.source,
+            )
+        )
+    return out
+
+
 def _to_conversation_response(
     db: Session,
     row: TopicConversation,
     *,
     suggested_concept_slugs: list[str] | None = None,
+    preloaded_tags: list[ConversationTag] | None = None,
 ) -> ConversationResponse:
     topic_slug: str | None = None
     topic_title: str | None = None
@@ -173,6 +236,7 @@ def _to_conversation_response(
         ).one_or_none()
         if sub_row is not None:
             subtopic_slug, subtopic_title = sub_row[0], sub_row[1]
+    raw_tags = preloaded_tags if preloaded_tags is not None else list_tags_for_conversations(db, [row.id]).get(row.id, [])
     return ConversationResponse(
         id=row.id,
         topic_id=row.topic_id,
@@ -184,10 +248,12 @@ def _to_conversation_response(
         pdf_document_id=row.pdf_document_id,
         custom_topic_title=row.custom_topic_title,
         language_slug=row.language_slug,
+        general_category=row.general_category,
         title=row.title,
         confirmed_concept_slugs=_parse_json_list(row.detected_concept_slugs_json),
         suggested_concept_slugs=suggested_concept_slugs or [],
         custom_concept_labels=_parse_json_list(row.custom_concept_labels_json),
+        tags=_hydrate_tag_responses(db, raw_tags),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -483,6 +549,8 @@ def get_saved_lectures(
 def get_conversations(
     topic_slug: Annotated[str | None, Query()] = None,
     subtopic_slug: Annotated[str | None, Query()] = None,
+    concept_slug: Annotated[str | None, Query()] = None,
+    general_category: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     language_slug: Annotated[Literal["python", "cpp", "java"] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -501,17 +569,29 @@ def get_conversations(
         subtopic_id = db.execute(sub_stmt.limit(1)).scalar_one_or_none()
         if subtopic_id is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active subtopic not found.")
+    concept_id: str | None = None
+    if concept_slug is not None:
+        concept_id = db.execute(
+            select(Concept.id).where(Concept.slug == concept_slug, Concept.is_active.is_(True))
+        ).scalar_one_or_none()
+        if concept_id is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active concept not found.")
+    if general_category is not None and general_category not in GENERAL_CATEGORIES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid general_category.")
     rows = list_conversations(
         db,
         student_id=student.id,
         topic_id=topic_id,
         subtopic_id=subtopic_id,
         language_slug=language_slug,
+        concept_id=concept_id,
+        general_category=general_category,
         q=q,
         limit=limit,
         offset=offset,
     )
-    return [_to_conversation_response(db, r) for r in rows]
+    tags_by_conv = list_tags_for_conversations(db, [r.id for r in rows])
+    return [_to_conversation_response(db, r, preloaded_tags=tags_by_conv.get(r.id, [])) for r in rows]
 
 
 @router.post("/conversations", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
@@ -528,8 +608,10 @@ def post_conversation(
     topic_id: str | None = None
     subtopic_id: str | None = None
     effective_lang: str | None = payload.language_slug
+    general_category: str | None = None
     suggested_concepts: list[str] = []
     custom_labels: list[str] = list(payload.custom_concept_labels)
+    detection = None
 
     if payload.topic_slug is not None:
         topic = _require_active_topic(db, payload.topic_slug)
@@ -550,17 +632,27 @@ def post_conversation(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Provide topic_slug, custom_topic_title, or prompt to start a conversation.",
             )
+        preferred_lang = db.execute(
+            select(StudentSettings.preferred_language).where(StudentSettings.student_id == student.id)
+        ).scalar_one_or_none()
         detection = detect_topic_and_concepts(
             db,
             query=query_text,
             language_slug=effective_lang,
+            preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
             provider=provider if payload.use_ai_detection else None,
             use_ai=payload.use_ai_detection,
         )
         topic_id = detection.matched_topic_id
         subtopic_id = detection.matched_subtopic_id
         cleaned_custom = None if topic_id is not None else (cleaned_custom or detection.custom_topic_title)
-        effective_lang = effective_lang or detection.language_slug
+        if topic_id is not None:
+            effective_lang = detection.language_slug or effective_lang
+        else:
+            from app.services.topic_detection import infer_language_slug
+            inferred_explicit = infer_language_slug(query_text, explicit_language=payload.language_slug)
+            effective_lang = inferred_explicit
+        general_category = detection.general_category if topic_id is None else None
         suggested_concepts = list(detection.suggested_concept_slugs)
         if not custom_labels:
             custom_labels = list(detection.custom_concept_labels)
@@ -578,9 +670,34 @@ def post_conversation(
             title=resolved_title,
             custom_topic_title=cleaned_custom,
             language_slug=effective_lang,
+            general_category=general_category,
             confirmed_concept_slugs=effective_confirmed,
             custom_concept_labels=custom_labels,
         )
+        if detection is not None and detection.matched_subtopics:
+            with transaction_scope(db):
+                for m in detection.matched_subtopics:
+                    upsert_conversation_tag(
+                        db,
+                        conversation_id=conv.id,
+                        language_slug=m.language_slug or effective_lang,
+                        topic_id=m.topic_id,
+                        subtopic_id=m.subtopic_id,
+                        concept_id=m.concept_id,
+                        confidence=m.confidence_value,
+                        source="auto",
+                    )
+        elif topic_id is not None:
+            with transaction_scope(db):
+                upsert_conversation_tag(
+                    db,
+                    conversation_id=conv.id,
+                    language_slug=effective_lang,
+                    topic_id=topic_id,
+                    subtopic_id=subtopic_id,
+                    confidence=1.0,
+                    source="auto",
+                )
     except TutorNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except TutorValidationError as exc:
@@ -727,6 +844,18 @@ def post_conversation_message(
         ConversationTurn(role=r.role, content=r.content, created_at=r.created_at.isoformat())
         for r in prior_rows
     ]
+    # Trim oldest turns if latest message is long (e.g. up to 16k chars) under num_ctx=8192
+    msg_budget = max(0, (settings.ollama_num_ctx - 1024) - estimate_tokens_conservative(cleaned_msg) - 400)
+    kept_turns: list[ConversationTurn] = []
+    used_toks = 0
+    for t in reversed(turns):
+        cost = estimate_tokens_conservative(t.content) + 8
+        if used_toks + cost > msg_budget:
+            break
+        kept_turns.append(t)
+        used_toks += cost
+    kept_turns.reverse()
+    turns = kept_turns
     confirmed_concepts = _parse_json_list(conv.detected_concept_slugs_json)
     custom_labels = _parse_json_list(conv.custom_concept_labels_json)
     ctx = assemble_ai_context(
@@ -828,27 +957,52 @@ def _run_silent_background_detection(
     db: Session,
     conv: TopicConversation,
     message_text: str,
+    *,
+    preferred_language: str | None = None,
 ):
-    """Silently detect language and concept tags for a conversation without fabricating mastery."""
+    """Silently detect language, curriculum subtopics (max 2), and general_category without fabricating mastery."""
     try:
-        detection = detect_topic_and_concepts(
+        detection = detect_curriculum_matches(
             db,
             query=message_text,
             language_slug=conv.language_slug,
-            use_ai=False,
+            preferred_language=preferred_language,
+            conversation_context=ConversationClassificationContext(
+                language_slug=conv.language_slug,
+                topic_id=conv.topic_id,
+                subtopic_id=conv.subtopic_id,
+            ),
         )
     except ValueError:
         return None
 
-    if conv.language_slug is None and detection.language_slug in ("python", "cpp", "java"):
-        conv.language_slug = detection.language_slug
+    if detection.language_slug in ("python", "cpp", "java"):
+        if conv.language_slug is None or (
+            conv.topic_id is None and detection.matched_topic_id is not None
+        ):
+            conv.language_slug = detection.language_slug
     if conv.pdf_document_id is None:
         if conv.topic_id is None and detection.matched_topic_id is not None:
             conv.topic_id = detection.matched_topic_id
+            conv.general_category = None
         if detection.matched_subtopic_id is not None and (
             conv.topic_id is None or conv.topic_id == detection.matched_topic_id
         ):
             conv.subtopic_id = detection.matched_subtopic_id
+        if conv.topic_id is None and detection.general_category is not None:
+            conv.general_category = detection.general_category
+
+        for m in detection.matched_subtopics:
+            upsert_conversation_tag(
+                db,
+                conversation_id=conv.id,
+                language_slug=m.language_slug or conv.language_slug,
+                topic_id=m.topic_id,
+                subtopic_id=m.subtopic_id,
+                concept_id=m.concept_id,
+                confidence=m.confidence_value,
+                source="auto",
+            )
 
     existing_slugs = _parse_json_list(conv.detected_concept_slugs_json)
     seen_slugs = set(existing_slugs)
@@ -918,18 +1072,27 @@ def post_conversation_message_stream(
         ) from exc
 
     try:
+        preferred_lang = db.execute(
+            select(StudentSettings.preferred_language).where(StudentSettings.student_id == student.id)
+        ).scalar_one_or_none()
+        # Persist the user's message first and silently update topic/concept/conversation_tags.
+        user_msg = TopicMessage(conversation_id=conv.id, role="user", content=cleaned_msg, provenance_json=None)
+        with transaction_scope(db):
+            db.add(user_msg)
+            bg_detection = _run_silent_background_detection(
+                db,
+                conv,
+                cleaned_msg,
+                preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
+            )
+            conv.updated_at = utc_now()
+            db.flush()
+
         topic = (
             db.execute(select(Topic).where(Topic.id == conv.topic_id)).scalar_one_or_none()
             if conv.topic_id is not None
             else None
         )
-        # Persist the user's message first and silently update topic/concept tags.
-        user_msg = TopicMessage(conversation_id=conv.id, role="user", content=cleaned_msg, provenance_json=None)
-        with transaction_scope(db):
-            db.add(user_msg)
-            bg_detection = _run_silent_background_detection(db, conv, cleaned_msg)
-            conv.updated_at = utc_now()
-            db.flush()
 
         stream_history_limit = PDF_MAX_HISTORY_TURNS if conv.pdf_document_id is not None else 16
         recent_rows = list_recent_messages(
@@ -1014,12 +1177,19 @@ def post_conversation_message_stream(
             )
             if cleaned_prereq_instruction:
                 system_prompt = f"{system_prompt}\n\n{cleaned_prereq_instruction}"
-        chat_messages: list[LLMChatMessage] = [LLMChatMessage(role="system", content=system_prompt)]
-        for row in recent_rows:
+        prior_history: list[LLMChatMessage] = []
+        for row in recent_rows[:-1]:
             role: Literal["user", "assistant"] = "assistant" if row.role == "assistant" else "user"
-            chat_messages.append(LLMChatMessage(role=role, content=row.content))
+            prior_history.append(LLMChatMessage(role=role, content=row.content))
+        latest_msg = LLMChatMessage(role="user", content=cleaned_msg)
+        chat_messages = trim_chat_history_for_context(
+            system_prompt,
+            prior_history,
+            latest_msg,
+            num_ctx=settings.ollama_num_ctx,
+        )
 
-        chat_req = LLMChatRequest(messages=chat_messages)
+        chat_req = LLMChatRequest(messages=chat_messages, num_ctx=settings.ollama_num_ctx)
         topic_slug_for_prov = topic.slug if topic else None
         conv_id = conv.id
     except BaseException:
@@ -1074,31 +1244,53 @@ def post_conversation_message_stream(
 
             if (
                 conv.pdf_document_id is None
-                and conv.subtopic_id is not None
-                and conv.language_slug in ("python", "cpp", "java")
                 and len(cleaned_msg) >= 12
                 and len(full_text) >= 120
             ):
-                record_learning_event(
-                    db,
-                    LearningEventCreate(
-                        event_type="tutor.subtopic.studied",
-                        idempotency_key=f"tutor-subtopic-studied-{asst_msg.id}",
-                        source_module="tutor",
-                        evidence_origin="system_derived",
-                        topic_id=conv.topic_id,
-                        subtopic_id=conv.subtopic_id,
-                        language_slug=conv.language_slug,
-                        session_id=conv.id,
-                        outcome_status="studied",
-                        details={
-                            "conversation_id": conv.id,
-                            "message_id": asst_msg.id,
-                            "user_chars": len(cleaned_msg),
-                            "assistant_chars": len(full_text),
-                        },
-                    ),
-                )
+                study_targets: list[tuple[str | None, str, str]] = []
+                if bg_detection is not None and bg_detection.matched_subtopics:
+                    for m in bg_detection.matched_subtopics[:2]:
+                        t_lang = m.language_slug or conv.language_slug
+                        if m.subtopic_id and t_lang in ("python", "cpp", "java"):
+                            study_targets.append((m.topic_id, m.subtopic_id, t_lang))
+                elif conv.subtopic_id is not None and conv.language_slug in ("python", "cpp", "java"):
+                    study_targets.append((conv.topic_id, conv.subtopic_id, conv.language_slug))
+                elif conv.topic_id is not None and conv.language_slug in ("python", "cpp", "java"):
+                    intro_sub_id = db.execute(
+                        select(Subtopic.id)
+                        .where(Subtopic.topic_id == conv.topic_id, Subtopic.is_active.is_(True))
+                        .order_by(Subtopic.sort_order.asc(), Subtopic.slug.asc())
+                        .limit(1)
+                    ).scalar_one_or_none()
+                    if intro_sub_id is not None:
+                        study_targets.append((conv.topic_id, intro_sub_id, conv.language_slug))
+
+                for target_topic_id, target_sub_id, target_lang in study_targets:
+                    idemp = (
+                        f"tutor-subtopic-studied-{asst_msg.id}"
+                        if len(study_targets) == 1
+                        else f"tutor-subtopic-studied-{asst_msg.id}-{target_sub_id}"
+                    )
+                    record_learning_event(
+                        db,
+                        LearningEventCreate(
+                            event_type="tutor.subtopic.studied",
+                            idempotency_key=idemp,
+                            source_module="tutor",
+                            evidence_origin="system_derived",
+                            topic_id=target_topic_id,
+                            subtopic_id=target_sub_id,
+                            language_slug=target_lang,
+                            session_id=conv.id,
+                            outcome_status="studied",
+                            details={
+                                "conversation_id": conv.id,
+                                "message_id": asst_msg.id,
+                                "user_chars": len(cleaned_msg),
+                                "assistant_chars": len(full_text),
+                            },
+                        ),
+                    )
 
             log_ai_event(
                 event="ai.tutor_stream_completed",
@@ -1154,6 +1346,17 @@ def post_conversation_summary(
         ConversationTurn(role=r.role, content=r.content, created_at=r.created_at.isoformat())
         for r in prior_rows
     ]
+    summary_budget = max(0, settings.ollama_num_ctx - 1024 - 400)
+    kept_summary_turns: list[ConversationTurn] = []
+    used_summary_toks = 0
+    for t in reversed(turns):
+        cost = estimate_tokens_conservative(t.content) + 8
+        if used_summary_toks + cost > summary_budget:
+            break
+        kept_summary_turns.append(t)
+        used_summary_toks += cost
+    kept_summary_turns.reverse()
+    turns = kept_summary_turns
     ctx = assemble_ai_context(
         db,
         context_type="summary_revision",

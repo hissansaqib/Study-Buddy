@@ -1,4 +1,6 @@
 import json
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -645,3 +647,34 @@ def build_student_memory_prompt_block(
     if len(combined) > 1100:
         combined = combined[:1097].rstrip() + "..."
     return combined
+
+
+def estimate_tokens_conservative(text: str, *, chars_per_token: float = 3.2) -> int:
+    if not text:
+        return 0
+    return math.ceil(len(text) / chars_per_token)
+
+
+def trim_chat_history_for_context(
+    system_prompt: str,
+    history_messages: Sequence,
+    latest_user_message,
+    *,
+    num_ctx: int = 8192,
+    chars_per_token: float = 3.2,
+    reserved_output_tokens: int = 1024,
+) -> list:
+    """Preserve system_prompt + full latest_user_message (up to 16k chars), trimming oldest history to fit num_ctx."""
+    from app.services.llm_provider import LLMChatMessage
+
+    budget = max(0, (num_ctx - reserved_output_tokens) - estimate_tokens_conservative(system_prompt, chars_per_token=chars_per_token) - estimate_tokens_conservative(latest_user_message.content, chars_per_token=chars_per_token))
+    kept_reversed: list = []
+    used = 0
+    for msg in reversed(history_messages):
+        cost = estimate_tokens_conservative(msg.content, chars_per_token=chars_per_token) + 8
+        if used + cost > budget:
+            break
+        kept_reversed.append(msg)
+        used += cost
+    kept_reversed.reverse()
+    return [LLMChatMessage(role="system", content=system_prompt), *kept_reversed, latest_user_message]

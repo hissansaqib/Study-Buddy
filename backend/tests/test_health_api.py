@@ -56,6 +56,7 @@ class HealthApiTests(unittest.TestCase):
         self.assertTrue(res.schema_ready)
         self.assertEqual(res.current_migration_revision, self.expected_head)
         self.assertEqual(res.expected_migration_revision, self.expected_head)
+        self.assertEqual(self.expected_head, "0015_conversation_tags_and_categories")
 
         # Sanitization: no raw filesystem path exposed
         raw_json = res.model_dump_json()

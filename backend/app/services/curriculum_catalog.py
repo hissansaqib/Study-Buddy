@@ -136,7 +136,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         stage="foundations",
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
-        keywords=("python variables", "dynamic typing", "int", "float", "str", "f-string", "pep 8"),
+        keywords=("python variables", "variables", "data types", "types", "dynamic typing", "int", "float", "str", "f-string", "pep 8"),
         subtopics=(
             SubtopicSpec(
                 "py-interpreter-execution-model",
@@ -236,7 +236,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("python-control-flow", "mandatory"),),
-        keywords=("python loops", "for", "while", "range", "enumerate", "zip", "break", "continue"),
+        keywords=("python loops", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "for", "while", "range", "enumerate", "zip", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "py-for-loops-range",
@@ -290,7 +290,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=4,
         concept_slugs=("concept-functions-and-recursion",),
         prerequisites=(PrerequisiteSpec("python-loops", "mandatory"),),
-        keywords=("python def", "return", "args", "kwargs", "legb", "closure", "lambda", "recursion"),
+        keywords=("python def", "functions", "function", "def", "return", "args", "kwargs", "legb", "closure", "lambda", "recursion", "recursive"),
         subtopics=(
             SubtopicSpec(
                 "py-defining-functions-return",
@@ -344,7 +344,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=5,
         concept_slugs=("concept-collections-and-strings",),
         prerequisites=(PrerequisiteSpec("python-loops", "mandatory"),),
-        keywords=("python list", "dict", "set", "tuple", "slicing", "mutability"),
+        keywords=("python list", "arrays", "array", "strings", "string", "dict", "set", "tuple", "slicing", "mutability"),
         subtopics=(
             SubtopicSpec(
                 "py-strings-slicing",
@@ -447,7 +447,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-functions", "mandatory"),
             PrerequisiteSpec("python-data-structures", "mandatory"),
         ),
-        keywords=("try", "except", "finally", "raise", "with open", "modules", "venv"),
+        keywords=("try", "except", "finally", "raise", "with open", "modules", "venv", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
         subtopics=(
             SubtopicSpec(
                 "py-try-except-else-finally",
@@ -496,7 +496,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-functions", "mandatory"),
             PrerequisiteSpec("python-error-handling", "mandatory"),
         ),
-        keywords=("python class", "__init__", "@property", "super()", "mro", "abc", "dataclass"),
+        keywords=("python class", "oop", "object oriented", "object-oriented", "classes", "objects", "inheritance", "polymorphism", "encapsulation", "__init__", "@property", "super()", "mro", "abc", "dataclass"),
         subtopics=(
             SubtopicSpec(
                 "py-classes-objects-init",
@@ -553,7 +553,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-functions", "mandatory"),
             PrerequisiteSpec("python-data-structures", "mandatory"),
         ),
-        keywords=("big-o", "binary search", "mergesort", "quicksort", "two pointers", "sliding window"),
+        keywords=("big-o", "binary search", "mergesort", "quicksort", "two pointers", "sliding window", "sorting", "searching", "time complexity"),
         subtopics=(
             SubtopicSpec(
                 "py-big-o-complexity",
@@ -602,7 +602,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-oop", "mandatory"),
             PrerequisiteSpec("python-algorithms", "mandatory"),
         ),
-        keywords=("deque", "linked list", "bst", "heapq", "bfs", "dfs", "graph"),
+        keywords=("data structures", "data structure", "dsa", "deque", "linked list", "trees", "tree", "bst", "heapq", "bfs", "dfs", "graph", "graphs", "stack", "stacks", "queue", "queues"),
         subtopics=(
             SubtopicSpec(
                 "py-stacks-queues-deque",
@@ -701,7 +701,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=12,
         concept_slugs=("concept-concurrency",),
         prerequisites=(PrerequisiteSpec("python-advanced", "mandatory"),),
-        keywords=("gil", "threading", "multiprocessing", "asyncio", "async await", "unittest", "pytest"),
+        keywords=("gil", "threading", "multiprocessing", "asyncio", "async await", "unittest", "pytest", "concurrency", "threads", "multithreading", "async"),
         subtopics=(
             SubtopicSpec(
                 "py-threading-multiprocessing-gil",
@@ -742,7 +742,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
         prerequisites=(PrerequisiteSpec("problem-decomposition", "advisory"),),
-        keywords=("c++ types", "sizeof", "const", "constexpr", "static_cast", "cin", "cout"),
+        keywords=("c++ types", "variables", "data types", "types", "sizeof", "const", "constexpr", "static_cast", "cin", "cout"),
         subtopics=(
             SubtopicSpec(
                 "cpp-preprocessing-compilation-linking",
@@ -834,7 +834,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("cpp-control-flow", "mandatory"),),
-        keywords=("c++ for", "while", "do-while", "range-based for", "break", "continue"),
+        keywords=("c++ for", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "do while", "while", "do-while", "range-based for", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "cpp-for-loops",
@@ -888,7 +888,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=4,
         concept_slugs=("concept-functions-and-recursion",),
         prerequisites=(PrerequisiteSpec("cpp-loops", "mandatory"),),
-        keywords=("c++ function", "prototype", "pass by reference", "overloading", "inline", "recursion"),
+        keywords=("c++ function", "functions", "function", "prototype", "pass by reference", "overloading", "inline", "recursion", "recursive"),
         subtopics=(
             SubtopicSpec(
                 "cpp-declarations-definitions-prototypes",
@@ -942,7 +942,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=5,
         concept_slugs=("concept-collections-and-strings",),
         prerequisites=(PrerequisiteSpec("cpp-loops", "mandatory"),),
-        keywords=("c++ array", "2d array", "std::string", "std::vector", "c-string"),
+        keywords=("c++ array", "arrays", "array", "strings", "string", "2d array", "std::string", "std::vector", "c-string"),
         subtopics=(
             SubtopicSpec(
                 "cpp-fixed-arrays-memory",
@@ -991,7 +991,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-functions", "mandatory"),
             PrerequisiteSpec("cpp-arrays-strings", "mandatory"),
         ),
-        keywords=("pointer", "nullptr", "dereference", "new", "delete", "dangling pointer", "heap"),
+        keywords=("pointer", "pointers", "memory", "heap", "stack vs heap", "dynamic memory", "nullptr", "dereference", "new", "delete", "dangling pointer"),
         subtopics=(
             SubtopicSpec(
                 "cpp-pointer-syntax-nullptr",
@@ -1040,7 +1040,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-functions", "mandatory"),
             PrerequisiteSpec("cpp-arrays-strings", "mandatory"),
         ),
-        keywords=("c++ class", "struct", "constructor", "initializer list", "destructor", "operator overloading"),
+        keywords=("c++ class", "oop", "object oriented", "object-oriented", "classes", "objects", "encapsulation", "struct", "constructor", "initializer list", "destructor", "operator overloading"),
         subtopics=(
             SubtopicSpec(
                 "cpp-struct-vs-class-access",
@@ -1089,7 +1089,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-oop-basics", "mandatory"),
             PrerequisiteSpec("cpp-pointers-and-memory", "mandatory"),
         ),
-        keywords=("virtual", "override", "vtable", "pure virtual", "abstract class", "object slicing"),
+        keywords=("virtual", "override", "vtable", "pure virtual", "abstract class", "object slicing", "inheritance", "polymorphism", "oop"),
         subtopics=(
             SubtopicSpec(
                 "cpp-single-multiple-inheritance",
@@ -1135,7 +1135,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=9,
         concept_slugs=("concept-error-handling-and-io",),
         prerequisites=(PrerequisiteSpec("cpp-oop-basics", "mandatory"),),
-        keywords=("template", "typename", "try", "catch", "throw", "ifstream", "ofstream"),
+        keywords=("template", "typename", "try", "catch", "throw", "ifstream", "ofstream", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
         subtopics=(
             SubtopicSpec(
                 "cpp-function-templates",
@@ -1184,7 +1184,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-templates-exceptions", "mandatory"),
             PrerequisiteSpec("cpp-arrays-strings", "mandatory"),
         ),
-        keywords=("stl", "std::map", "std::unordered_map", "std::set", "iterator", "<algorithm>", "lambda"),
+        keywords=("stl", "standard template library", "containers", "vector", "map", "set", "std::map", "std::unordered_map", "std::set", "iterator", "<algorithm>", "lambda"),
         subtopics=(
             SubtopicSpec(
                 "cpp-sequence-containers",
@@ -1233,7 +1233,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-pointers-and-memory", "mandatory"),
             PrerequisiteSpec("cpp-stl", "mandatory"),
         ),
-        keywords=("big-o", "two pointers", "linked list", "bst", "bfs", "dfs", "dijkstra"),
+        keywords=("data structures", "data structure", "dsa", "big-o", "two pointers", "linked list", "trees", "tree", "bst", "bfs", "dfs", "dijkstra", "graph", "graphs", "stack", "queue", "sorting", "searching", "binary search"),
         subtopics=(
             SubtopicSpec(
                 "cpp-big-o-recurrences",
@@ -1332,7 +1332,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=13,
         concept_slugs=("concept-concurrency",),
         prerequisites=(PrerequisiteSpec("cpp-modern-memory", "mandatory"),),
-        keywords=("std::thread", "std::mutex", "lock_guard", "std::atomic", "concepts", "ranges"),
+        keywords=("std::thread", "std::mutex", "lock_guard", "std::atomic", "concepts", "ranges", "concurrency", "threads", "multithreading", "mutex"),
         subtopics=(
             SubtopicSpec(
                 "cpp-thread-mutex-lock-guard",
@@ -1372,7 +1372,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
         prerequisites=(PrerequisiteSpec("problem-decomposition", "recommended"),),
-        keywords=("java jvm", "bytecode", "primitive", "final", "var", "Scanner", "System.out"),
+        keywords=("java jvm", "variables", "data types", "types", "bytecode", "primitive", "final", "var", "Scanner", "System.out"),
         subtopics=(
             SubtopicSpec(
                 "java-jdk-jre-jvm-bytecode",
@@ -1464,7 +1464,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("java-control-flow", "mandatory"),),
-        keywords=("java for", "while", "do-while", "for-each", "break", "continue"),
+        keywords=("java for", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "do while", "while", "do-while", "for-each", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "java-for-loops",
@@ -1518,7 +1518,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=4,
         concept_slugs=("concept-functions-and-recursion",),
         prerequisites=(PrerequisiteSpec("java-loops", "mandatory"),),
-        keywords=("java method", "pass by value", "overloading", "varargs", "static", "recursion"),
+        keywords=("java method", "methods", "functions", "pass by value", "overloading", "varargs", "static", "recursion", "recursive"),
         subtopics=(
             SubtopicSpec(
                 "java-method-signatures-return",
@@ -1572,7 +1572,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=5,
         concept_slugs=("concept-collections-and-strings",),
         prerequisites=(PrerequisiteSpec("java-loops", "mandatory"),),
-        keywords=("java array", "Arrays.sort", "String pool", "StringBuilder", "charAt"),
+        keywords=("java array", "arrays", "array", "strings", "string", "Arrays.sort", "String pool", "StringBuilder", "charAt"),
         subtopics=(
             SubtopicSpec(
                 "java-1d-2d-arrays-utility",
@@ -1621,7 +1621,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-methods-and-classes", "mandatory"),
             PrerequisiteSpec("java-arrays-strings", "mandatory"),
         ),
-        keywords=("java class", "constructor", "this()", "encapsulation", "enum", "record"),
+        keywords=("java class", "oop", "object oriented", "object-oriented", "classes", "objects", "constructor", "this()", "encapsulation", "enum", "record"),
         subtopics=(
             SubtopicSpec(
                 "java-classes-objects-heap",
@@ -1667,7 +1667,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=7,
         concept_slugs=("concept-object-oriented-programming",),
         prerequisites=(PrerequisiteSpec("java-oop-basics", "mandatory"),),
-        keywords=("extends", "super", "interface", "abstract", "polymorphism", "equals", "hashCode", "sealed"),
+        keywords=("extends", "super", "interface", "abstract", "polymorphism", "inheritance", "oop", "equals", "hashCode", "sealed"),
         subtopics=(
             SubtopicSpec(
                 "java-extends-super-overriding",
@@ -1721,7 +1721,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=8,
         concept_slugs=("concept-error-handling-and-io",),
         prerequisites=(PrerequisiteSpec("java-oop-basics", "mandatory"),),
-        keywords=("checked exception", "RuntimeException", "try-with-resources", "AutoCloseable", "java.nio.file"),
+        keywords=("checked exception", "RuntimeException", "try-with-resources", "AutoCloseable", "java.nio.file", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
         subtopics=(
             SubtopicSpec(
                 "java-checked-vs-unchecked",
@@ -1770,7 +1770,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-inheritance", "mandatory"),
             PrerequisiteSpec("java-arrays-strings", "mandatory"),
         ),
-        keywords=("generics", "ArrayList", "HashSet", "HashMap", "Comparable", "Comparator"),
+        keywords=("generics", "collections", "collection", "collections framework", "ArrayList", "HashSet", "HashMap", "Comparable", "Comparator"),
         subtopics=(
             SubtopicSpec(
                 "java-generics-wildcards",
@@ -1827,7 +1827,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-collections", "mandatory"),
             PrerequisiteSpec("java-methods-and-classes", "mandatory"),
         ),
-        keywords=("big-o", "binary search", "ArrayDeque", "PriorityQueue", "bst", "bfs", "dfs"),
+        keywords=("data structures", "data structure", "dsa", "big-o", "binary search", "ArrayDeque", "PriorityQueue", "linked list", "trees", "tree", "bst", "bfs", "dfs", "graph", "graphs", "stack", "queue", "sorting", "searching"),
         subtopics=(
             SubtopicSpec(
                 "java-big-o-complexity",
@@ -1881,7 +1881,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=11,
         concept_slugs=(),
         prerequisites=(PrerequisiteSpec("java-collections", "mandatory"),),
-        keywords=("lambda", "Optional", "Stream", "map", "filter", "reduce", "Collectors.groupingBy"),
+        keywords=("lambda", "Optional", "Stream", "streams", "stream", "stream api", "map", "filter", "reduce", "Collectors.groupingBy"),
         subtopics=(
             SubtopicSpec(
                 "java-functional-interfaces-lambdas",
@@ -1926,7 +1926,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-functional-streams", "mandatory"),
             PrerequisiteSpec("java-exceptions-io", "mandatory"),
         ),
-        keywords=("ExecutorService", "synchronized", "ReentrantLock", "virtual threads", "CompletableFuture", "jvm gc"),
+        keywords=("ExecutorService", "synchronized", "ReentrantLock", "virtual threads", "CompletableFuture", "jvm gc", "concurrency", "threads", "multithreading"),
         subtopics=(
             SubtopicSpec(
                 "java-threads-runnable-executor",

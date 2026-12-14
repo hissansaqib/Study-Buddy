@@ -1319,6 +1319,9 @@ def submit_challenge_solution(
         "visible_total": len(vis),
         "hidden_passed": hidden_passed,
         "hidden_total": len(hid),
+        "passed_tests": visible_passed + hidden_passed,
+        "total_tests": len(vis) + len(hid),
+        "score_ratio": 1.0 if all_passed else (round(partial_ratio, 4) if logic_review is not None else 0.0),
     }
     if error_category:
         details["error_category"] = error_category
@@ -1331,6 +1334,10 @@ def submit_challenge_solution(
         details["error_severity"] = logic_review.error_severity
         details["syntax_deduction_percent"] = logic_review.syntax_deduction_percent
 
+    ev_topic_id = item_row.topic_id or session_row.topic_id
+    ev_subtopic_id = item_row.subtopic_id or session_row.subtopic_id
+    ev_concept_id = item_row.concept_id or session_row.concept_id
+
     _, ev_resp = record_learning_event(
         db,
         LearningEventCreate(
@@ -1338,9 +1345,9 @@ def submit_challenge_solution(
             idempotency_key=f"challenge:{attempt.id}",
             source_module="assessments",
             evidence_origin=evidence_origin,  # type: ignore[arg-type]
-            topic_id=item_row.topic_id,
-            subtopic_id=item_row.subtopic_id,
-            concept_id=item_row.concept_id,
+            topic_id=ev_topic_id,
+            subtopic_id=ev_subtopic_id,
+            concept_id=ev_concept_id,
             language_slug=lang_slug,
             content_item_id=item_row.content_item_id,
             content_version_id=item_row.content_version_id,
@@ -1358,9 +1365,9 @@ def submit_challenge_solution(
                 idempotency_key=f"challenge-debug:{attempt.id}",
                 source_module="assessments",
                 evidence_origin="execution_result",
-                topic_id=item_row.topic_id,
-                subtopic_id=item_row.subtopic_id,
-                concept_id=item_row.concept_id,
+                topic_id=ev_topic_id,
+                subtopic_id=ev_subtopic_id,
+                concept_id=ev_concept_id,
                 language_slug=lang_slug,
                 content_item_id=item_row.content_item_id,
                 content_version_id=item_row.content_version_id,
@@ -1370,6 +1377,7 @@ def submit_challenge_solution(
                     "evaluation_method": "deterministic",
                     "difficulty_level": session_row.difficulty_level,
                     "challenge_attempt_id": attempt.id,
+                    "score_ratio": 1.0,
                 },
             ),
         )

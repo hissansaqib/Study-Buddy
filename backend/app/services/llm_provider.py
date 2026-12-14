@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Callable, Literal, Protocol
+from typing import Any, Callable, Literal, Protocol
 
 from app.config import settings
 
@@ -49,7 +49,8 @@ class LLMRequest:
     max_tokens: int | None = None
     model: str | None = None
     cancel_check: Callable[[], bool] | None = None
-    response_format: Literal["json"] | None = None
+    response_format: Literal["json"] | dict[str, Any] | None = None
+    timeout_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class LLMChatRequest:
     num_ctx: int | None = None
     temperature: float = 0.4
     cancel_check: Callable[[], bool] | None = None
+    response_format: Literal["json"] | dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -176,6 +178,12 @@ class OllamaProvider:
         if request.cancel_check is not None and request.cancel_check():
             raise LLMCancelledError("Local AI request was cancelled.")
 
+        timeout = request.timeout_seconds if request.timeout_seconds is not None else self.timeout_seconds
+        if not (MIN_TIMEOUT_SECONDS <= timeout <= MAX_TIMEOUT_SECONDS):
+            raise ValueError(
+                f"timeout_seconds must be between {MIN_TIMEOUT_SECONDS} and {MAX_TIMEOUT_SECONDS}"
+            )
+
         model = request.model or self.default_model
         payload: dict[str, object] = {
             "model": model,
@@ -184,8 +192,8 @@ class OllamaProvider:
         }
         if request.system_prompt is not None:
             payload["system"] = request.system_prompt
-        if request.response_format == "json":
-            payload["format"] = "json"
+        if request.response_format == "json" or isinstance(request.response_format, dict):
+            payload["format"] = request.response_format
         options: dict[str, object] = {}
         if request.temperature is not None:
             options["temperature"] = request.temperature
@@ -201,7 +209,7 @@ class OllamaProvider:
             method="POST",
         )
         try:
-            with self._urlopen(req, timeout=self.timeout_seconds) as resp:
+            with self._urlopen(req, timeout=timeout) as resp:
                 raw_bytes = resp.read()
         except urllib.error.HTTPError as exc:
             logger.warning("Ollama HTTP error status=%s model=%s", exc.code, model)
@@ -269,6 +277,8 @@ class OllamaProvider:
                 "temperature": request.temperature,
             },
         }
+        if request.response_format == "json" or isinstance(request.response_format, dict):
+            payload["format"] = request.response_format
         req = urllib.request.Request(
             f"{self.base_url}/api/chat",
             data=json.dumps(payload).encode("utf-8"),
