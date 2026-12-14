@@ -2,6 +2,7 @@ import type {
   AssessmentItemPublicResponse,
   AssessmentMode,
   AssessmentSessionSummaryResponse,
+  ChallengeAttemptResponse,
   DifficultyLevel,
   FilterTopicOption,
   LogicReviewResponse,
@@ -210,6 +211,32 @@ export function formatPartialLogicBanner(review: LogicReviewResponse): PartialLo
     penaltyLabel: `${severityLabel} · -${penalty}% syntax penalty`,
     feedback: review.feedback,
     reminder: "Fix the syntax error and re-run for full credit.",
+  };
+}
+
+export interface PartialTestCreditBannerView {
+  title: string;
+  badgeLabel: string;
+  message: string;
+}
+
+export function formatPartialTestCreditBanner(
+  attempt: ChallengeAttemptResponse,
+): PartialTestCreditBannerView | null {
+  if (attempt.status === "passed" || attempt.is_correct || attempt.logic_review) {
+    return null;
+  }
+  const rawPct = attempt.partial_credit_percent ?? 0;
+  if (rawPct <= 0) {
+    return null;
+  }
+  const passedTests = attempt.visible_passed + attempt.hidden_passed;
+  const totalTests = attempt.visible_total + attempt.hidden_total;
+  const pct = Math.round(rawPct);
+  return {
+    title: `Partial Test Credit Recorded (${pct}% of this tier)`,
+    badgeLabel: `${passedTests}/${totalTests} tests passed`,
+    message: `Your compiled code passed ${passedTests}/${totalTests} tests and updated your Coding progress. Fix the remaining edge cases and re-run for full credit.`,
   };
 }
 

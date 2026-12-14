@@ -538,6 +538,7 @@ export interface PrerequisiteResolveRequest {
   target_topic_slug: string;
   prerequisite_topic_slugs: string[];
   action: PrerequisiteResolveAction;
+  original_message?: string | null;
 }
 
 export interface PrerequisiteUpdatedMasteryItem {
@@ -553,6 +554,8 @@ export interface PrerequisiteResolveResponse {
   resolved_prerequisites: string[];
   updated_topic_mastery: PrerequisiteUpdatedMasteryItem[];
   prompt_instruction: string | null;
+  rewritten_prompt?: string | null;
+  unstudied_prerequisites?: string[];
 }
 
 export interface ChatMessageResponse {
@@ -2706,6 +2709,7 @@ export interface ChallengeAttemptResponse {
   hidden_passed: number;
   hidden_total: number;
   feedback_text: string;
+  partial_credit_percent?: number | null;
   logic_review?: LogicReviewResponse | null;
   learning_event_id: string | null;
   submitted_at: string;

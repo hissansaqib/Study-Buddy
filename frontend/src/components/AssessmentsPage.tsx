@@ -35,6 +35,7 @@ import {
   formatLanguageFullLabel,
   formatLanguagePillLabel,
   formatPartialLogicBanner,
+  formatPartialTestCreditBanner,
   formatPastResultsToggleLabel,
   generateAssessmentIdempotencyKey,
   getAssessmentOutcomeBadgeClass,
@@ -482,6 +483,10 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     const sandboxDown = !activeChallenge.sandbox_available || challengeResult?.sandbox_unavailable;
     const logicReview = challengeResult?.attempt.logic_review ?? null;
     const partialBanner = logicReview ? formatPartialLogicBanner(logicReview) : null;
+    const partialTestBanner =
+      challengeResult && !partialBanner
+        ? formatPartialTestCreditBanner(challengeResult.attempt)
+        : null;
 
     return (
       <div className="assessments-page assessments-page--ide">
@@ -568,6 +573,16 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                     </div>
                     <p>{partialBanner.feedback}</p>
                     <p className="muted">{partialBanner.reminder}</p>
+                  </div>
+                )}
+
+                {partialTestBanner && (
+                  <div className="assessment-partial-test-callout" role="note" aria-label="Partial Test Credit">
+                    <div className="assessment-partial-test-head">
+                      <strong>{partialTestBanner.title}</strong>
+                      <span className="badge">{partialTestBanner.badgeLabel}</span>
+                    </div>
+                    <p>{partialTestBanner.message}</p>
                   </div>
                 )}
 

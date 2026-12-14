@@ -3,6 +3,8 @@ import {
   type ChatMessageResponse,
   type ConversationSummaryResponse,
   type GeneratedLectureResponse,
+  type PrerequisiteResolveAction,
+  type PrerequisiteResolveResponse,
   type ProgrammingLanguage,
 } from "./api/client.ts";
 import type { PendingTutorTopic } from "./workspaceState.ts";
@@ -249,4 +251,22 @@ export function buildTutorPrefillPrompt(topic: PendingTutorTopic): string {
     return `Teach me ${topic.subtopicTitle.trim()} (${topic.topicTitle.trim()}) in ${langName}`;
   }
   return `Teach me ${topic.topicTitle.trim()} in ${langName}`;
+}
+
+export function selectPrerequisiteResolvedMessage(
+  action: PrerequisiteResolveAction,
+  originalMessage: string,
+  resolved: Pick<PrerequisiteResolveResponse, "rewritten_prompt" | "prompt_instruction"> | null,
+): { messageToSend: string; prerequisiteInstruction: string | null } {
+  if (action === "teach_brief" || action === "teach_detailed") {
+    const rewritten = resolved?.rewritten_prompt?.trim();
+    return {
+      messageToSend: rewritten ? rewritten : originalMessage,
+      prerequisiteInstruction: resolved?.prompt_instruction ?? null,
+    };
+  }
+  return {
+    messageToSend: originalMessage,
+    prerequisiteInstruction: null,
+  };
 }

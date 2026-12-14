@@ -30,7 +30,8 @@ export function PrerequisiteModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onCancel, resolving]);
 
-  const firstPrereqTitle = missingPrerequisites[0]?.title ?? "the prerequisite topic";
+  const missingList =
+    missingPrerequisites.map((p) => p.title).join(", ") || "the prerequisite topic(s)";
 
   return (
     <div
@@ -85,7 +86,8 @@ export function PrerequisiteModal({
             >
               <strong>Brief Refresher First</strong>
               <span className="muted">
-                Quick crash course on the prerequisites, then jump into {targetTopic.title}.
+                Quick crash refresher on {missingList} only, then answer your {targetTopic.title}{" "}
+                question.
               </span>
             </button>
 
@@ -96,7 +98,10 @@ export function PrerequisiteModal({
               onClick={() => onSelectAction("teach_detailed")}
             >
               <strong>Learn Prerequisites in Detail</strong>
-              <span className="muted">Start with {firstPrereqTitle} step-by-step.</span>
+              <span className="muted">
+                Teach {missingList} in detail step-by-step first before moving to{" "}
+                {targetTopic.title}.
+              </span>
             </button>
 
             <button

@@ -5433,3 +5433,245 @@ test("Chat History chat_type filter, PDF+tag pills, and PDF library tag pills", 
   assert.deepEqual(offCurriculumPills, [{ label: "Databases & SQL", kind: "category" }]);
 });
 
+test("resolveTutorPrerequisites sends original_message and selects rewritten_prompt for teach actions only", async () => {
+  const { resolveTutorPrerequisites } = await import("./api/client.ts");
+  const { selectPrerequisiteResolvedMessage } = await import("./tutorState.ts");
+
+  let capturedBody: Record<string, unknown> | null = null;
+  const mockFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    return new Response(
+      JSON.stringify({
+        conversation_id: "conv-1",
+        target_topic_slug: "cpp-dsa-core",
+        action: capturedBody.action,
+        resolved_prerequisites: ["cpp-stl"],
+        updated_topic_mastery: [],
+        prompt_instruction: "Teach STL first.",
+        rewritten_prompt:
+          "Before explaining Algorithms & Data Structures (C++), give me a brief crash refresher on Standard Template Library (C++ STL).",
+        unstudied_prerequisites: ["Standard Template Library (C++ STL)"],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const briefResp = await resolveTutorPrerequisites(
+    {
+      conversation_id: "conv-1",
+      target_topic_slug: "cpp-dsa-core",
+      prerequisite_topic_slugs: ["cpp-stl"],
+      action: "teach_brief",
+      original_message: "Teach me data structures in C++",
+    },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(capturedBody?.original_message, "Teach me data structures in C++");
+  assert.deepEqual(briefResp.unstudied_prerequisites, ["Standard Template Library (C++ STL)"]);
+
+  const briefSel = selectPrerequisiteResolvedMessage(
+    "teach_brief",
+    "Teach me data structures in C++",
+    briefResp,
+  );
+  assert.equal(briefSel.messageToSend, briefResp.rewritten_prompt);
+  assert.equal(briefSel.prerequisiteInstruction, "Teach STL first.");
+
+  const detailedSel = selectPrerequisiteResolvedMessage(
+    "teach_detailed",
+    "Teach me data structures in C++",
+    {
+      rewritten_prompt: "Teach STL in detail step-by-step with C++ code examples.",
+      prompt_instruction: "Step-by-step STL plan.",
+    },
+  );
+  assert.equal(
+    detailedSel.messageToSend,
+    "Teach STL in detail step-by-step with C++ code examples.",
+  );
+  assert.equal(detailedSel.prerequisiteInstruction, "Step-by-step STL plan.");
+
+  const knowSel = selectPrerequisiteResolvedMessage(
+    "already_know",
+    "Teach me data structures in C++",
+    { rewritten_prompt: "should-be-ignored", prompt_instruction: "should-be-ignored" },
+  );
+  assert.equal(knowSel.messageToSend, "Teach me data structures in C++");
+  assert.equal(knowSel.prerequisiteInstruction, null);
+
+  const skipSel = selectPrerequisiteResolvedMessage(
+    "skip",
+    "Teach me data structures in C++",
+    { rewritten_prompt: null, prompt_instruction: null },
+  );
+  assert.equal(skipSel.messageToSend, "Teach me data structures in C++");
+  assert.equal(skipSel.prerequisiteInstruction, null);
+});
+
+test("formatPartialTestCreditBanner renders only for compiled partial test passes without logic_review", async () => {
+  const { formatPartialTestCreditBanner } = await import("./assessmentHelpers.ts");
+
+  const partialBanner = formatPartialTestCreditBanner({
+    id: "att-1",
+    status: "failed",
+    is_correct: false,
+    visible_results: [],
+    visible_passed: 1,
+    visible_total: 2,
+    hidden_passed: 1,
+    hidden_total: 2,
+    feedback_text: "Passed 1/2 visible and 1/2 hidden tests.",
+    partial_credit_percent: 50,
+    logic_review: null,
+    learning_event_id: "ev-1",
+    submitted_at: "2026-12-15T00:00:00Z",
+  });
+  assert.ok(partialBanner);
+  assert.equal(partialBanner.title, "Partial Test Credit Recorded (50% of this tier)");
+  assert.equal(partialBanner.badgeLabel, "2/4 tests passed");
+  assert.match(partialBanner.message, /2\/4 tests/);
+
+  // Suppressed when passed, 0%, or logic_review present
+  assert.equal(
+    formatPartialTestCreditBanner({
+      id: "att-2",
+      status: "passed",
+      is_correct: true,
+      visible_results: [],
+      visible_passed: 2,
+      visible_total: 2,
+      hidden_passed: 2,
+      hidden_total: 2,
+      feedback_text: "All passed.",
+      partial_credit_percent: 0,
+      logic_review: null,
+      learning_event_id: "ev-2",
+      submitted_at: "2026-12-15T00:00:00Z",
+    }),
+    null,
+  );
+  assert.equal(
+    formatPartialTestCreditBanner({
+      id: "att-3",
+      status: "failed",
+      is_correct: false,
+      visible_results: [],
+      visible_passed: 1,
+      visible_total: 2,
+      hidden_passed: 0,
+      hidden_total: 2,
+      feedback_text: "Syntax error.",
+      partial_credit_percent: 30,
+      logic_review: {
+        partial_credit_percent: 30,
+        syntax_deduction_percent: 15,
+        logic_score_percent: 45,
+        error_severity: "minor_syntax",
+        feedback: "Missing semicolon.",
+      },
+      learning_event_id: "ev-3",
+      submitted_at: "2026-12-15T00:00:00Z",
+    }),
+    null,
+  );
+});
+
+test("Chat History pills preserve multi-topic Turn 1 and Turn 2 tags with compact overflow badge", async () => {
+  const { buildConversationCurriculumPills, formatChatHistoryPillsDisplay } = await import(
+    "./chatHistoryHelpers.ts"
+  );
+
+  const pills = buildConversationCurriculumPills({
+    id: "conv-multi-1",
+    topic_id: "t-vars",
+    topic_slug: "cpp-variables-and-types",
+    topic_title: "Variables & Types (C++)",
+    subtopic_id: "s-types",
+    subtopic_slug: "cpp-fundamental-types-sizeof",
+    subtopic_title: "Fundamental Types & sizeof",
+    custom_topic_title: null,
+    language_slug: "cpp",
+    general_category: null,
+    title: "C++: Variables & Types",
+    confirmed_concept_slugs: [],
+    suggested_concept_slugs: [],
+    custom_concept_labels: [],
+    tags: [
+      {
+        id: "tag-1",
+        language_slug: "cpp",
+        topic_id: "t-vars",
+        topic_slug: "cpp-variables-and-types",
+        topic_title: "Variables & Types (C++)",
+        subtopic_id: "s-types",
+        subtopic_slug: "cpp-fundamental-types-sizeof",
+        subtopic_title: "Fundamental Types & sizeof",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.9,
+        source: "auto",
+      },
+      {
+        id: "tag-2",
+        language_slug: "cpp",
+        topic_id: "t-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops (C++)",
+        subtopic_id: "s-for",
+        subtopic_slug: "cpp-for-loops",
+        subtopic_title: "for Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.9,
+        source: "auto",
+      },
+      {
+        id: "tag-3",
+        language_slug: "cpp",
+        topic_id: "t-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops (C++)",
+        subtopic_id: "s-while",
+        subtopic_slug: "cpp-while-loops",
+        subtopic_title: "while Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.9,
+        source: "auto",
+      },
+      {
+        id: "tag-4",
+        language_slug: "cpp",
+        topic_id: "t-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops (C++)",
+        subtopic_id: "s-dowhile",
+        subtopic_slug: "cpp-do-while-loops",
+        subtopic_title: "do-while Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.9,
+        source: "auto",
+      },
+    ],
+    created_at: "2026-12-15T00:00:00Z",
+    updated_at: "2026-12-15T00:00:00Z",
+  });
+
+  assert.deepEqual(pills, [
+    "C++20",
+    "Variables & Types (C++)",
+    "Fundamental Types & sizeof",
+    "Loops (C++)",
+    "for Loops",
+    "while Loops",
+    "do-while Loops",
+  ]);
+
+  const display = formatChatHistoryPillsDisplay(pills, 6);
+  assert.equal(display.visible.length, 6);
+  assert.equal(display.overflowCount, 1);
+  assert.deepEqual(display.hidden, ["do-while Loops"]);
+});
+

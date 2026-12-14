@@ -16,6 +16,7 @@ import {
   buildConversationCurriculumPills,
   filterSubtopicsForTopic,
   filterTopicsForLanguage,
+  formatChatHistoryPillsDisplay,
   hasActiveChatHistoryFilters,
   parseChatHistoryTopicSelection,
 } from "../chatHistoryHelpers.ts";
@@ -381,6 +382,7 @@ export function ChatHistoryPage({
             const isPdf = isPdfLinkedConversation(conv);
             const isActive = initialConversationId === conv.id;
             const pills = buildConversationCurriculumPills(conv);
+            const pillDisplay = formatChatHistoryPillsDisplay(pills, 6);
             return (
               <li
                 key={conv.id}
@@ -426,7 +428,7 @@ export function ChatHistoryPage({
                       <span className="chat-history-title">{conv.title}</span>
                       <span className="chat-history-meta">
                         {isPdf && <span className="badge badge-pdf">PDF</span>}
-                        {pills.map((pill, idx) => (
+                        {pillDisplay.visible.map((pill, idx) => (
                           <span
                             key={`${conv.id}-pill-${idx}`}
                             className={`badge${idx === 2 ? " badge--subtopic" : ""}`}
@@ -434,6 +436,14 @@ export function ChatHistoryPage({
                             {pill}
                           </span>
                         ))}
+                        {pillDisplay.overflowCount > 0 && (
+                          <span
+                            className="badge"
+                            title={pillDisplay.hidden.join(", ")}
+                          >
+                            +{pillDisplay.overflowCount} more
+                          </span>
+                        )}
                         <span className="muted">{formatDateLabel(conv.updated_at)}</span>
                       </span>
                     </button>

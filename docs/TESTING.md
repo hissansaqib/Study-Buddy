@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-14` (`0015_conversation_tags_and_categories`, Unified Chat History, Resilient Quizzes & Live E2E Gate)
+**Last Updated:** `2026-12-15` (`287` backend tests [`286` passed, `1` skipped], `73/73` frontend tests, `tsc -b && vite build` & disposable `%TEMP%` live verification)
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`

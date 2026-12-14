@@ -105,3 +105,18 @@ export function buildConversationCurriculumPills(conv: ConversationResponse): st
   addPill(conv.general_category);
   return pills;
 }
+
+export function formatChatHistoryPillsDisplay(
+  pills: string[],
+  maxVisible: number = 6,
+): { visible: string[]; overflowCount: number; hidden: string[] } {
+  const limit = Math.max(1, maxVisible);
+  if (pills.length <= limit) {
+    return { visible: pills, overflowCount: 0, hidden: [] };
+  }
+  return {
+    visible: pills.slice(0, limit),
+    overflowCount: pills.length - limit,
+    hidden: pills.slice(limit),
+  };
+}

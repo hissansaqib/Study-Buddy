@@ -33,6 +33,7 @@ import {
   formatTutorMessageWithCode,
   MAX_TUTOR_MESSAGE_CHARS,
   resolveTutorLanguageSlug,
+  selectPrerequisiteResolvedMessage,
   shouldCloseRevisionOnKey,
   shouldShowTutorCharCounter,
   shouldSubmitOnEnter,
@@ -489,6 +490,7 @@ export function TutorPage({
 
     setResolvingPrereq(true);
     let targetConv = conversation;
+    let messageToSend = pendingMessage;
     let promptInstruction: string | null = null;
     try {
       if (!targetConv) {
@@ -512,18 +514,23 @@ export function TutorPage({
           target_topic_slug: checkResult.target_topic.slug,
           prerequisite_topic_slugs: checkResult.missing_prerequisites.map((p) => p.slug),
           action,
+          original_message: pendingMessage,
         },
         apiBase,
       );
-      promptInstruction = resolved.prompt_instruction;
+      const selected = selectPrerequisiteResolvedMessage(action, pendingMessage, resolved);
+      messageToSend = selected.messageToSend;
+      promptInstruction = selected.prerequisiteInstruction;
     } catch {
       // Fail open so student can still receive a Tutor response
+      messageToSend = pendingMessage;
+      promptInstruction = null;
     } finally {
       setResolvingPrereq(false);
       setPendingPrereqPrompt(null);
     }
 
-    await executeSend(pendingMessage, targetConv, promptInstruction);
+    await executeSend(messageToSend, targetConv, promptInstruction);
   };
 
   const handleCancelPrereqModal = () => {

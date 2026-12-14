@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
 **Current Phase:** `WS-07` + PDF Study Workspace, Local STT, LaTeX/Admission Polish, `0015` Multi-Tag Classifier & Frontend Polish Complete  
-**Last Updated:** `2026-12-14` (Final Audit, Live E2E Verification & Documentation Reconciliation)
+**Last Updated:** `2026-12-15` (Accuracy Fixes: Podman MCQ Verification, Typo-Tolerant Multi-Tagging, Personalized Prereq Rewriting & Partial Test Credit)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -151,6 +151,7 @@
 | `TAG-CLASSIFY-RESILIENCE` | Multi-Subtopic `conversation_tags` (`0015`), Language-Priority Classifier, Analytics Sync, Resilient Micro-Batch Quizzes & 16k Code Paste Trimming | **Verified** | Added `0015_conversation_tags_and_categories` (`ConversationTag`, `TopicConversation.general_category`, fail-closed downgrade), strict language priority + context-aware classifier (`topic_detection.py`), multi-tag persistence & study event sync, unified filter options, 2-question JSON-Schema micro-batch quiz generation (`8`/`12` Grand Quiz + salvage/dedup/curated fallback), and 16k code paste `num_ctx=8192` trimming; `278` backend tests (`277` passed, `1` skipped) |
 | `FRONTEND-POLISH` | Dark-Mode Select Contrast, Streamlined Assessments, Unified Chat History, Analytics Mistake Labels, Settings Cleanup & 16k Tutor Code Paste | **Verified** | Fixed `[data-theme="dark"]` `color-scheme` & `<select>` contrast, streamlined Assessments launcher (`8`/`12` Grand Quiz, `240s` timeout, inline custom-topic search fallback), upgraded Chat History unified cross-language/`General / Labs` filters & multi-tag pills, humanized Analytics mistake labels, removed unused Storage Directories from Settings, and added 16k code paste + `+ Paste Code` drawer in AI Tutor; `68/68` frontend tests & `tsc -b && vite build` passed |
 | `E2E-VERIFY-0015` | Residual-File Audit, Live Cross-Tab E2E Verification (`%TEMP%`) & Docs Reconciliation | **PASS** | Hardened `curriculum_catalog.py` stop-word keywords (`"with"`, `"and"`/`"or"`/`"not"`), verified all 6 live E2E scenarios against disposable `%TEMP%\study_buddy_verify_final` with live FastAPI/Vite/Ollama (`qwen2.5-coder:3b`), confirmed `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` unchanged (`937984` bytes, SHA-256 verified) |
+| `ACCURACY-FIXES` | Podman MCQ Verification, Typo-Tolerant Multi-Tagging, Personalized Prereq Rewriting & Partial Test Credit (`159e697`) | **PASS** | Verified Podman `output_prediction` ground-truth + `correct_option_text`/explanation consistency checks, O(n) Damerau-Levenshtein `<= 1` + assistant-response-aware multi-tagging, `rewritten_prompt` for `teach_brief`/`teach_detailed`, and `podman_partial_tests` (`<= 0.85`) + frontend UI wiring (`PrerequisiteModal`, `AssessmentsPage` callout, `ChatHistoryPage` multi-topic pills); `287` backend tests (`286` passed, `1` skipped), `73/73` frontend tests, `tsc -b && vite build`, and live `%TEMP%` disposable verification passed |
 
 ## Learning Modules (17 Consolidated Modules — WS-07 MVP Release Audit)
 | # | Module | Status | Notes |

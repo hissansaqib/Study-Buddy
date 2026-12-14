@@ -1754,3 +1754,25 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 287 tests in 293.457s — OK (skipped=1)` (`286` passed, `1` skipped Windows symlink privilege check), including new tests in `test_adaptive_and_grand_assessments.py`, `test_curriculum_classification_and_resilience.py`, and `test_prerequisite_popup.py`.
 - **Migrations / Scope Check**: Zero Alembic migrations added (head remains `0015_conversation_tags_and_categories`); zero frontend, launcher script, or `project-reference/` files modified.
+
+---
+
+## Frontend Accuracy Wiring: Personalized Prerequisite Prompts, Partial Test-Pass Callout & Multi-Topic Chat History Pills (`2026-12-15`)
+
+### Summary of Changes
+- **Personalized Prerequisite Popup Flow (`frontend/src/api/client.ts`, `frontend/src/tutorState.ts`, `frontend/src/components/PrerequisiteModal.tsx`, `frontend/src/components/TutorPage.tsx`)**:
+  - Extended `PrerequisiteResolveRequest` with `original_message` and `PrerequisiteResolveResponse` with `rewritten_prompt` and `unstudied_prerequisites`.
+  - Updated `PrerequisiteModal.tsx` Options 1 and 2 to display the exact unstudied prerequisite list, and added `selectPrerequisiteResolvedMessage()` in `tutorState.ts` so `TutorPage.tsx` sends `resolved.rewritten_prompt || pendingMessage` + `resolved.prompt_instruction` for `teach_brief`/`teach_detailed` and leaves `already_know`/`skip` unchanged (preserving `targetConv` across auto-created and existing chats).
+- **Partial Test-Pass Credit Callout (`frontend/src/api/client.ts`, `frontend/src/assessmentHelpers.ts`, `frontend/src/components/AssessmentsPage.tsx`, `frontend/src/index.css`)**:
+  - Added `partial_credit_percent` to `ChallengeAttemptResponse`, `formatPartialTestCreditBanner()` in `assessmentHelpers.ts`, and `.assessment-partial-test-callout` in `AssessmentsPage.tsx` / `index.css` using theme CSS variables for Dark/Light contrast.
+- **Multi-Topic Chat History Pills (`frontend/src/chatHistoryHelpers.ts`, `frontend/src/components/ChatHistoryPage.tsx`)**:
+  - Added `formatChatHistoryPillsDisplay()` (max 6 visible pills + compact `+N more` overflow badge) so multi-topic chats (e.g. `Variables & Types (C++)` + `Loops (C++)` subtopics) render cleanly without dropping earlier topics.
+
+### Verification
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`73/73` passing in `frontend/src/shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `365` modules, `6.73s`) passed cleanly.
+- **Disposable Live Verification (`%TEMP%\study_buddy_bugfix_verify`, FastAPI + Vite + Ollama `qwen2.5-coder:3b` + Podman)**:
+  - Scenario 1: `"Explain vairables and datatypes in C++."` followed by `"Now explain loops in detail..."` tagged all 5 subtopics across both `Variables & Types` and `Loops` (`cpp-fundamental-types-sizeof`, `cpp-variables-const-constexpr-casting`, `cpp-for-loops`, `cpp-while-loops`, `cpp-do-while-loops`) and updated `/api/analytics/roadmap/cpp` theory progress for both.
+  - Scenario 2: `POST /api/tutor/resolve-prerequisites` (`teach_brief`) returned personalized `rewritten_prompt` and `unstudied_prerequisites` and streamed a grounded refresher + target answer.
+  - Scenario 3: `C++ Variables & Types` MCQ session generated `3` validated items with clean `expected_answer` and `explanation_text`.
+  - Scenario 4: Podman submission on `challenge-cpp-cf-even-sum` passing `1/2` visible (`1/4` total) tests returned `status="failed"`, `partial_credit_percent=25`, and raised `cpp-control-flow` `coding_score` to `2.5 > 0`.
+  - Active DB `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified byte-for-byte unchanged (`983040` bytes, SHA-256 `0419FE18C14EA6706179C0FC043B11F378FD3DF3754090BFE47379B904120150`) and `%TEMP%\study_buddy_bugfix_verify` deleted.
