@@ -3,8 +3,12 @@ import {
   type ChatMessageResponse,
   type ConversationSummaryResponse,
   type GeneratedLectureResponse,
+  type ProgrammingLanguage,
 } from "./api/client.ts";
 import type { PendingTutorTopic } from "./workspaceState.ts";
+
+export const MAX_TUTOR_MESSAGE_CHARS = 16_000;
+export const TUTOR_CHAR_COUNTER_THRESHOLD = 4_000;
 
 export type TutorErrorKind = "offline" | "busy" | "unavailable" | "validation" | "error";
 
@@ -67,8 +71,43 @@ export function validateConversationTitle(title: string): string | null {
 export function validateMessageInput(content: string): string | null {
   const trimmed = content.trim();
   if (!trimmed) return "Please enter a message.";
-  if (trimmed.length > 2000) return "Message must be 2000 characters or fewer.";
+  if (trimmed.length > MAX_TUTOR_MESSAGE_CHARS) {
+    return `Message must be ${MAX_TUTOR_MESSAGE_CHARS} characters or fewer.`;
+  }
   return null;
+}
+
+export function shouldShowTutorCharCounter(totalLength: number): boolean {
+  return totalLength > TUTOR_CHAR_COUNTER_THRESHOLD;
+}
+
+export function resolveTutorLanguageSlug(
+  workspaceLanguage?: string | null,
+  preferredLanguage?: ProgrammingLanguage | null,
+): ProgrammingLanguage | undefined {
+  if (workspaceLanguage === "python" || workspaceLanguage === "cpp" || workspaceLanguage === "java") {
+    return workspaceLanguage;
+  }
+  if (preferredLanguage === "python" || preferredLanguage === "cpp" || preferredLanguage === "java") {
+    return preferredLanguage;
+  }
+  return undefined;
+}
+
+export function formatTutorMessageWithCode(
+  message: string,
+  code: string,
+  codeLanguage: string,
+): string {
+  const trimmedMessage = message.trim();
+  const trimmedCode = code.replace(/\r\n/g, "\n").trim();
+  if (!trimmedCode) return trimmedMessage;
+  const fenceLang =
+    codeLanguage === "python" || codeLanguage === "cpp" || codeLanguage === "java"
+      ? codeLanguage
+      : "";
+  const fencedBlock = `\`\`\`${fenceLang}\n${trimmedCode}\n\`\`\``;
+  return trimmedMessage ? `${trimmedMessage}\n\n${fencedBlock}` : fencedBlock;
 }
 
 export function sortMessagesChronologically(messages: ChatMessageResponse[]): ChatMessageResponse[] {

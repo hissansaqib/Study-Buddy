@@ -4985,3 +4985,218 @@ test("CircularProgressRing helpers, roadmap clients, tier indicators, and Analyt
   assert.equal(ws.pendingAssessmentPrefill?.languageSlug, "java");
 });
 
+test("Prompt 2: Unified Chat History filters, multi-tag pills, Assessments launcher, Analytics labels, and 16k Tutor code paste", async () => {
+  const {
+    ASSESSMENT_CREATE_TIMEOUT_MS,
+    ApiError,
+    createAssessmentSession,
+    listConversations,
+  } = await import("./api/client.ts");
+  const {
+    buildCustomTopicOptionValue,
+    countGroupedTopics,
+    DEFAULT_GRAND_QUIZ_COUNT,
+    extractCustomTopicFromValue,
+    formatCustomTopicOptionLabel,
+    GRAND_QUIZ_LENGTH_OPTIONS,
+    groupTopicsByStage,
+    isCustomTopicOptionValue,
+  } = await import("./assessmentHelpers.ts");
+  const {
+    ALL_LANGUAGES_CONCEPT_PREFIX,
+    ALL_LANGUAGES_GENERAL_PREFIX,
+    buildConversationCurriculumPills,
+    hasActiveChatHistoryFilters,
+    parseChatHistoryTopicSelection,
+  } = await import("./chatHistoryHelpers.ts");
+  const { formatRecurringPatternLabel } = await import("./analyticsHelpers.ts");
+  const {
+    formatTutorMessageWithCode,
+    MAX_TUTOR_MESSAGE_CHARS,
+    resolveTutorLanguageSlug,
+    shouldShowTutorCharCounter,
+    validateMessageInput,
+  } = await import("./tutorState.ts");
+
+  // 1. Unified cross-language Chat History filters & multi-tag pills
+  assert.deepEqual(
+    parseChatHistoryTopicSelection("", `${ALL_LANGUAGES_CONCEPT_PREFIX}loops`),
+    { conceptSlug: "loops" },
+  );
+  assert.deepEqual(
+    parseChatHistoryTopicSelection("", `${ALL_LANGUAGES_GENERAL_PREFIX}Lab & Assignment`),
+    { generalCategory: "Lab & Assignment" },
+  );
+  assert.deepEqual(parseChatHistoryTopicSelection("cpp", "cpp-loops"), {
+    topicSlug: "cpp-loops",
+  });
+  assert.equal(
+    hasActiveChatHistoryFilters({
+      q: "",
+      languageSlug: "",
+      topicSlug: "",
+      subtopicSlug: "",
+      conceptSlug: "loops",
+    }),
+    true,
+  );
+  assert.equal(
+    hasActiveChatHistoryFilters({
+      q: "",
+      languageSlug: "",
+      topicSlug: "",
+      subtopicSlug: "",
+      generalCategory: "Debugging & Code Review",
+    }),
+    true,
+  );
+
+  const multiTagPills = buildConversationCurriculumPills({
+    id: "conv-multi",
+    topic_id: "t-cpp-dsa",
+    topic_slug: "cpp-dsa-core",
+    topic_title: "Data Structures Core",
+    subtopic_id: "s-linked-lists",
+    subtopic_slug: "cpp-linked-lists",
+    subtopic_title: "Linked Lists",
+    language_slug: "cpp",
+    general_category: "Lab & Assignment",
+    tags: [
+      {
+        id: "tag-1",
+        language_slug: "cpp",
+        topic_id: "t-cpp-dsa",
+        topic_slug: "cpp-dsa-core",
+        topic_title: "Data Structures Core",
+        subtopic_id: "s-stacks",
+        subtopic_slug: "cpp-stacks",
+        subtopic_title: "Stacks",
+        concept_id: null,
+        concept_slug: "dsa-core",
+        confidence: 0.95,
+        source: "auto",
+      },
+    ],
+    title: "Data structures in C++",
+    created_at: "2026-12-14T00:00:00Z",
+    updated_at: "2026-12-14T00:00:00Z",
+  });
+  assert.deepEqual(multiTagPills, [
+    "C++20",
+    "Data Structures Core",
+    "Linked Lists",
+    "Stacks",
+    "Lab & Assignment",
+  ]);
+
+  let requestedUrl = "";
+  const mockConvFetch = (async (url: string | URL | Request) => {
+    requestedUrl = String(url);
+    return new Response(JSON.stringify([]), { status: 200 });
+  }) as typeof fetch;
+
+  await listConversations(
+    { conceptSlug: "loops", limit: 100 },
+    "http://127.0.0.1:8000",
+    mockConvFetch,
+  );
+  assert.equal(
+    requestedUrl,
+    "http://127.0.0.1:8000/api/tutor/conversations?concept_slug=loops&limit=100",
+  );
+
+  await listConversations(
+    { generalCategory: "Lab & Assignment", limit: 100 },
+    "http://127.0.0.1:8000",
+    mockConvFetch,
+  );
+  assert.equal(
+    requestedUrl,
+    "http://127.0.0.1:8000/api/tutor/conversations?general_category=Lab+%26+Assignment&limit=100",
+  );
+
+  // 2. Streamlined Assessments launcher helpers, Grand Quiz 8/12, and 240s timeout
+  assert.deepEqual(GRAND_QUIZ_LENGTH_OPTIONS, [8, 12]);
+  assert.equal(DEFAULT_GRAND_QUIZ_COUNT, 8);
+  assert.equal(ASSESSMENT_CREATE_TIMEOUT_MS, 240_000);
+
+  const customVal = buildCustomTopicOptionValue("  Dynamic Memory  ");
+  assert.equal(isCustomTopicOptionValue(customVal), true);
+  assert.equal(extractCustomTopicFromValue(customVal), "Dynamic Memory");
+  assert.equal(formatCustomTopicOptionLabel("  Dynamic Memory  "), "Use 'Dynamic Memory' as custom topic");
+
+  const groups = groupTopicsByStage(
+    [
+      {
+        slug: "cpp-loops",
+        title: "Loops & Iteration",
+        language_slug: "cpp",
+        stage: "foundations",
+        subtopics: [],
+      },
+      {
+        slug: "cpp-pointers",
+        title: "Pointers & References",
+        language_slug: "cpp",
+        stage: "core",
+        subtopics: [],
+      },
+    ],
+    "cpp",
+    "",
+  );
+  assert.equal(countGroupedTopics(groups), 2);
+
+  // Verify createAssessmentSession aborts with request_timeout ApiError when timeoutMs is exceeded
+  const slowFetch = ((_url: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(new DOMException("Aborted", "AbortError"));
+      });
+    })) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      createAssessmentSession(
+        {
+          mode: "mcq",
+          assessment_scope: "language_grand",
+          language_slug: "cpp",
+          difficulty_mode: "adaptive",
+          question_count: 8,
+          allow_ai_fallback: true,
+        },
+        "http://127.0.0.1:8000",
+        slowFetch,
+        15,
+      ),
+    (err: unknown) => err instanceof ApiError && err.status === 408 && err.errorCode === "request_timeout",
+  );
+
+  // 3. Analytics humanizer for recurring mistake labels
+  assert.equal(formatRecurringPatternLabel("recurring_misconception"), "Recurring conceptual misconception");
+  assert.equal(formatRecurringPatternLabel("syntax_error"), "Recurring syntax issue");
+  assert.equal(formatRecurringPatternLabel("custom_boundary_check"), "Custom boundary check");
+  assert.equal(
+    formatRecurringPatternLabel("Forgetting semicolon after struct definition"),
+    "Forgetting semicolon after struct definition",
+  );
+
+  // 4. 16,000-char Tutor validation, language sync, and + Paste Code formatting
+  assert.equal(MAX_TUTOR_MESSAGE_CHARS, 16_000);
+  assert.equal(validateMessageInput("a".repeat(16_000)), null);
+  assert.ok(validateMessageInput("a".repeat(16_001)) !== null);
+  assert.equal(shouldShowTutorCharCounter(4_000), false);
+  assert.equal(shouldShowTutorCharCounter(4_001), true);
+  assert.equal(resolveTutorLanguageSlug("cpp", "python"), "cpp");
+  assert.equal(resolveTutorLanguageSlug("all", "java"), "java");
+  assert.equal(
+    formatTutorMessageWithCode("Why does this segfault?", "int* p = nullptr;\n*p = 5;", "cpp"),
+    "Why does this segfault?\n\n```cpp\nint* p = nullptr;\n*p = 5;\n```",
+  );
+  assert.equal(
+    formatTutorMessageWithCode("", "print('hi')", "python"),
+    "```python\nprint('hi')\n```",
+  );
+});
+

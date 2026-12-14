@@ -1617,3 +1617,26 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - Added `backend/tests/test_curriculum_classification_and_resilience.py` (`6/6` passing).
 - Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 278 tests in 249.388s — OK (skipped=1)` (`277` passed, `1` skipped Windows symlink privilege check).
+
+---
+
+## Frontend UI Polish: Dark-Mode Select Contrast, Streamlined Assessments, Unified Chat History, Humanized Mistake Labels, Settings Cleanup & 16k Tutor Code Paste (2026-12-14)
+
+### Summary of Changes
+- **Dark-Mode `<select>` / `<option>` Contrast (`frontend/src/index.css`)**:
+  - Set `color-scheme: light;` under `:root, [data-theme="light"]` and `color-scheme: dark;` under `[data-theme="dark"]`, plus explicit `select`, `select option`, and `select optgroup` colors (`background-color: var(--bg-surface); color: var(--text-primary);`).
+- **Streamlined Assessments Launcher & 240s Timeout (`frontend/src/api/client.ts`, `frontend/src/assessmentHelpers.ts`, `frontend/src/components/AssessmentsPage.tsx`)**:
+  - Removed the separate `"Or Custom Topic (auto-maps to curriculum)"` input below Subtopic; added search match count and an inline `"Use '<query>' as custom topic"` `<option>` fallback when a search matches zero curriculum topics.
+  - Updated Grand Language Quiz length pills to `8 Questions` (default) and `12 Questions`, raised `createAssessmentSession` / `createChallengeSession` timeout to `240_000` ms (`ASSESSMENT_CREATE_TIMEOUT_MS`), added generating progress note (`ASSESSMENT_GENERATING_NOTE`), and synchronized the top-bar language selector with Assessments language pills and Roadmap deep links.
+- **Unified Cross-Language & Multi-Tag Chat History Filters (`frontend/src/api/client.ts`, `frontend/src/chatHistoryHelpers.ts`, `frontend/src/components/ChatHistoryPage.tsx`)**:
+  - Extended `CurriculumFilterOptionsResponse` (`unified_topics`, `general_categories`), `ConversationResponse` (`tags`, `general_category`), and `listConversations` (`conceptSlug`, `generalCategory`).
+  - When `All Languages` is selected, Topic dropdown shows unified cross-language topics (`concept:<slug>`) and `General / Labs` categories (`general:<category>`); when a specific language is selected, Topic and Subtopic dropdowns scope strictly to that language. Multi-tag `tags` + `general_category` pills render cleanly on each conversation row.
+- **Humanized Recurring Mistake Labels & Settings Cleanup (`frontend/src/analyticsHelpers.ts`, `frontend/src/components/AnalyticsPage.tsx`, `frontend/src/components/SettingsPage.tsx`)**:
+  - Added `formatRecurringPatternLabel()` to convert raw snake_case codes (e.g., `recurring_misconception`, `syntax_error`) into readable labels in Analytics.
+  - Removed the unused `Storage Directories (Optional)` section (`Workspace Directory`, `Backup Directory`) from `SettingsPage.tsx`.
+- **16,000-Char Tutor Code Pasting, Language Sync & `+ Paste Code` Helper (`frontend/src/tutorState.ts`, `frontend/src/components/TutorPage.tsx`, `frontend/src/index.css`)**:
+  - Raised `MAX_TUTOR_MESSAGE_CHARS` to `16_000`, wired `resolveTutorLanguageSlug(workspaceLanguage, settings?.preferred_language)` into prerequisite checks and conversation creation, added a collapsible `+ Paste Code` monospace drawer wrapping pasted code in fenced Markdown blocks on send, and added a subtle `X / 16,000` counter shown only above `4,000` characters.
+
+### Verification
+- Frontend unit tests (`npm test` in `frontend/`): `68/68` passing in `frontend/src/shell.test.ts`.
+- Production build (`npm run build` in `frontend/`): `tsc -b && vite build` passed cleanly (`365` modules, `5.59s`).

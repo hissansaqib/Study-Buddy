@@ -7,12 +7,16 @@ import {
   type ConversationResponse,
   type FilterTopicOption,
   type ProgrammingLanguage,
+  type UnifiedTopicOption,
 } from "../api/client.ts";
 import {
+  ALL_LANGUAGES_CONCEPT_PREFIX,
+  ALL_LANGUAGES_GENERAL_PREFIX,
   buildConversationCurriculumPills,
   filterSubtopicsForTopic,
   filterTopicsForLanguage,
   hasActiveChatHistoryFilters,
+  parseChatHistoryTopicSelection,
 } from "../chatHistoryHelpers.ts";
 import { validateConversationRename } from "../openTopicHelpers.ts";
 import { getConversationOpenTarget, isPdfLinkedConversation } from "../pdfHelpers.ts";
@@ -50,6 +54,8 @@ export function ChatHistoryPage({
   const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>("");
   const [selectedSubtopicSlug, setSelectedSubtopicSlug] = useState<string>("");
   const [filterTopics, setFilterTopics] = useState<FilterTopicOption[]>([]);
+  const [unifiedTopics, setUnifiedTopics] = useState<UnifiedTopicOption[]>([]);
+  const [generalCategories, setGeneralCategories] = useState<string[]>([]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +73,8 @@ export function ChatHistoryPage({
       .then((res) => {
         if (!cancelled) {
           setFilterTopics(res.topics);
+          setUnifiedTopics(res.unified_topics ?? []);
+          setGeneralCategories(res.general_categories ?? []);
         }
       })
       .catch(() => {
@@ -77,41 +85,54 @@ export function ChatHistoryPage({
     };
   }, [apiBase]);
 
+  const parsedTopicSelection = useMemo(
+    () => parseChatHistoryTopicSelection(selectedLang, selectedTopicSlug),
+    [selectedLang, selectedTopicSlug],
+  );
+
   const availableTopics = useMemo(
-    () => filterTopicsForLanguage(filterTopics, selectedLang),
+    () => (selectedLang ? filterTopicsForLanguage(filterTopics, selectedLang) : []),
     [filterTopics, selectedLang],
   );
 
   const availableSubtopics = useMemo(
-    () => filterSubtopicsForTopic(availableTopics, selectedTopicSlug),
-    [availableTopics, selectedTopicSlug],
+    () =>
+      selectedLang && parsedTopicSelection.topicSlug
+        ? filterSubtopicsForTopic(availableTopics, parsedTopicSelection.topicSlug)
+        : [],
+    [availableTopics, selectedLang, parsedTopicSelection.topicSlug],
   );
 
   const filtersActive = hasActiveChatHistoryFilters({
     q: search,
     languageSlug: selectedLang,
-    topicSlug: selectedTopicSlug,
+    topicSlug: parsedTopicSelection.topicSlug ?? "",
     subtopicSlug: selectedSubtopicSlug,
+    conceptSlug: parsedTopicSelection.conceptSlug,
+    generalCategory: parsedTopicSelection.generalCategory,
   });
 
   const load = useCallback(
     async (
       query: string = search,
       lang: string = selectedLang,
-      topicSlug: string = selectedTopicSlug,
+      topicSelection: string = selectedTopicSlug,
       subtopicSlug: string = selectedSubtopicSlug,
     ) => {
       setLoading(true);
       setError(null);
       try {
+        const parsed = parseChatHistoryTopicSelection(lang, topicSelection);
         const rows = await listConversations(
           {
             ...(query.trim() ? { q: query.trim() } : {}),
             ...(lang === "python" || lang === "cpp" || lang === "java"
               ? { language_slug: lang as ProgrammingLanguage }
               : {}),
-            ...(topicSlug ? { topic_slug: topicSlug } : {}),
-            ...(subtopicSlug ? { subtopic_slug: subtopicSlug } : {}),
+            ...(parsed.topicSlug ? { topic_slug: parsed.topicSlug } : {}),
+            ...(parsed.conceptSlug ? { conceptSlug: parsed.conceptSlug } : {}),
+            ...(parsed.generalCategory ? { generalCategory: parsed.generalCategory } : {}),
+            ...(lang && subtopicSlug ? { subtopic_slug: subtopicSlug } : {}),
             limit: 100,
           },
           apiBase,
@@ -237,30 +258,60 @@ export function ChatHistoryPage({
             }}
           >
             <option value="">All Topics</option>
-            {availableTopics.map((t) => (
-              <option key={t.slug} value={t.slug}>
-                {t.title}
-              </option>
-            ))}
+            {!selectedLang ? (
+              <>
+                {unifiedTopics.length > 0 && (
+                  <optgroup label="Curriculum Topics (All Languages)">
+                    {unifiedTopics.map((t) => (
+                      <option
+                        key={t.concept_slug}
+                        value={`${ALL_LANGUAGES_CONCEPT_PREFIX}${t.concept_slug}`}
+                      >
+                        {t.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {generalCategories.length > 0 && (
+                  <optgroup label="General / Labs">
+                    {generalCategories.map((cat) => (
+                      <option key={cat} value={`${ALL_LANGUAGES_GENERAL_PREFIX}${cat}`}>
+                        {cat}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </>
+            ) : (
+              availableTopics.map((t) => (
+                <option key={t.slug} value={t.slug}>
+                  {t.title}
+                </option>
+              ))
+            )}
           </select>
 
-          <label htmlFor="chat-history-subtopic-filter" className="workspace-sr-label">
-            Filter by subtopic
-          </label>
-          <select
-            id="chat-history-subtopic-filter"
-            className="workspace-select chat-history-filter-select"
-            value={selectedSubtopicSlug}
-            disabled={!selectedTopicSlug || availableSubtopics.length === 0}
-            onChange={(e) => setSelectedSubtopicSlug(e.target.value)}
-          >
-            <option value="">All Subtopics</option>
-            {availableSubtopics.map((s) => (
-              <option key={s.slug} value={s.slug}>
-                {s.title}
-              </option>
-            ))}
-          </select>
+          {selectedLang && (
+            <>
+              <label htmlFor="chat-history-subtopic-filter" className="workspace-sr-label">
+                Filter by subtopic
+              </label>
+              <select
+                id="chat-history-subtopic-filter"
+                className="workspace-select chat-history-filter-select"
+                value={selectedSubtopicSlug}
+                disabled={!parsedTopicSelection.topicSlug || availableSubtopics.length === 0}
+                onChange={(e) => setSelectedSubtopicSlug(e.target.value)}
+              >
+                <option value="">All Subtopics</option>
+                {availableSubtopics.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
 
           {filtersActive && (
             <button

@@ -387,6 +387,48 @@ export function buildGrandQuizHandoff(languageSlug: RoadmapLanguageSlug): Pendin
   };
 }
 
+const RECURRING_PATTERN_LABELS: Record<string, string> = {
+  recurring_misconception: "Recurring conceptual misconception",
+  syntax_error: "Recurring syntax issue",
+  logic_error: "Recurring logic error",
+  runtime_error: "Recurring runtime error",
+  off_by_one: "Off-by-one boundary error",
+  edge_case_miss: "Missed edge case",
+  type_error: "Type mismatch issue",
+  type_mismatch: "Type mismatch issue",
+  null_pointer: "Null / uninitialized reference",
+  null_reference: "Null / uninitialized reference",
+  memory_error: "Memory management issue",
+  memory_leak: "Memory management issue",
+  infinite_loop: "Infinite loop / termination error",
+  scope_error: "Variable scope issue",
+  output_mismatch: "Output formatting / value mismatch",
+  recursion_base_case: "Missing or incorrect recursion base case",
+  time_limit_exceeded: "Performance / time limit issue",
+};
+
+export function formatRecurringPatternLabel(code: string): string {
+  const trimmed = code.trim();
+  if (!trimmed) return "Recurring issue";
+
+  const normalized = trimmed.toLowerCase();
+  if (RECURRING_PATTERN_LABELS[normalized]) {
+    return RECURRING_PATTERN_LABELS[normalized];
+  }
+
+  if (/^[a-z][a-z0-9_]*$/.test(normalized) && normalized.includes("_")) {
+    const spaced = normalized.replace(/_/g, " ");
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  }
+
+  let formatted = trimmed;
+  for (const [key, label] of Object.entries(RECURRING_PATTERN_LABELS)) {
+    const pattern = new RegExp(`\\b${key}\\b`, "gi");
+    formatted = formatted.replace(pattern, label);
+  }
+  return formatted;
+}
+
 // Keep unused TopicRoadmapItem import avoided cleanly if only used for typing extensions elsewhere
 export type { TopicRoadmapItem };
 

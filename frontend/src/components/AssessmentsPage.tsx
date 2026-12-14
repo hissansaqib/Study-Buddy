@@ -20,11 +20,17 @@ import {
   type FilterTopicOption,
 } from "../api/client.ts";
 import {
+  ASSESSMENT_GENERATING_NOTE,
+  buildCustomTopicOptionValue,
   canStartAssessmentLauncher,
   canSubmitAnswer,
+  countGroupedTopics,
+  DEFAULT_GRAND_QUIZ_COUNT,
+  extractCustomTopicFromValue,
   formatAdaptiveTierBadge,
   formatAssessmentModeLabel,
   formatAssessmentScore,
+  formatCustomTopicOptionLabel,
   formatDifficultyLabel,
   formatLanguageFullLabel,
   formatLanguagePillLabel,
@@ -34,7 +40,9 @@ import {
   getAssessmentOutcomeBadgeClass,
   getNextUnansweredItemIndex,
   getQuestionSubtype,
+  GRAND_QUIZ_LENGTH_OPTIONS,
   groupTopicsByStage,
+  isCustomTopicOptionValue,
   isOptionBasedItem,
   resolveAssessmentPrefill,
   type AssessmentLauncherMode,
@@ -61,7 +69,12 @@ const DIFFICULTY_OPTIONS: { value: DifficultyMode; label: string }[] = [
 ];
 
 export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: AssessmentsPageProps) {
-  const { selectedLanguage, pendingAssessmentPrefill, setPendingAssessmentPrefill } = useWorkspace();
+  const {
+    selectedLanguage,
+    setLanguage: setWorkspaceLanguage,
+    pendingAssessmentPrefill,
+    setPendingAssessmentPrefill,
+  } = useWorkspace();
 
   const [language, setLanguage] = useState<CodingLanguage>(
     selectedLanguage === "cpp" || selectedLanguage === "java" ? selectedLanguage : "python",
@@ -73,7 +86,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   const [topicText, setTopicText] = useState<string>("");
   const [mode, setMode] = useState<AssessmentLauncherMode>("mcq");
   const [questionCount, setQuestionCount] = useState<McqQuestionCount>(5);
-  const [grandCount, setGrandCount] = useState<GrandQuizQuestionCount>(10);
+  const [grandCount, setGrandCount] = useState<GrandQuizQuestionCount>(DEFAULT_GRAND_QUIZ_COUNT);
   const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>("adaptive");
   const [recommendedDifficulty, setRecommendedDifficulty] = useState<DifficultyLevel>(defaultDifficulty);
   const [recommendedReason, setRecommendedReason] = useState<string>("");
@@ -108,6 +121,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     if (!pendingAssessmentPrefill) return;
     const resolved = resolveAssessmentPrefill(pendingAssessmentPrefill);
     setLanguage(resolved.language);
+    setWorkspaceLanguage(resolved.language);
     setScope(resolved.scope);
     setSelectedTopicSlug(resolved.topicSlug);
     setSelectedSubtopicSlug(resolved.subtopicSlug);
@@ -119,7 +133,22 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     setChallengeResult(null);
     setActionError(null);
     setPendingAssessmentPrefill(null);
-  }, [pendingAssessmentPrefill, setPendingAssessmentPrefill]);
+  }, [pendingAssessmentPrefill, setPendingAssessmentPrefill, setWorkspaceLanguage]);
+
+  // Keep Assessments language synchronized when the top-bar language selector changes
+  useEffect(() => {
+    if (pendingAssessmentPrefill || activeMcq || activeChallenge) return;
+    if (selectedLanguage !== "python" && selectedLanguage !== "cpp" && selectedLanguage !== "java") {
+      return;
+    }
+    if (selectedLanguage !== language) {
+      setLanguage(selectedLanguage);
+      setSelectedTopicSlug("");
+      setSelectedSubtopicSlug("");
+      setTopicSearch("");
+      setTopicText("");
+    }
+  }, [selectedLanguage, pendingAssessmentPrefill, activeMcq, activeChallenge, language]);
 
   const loadCurriculumOptions = useCallback(async () => {
     setTopicsLoading(true);
@@ -154,6 +183,19 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
     () => groupTopicsByStage(curriculumTopics, language, topicSearch),
     [curriculumTopics, language, topicSearch],
   );
+
+  const matchedTopicCount = useMemo(
+    () => countGroupedTopics(groupedTopics),
+    [groupedTopics],
+  );
+
+  const trimmedSearch = topicSearch.trim();
+  const inlineCustomLabel =
+    trimmedSearch && matchedTopicCount === 0
+      ? trimmedSearch
+      : !selectedTopicSlug && topicText.trim()
+        ? topicText.trim()
+        : "";
 
   const selectedTopic = useMemo(
     () => curriculumTopics.find((t) => t.slug === selectedTopicSlug && t.language_slug === language) ?? null,
@@ -200,9 +242,11 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
   const handleLanguageChange = (nextLang: CodingLanguage) => {
     if (nextLang === language) return;
     setLanguage(nextLang);
+    setWorkspaceLanguage(nextLang);
     setSelectedTopicSlug("");
     setSelectedSubtopicSlug("");
     setTopicSearch("");
+    setTopicText("");
   };
 
   const handleScopeChange = (nextScope: LauncherScope) => {
@@ -852,25 +896,54 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
         {scope === "curriculum" ? (
           <div className="assessment-curriculum-picker">
             <div className="assessment-field">
-              <label htmlFor="assessment-topic-search">Topic</label>
+              <div className="assessment-topic-head">
+                <label htmlFor="assessment-topic-search">Topic</label>
+                {trimmedSearch.length > 0 && (
+                  <span className="muted assessment-match-count">
+                    {matchedTopicCount} {matchedTopicCount === 1 ? "match" : "matches"}
+                  </span>
+                )}
+              </div>
               <input
                 id="assessment-topic-search"
                 type="text"
                 value={topicSearch}
-                onChange={(e) => setTopicSearch(e.target.value)}
-                placeholder="Search curriculum topics or subtopics..."
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTopicSearch(val);
+                  if (!val.trim() && !selectedTopicSlug) {
+                    setTopicText("");
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && trimmedSearch && matchedTopicCount === 0) {
+                    setSelectedTopicSlug("");
+                    setSelectedSubtopicSlug("");
+                    setTopicText(trimmedSearch);
+                  }
+                }}
+                placeholder="Search curriculum topics or type a custom topic..."
                 disabled={creating || topicsLoading}
               />
               <select
                 id="assessment-topic-select"
                 aria-label="Curriculum Topic"
-                value={selectedTopicSlug}
+                value={
+                  selectedTopicSlug ||
+                  (topicText.trim() ? buildCustomTopicOptionValue(topicText.trim()) : "")
+                }
                 disabled={creating || topicsLoading}
                 onChange={(e) => {
-                  const nextSlug = e.target.value;
-                  setSelectedTopicSlug(nextSlug);
-                  setSelectedSubtopicSlug("");
-                  if (nextSlug) setTopicText("");
+                  const nextVal = e.target.value;
+                  if (isCustomTopicOptionValue(nextVal)) {
+                    setSelectedTopicSlug("");
+                    setSelectedSubtopicSlug("");
+                    setTopicText(extractCustomTopicFromValue(nextVal));
+                  } else {
+                    setSelectedTopicSlug(nextVal);
+                    setSelectedSubtopicSlug("");
+                    if (nextVal) setTopicText("");
+                  }
                 }}
               >
                 <option value="">
@@ -885,6 +958,11 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                     ))}
                   </optgroup>
                 ))}
+                {inlineCustomLabel && (
+                  <option value={buildCustomTopicOptionValue(inlineCustomLabel)}>
+                    {formatCustomTopicOptionLabel(inlineCustomLabel)}
+                  </option>
+                )}
               </select>
             </div>
 
@@ -906,30 +984,6 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 </select>
               </div>
             )}
-
-            <div className="assessment-field">
-              <label htmlFor="assessment-topic-input">Or Custom Topic (auto-maps to curriculum)</label>
-              <input
-                id="assessment-topic-input"
-                type="text"
-                value={topicText}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTopicText(val);
-                  if (val.trim()) {
-                    setSelectedTopicSlug("");
-                    setSelectedSubtopicSlug("");
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    void handleStartAssessment();
-                  }
-                }}
-                placeholder='e.g., "Loops", "Recursion", "Pointers", "OOP Inheritance"'
-                disabled={creating}
-              />
-            </div>
           </div>
         ) : (
           <div className="assessment-field">
@@ -940,7 +994,7 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 role="group"
                 aria-label="Grand Quiz Question Count"
               >
-                {([10, 15] as const).map((cnt) => (
+                {GRAND_QUIZ_LENGTH_OPTIONS.map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
@@ -1060,6 +1114,11 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 ? "Start Grand Language Quiz"
                 : "Start Assessment"}
           </button>
+          {creating && (
+            <p className="assessment-generating-note" role="status">
+              {ASSESSMENT_GENERATING_NOTE}
+            </p>
+          )}
         </div>
       </section>
 

@@ -19,7 +19,6 @@ import {
 import {
   formatBackupSize,
   validateDisplayName,
-  validateSafeDirPreference,
 } from "../settingsHelpers.ts";
 import { StatusState } from "./StatusState.tsx";
 
@@ -51,8 +50,6 @@ export function SettingsPage({
   const [style, setStyle] = useState<ExplanationStyle>("balanced");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("beginner");
   const [language, setLanguage] = useState<ProgrammingLanguage>("python");
-  const [workspaceDir, setWorkspaceDir] = useState<string>("");
-  const [backupDir, setBackupDir] = useState<string>("");
 
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -85,8 +82,6 @@ export function SettingsPage({
     setStyle(settings.preferred_explanation_style);
     setDifficulty(settings.preferred_difficulty);
     setLanguage(settings.preferred_language);
-    setWorkspaceDir(settings.workspace_dir ?? "");
-    setBackupDir(settings.backup_dir ?? "");
   }, [settings]);
 
   const loadRuntime = useCallback(async () => {
@@ -139,16 +134,6 @@ export function SettingsPage({
         return;
       }
     }
-    const wsErr = validateSafeDirPreference(workspaceDir);
-    if (wsErr) {
-      setSaveError(wsErr);
-      return;
-    }
-    const bkErr = validateSafeDirPreference(backupDir);
-    if (bkErr) {
-      setSaveError(bkErr);
-      return;
-    }
 
     setSaving(true);
     try {
@@ -161,8 +146,6 @@ export function SettingsPage({
         preferred_explanation_style: style,
         preferred_difficulty: difficulty,
         preferred_language: language,
-        workspace_dir: workspaceDir.trim() === "" ? null : workspaceDir.trim(),
-        backup_dir: backupDir.trim() === "" ? null : backupDir.trim(),
       });
       setSaveMessage("Settings saved.");
       void loadRuntime();
@@ -312,41 +295,6 @@ export function SettingsPage({
             </label>
           </div>
 
-          <details open={Boolean(workspaceDir || backupDir)}>
-            <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-              Storage Directories (Optional)
-            </summary>
-            <div className="settings-form" style={{ marginTop: "0.75rem" }}>
-              <label htmlFor="settings-workspace-dir" className="settings-field">
-                <span>Workspace Directory</span>
-                <input
-                  id="settings-workspace-dir"
-                  name="workspace_dir"
-                  type="text"
-                  aria-label="Workspace Directory"
-                  className="settings-input"
-                  value={workspaceDir}
-                  onChange={(e) => setWorkspaceDir(e.target.value)}
-                  placeholder="Default local workspace directory"
-                />
-              </label>
-
-              <label htmlFor="settings-backup-dir" className="settings-field">
-                <span>Backup Directory</span>
-                <input
-                  id="settings-backup-dir"
-                  name="backup_dir"
-                  type="text"
-                  aria-label="Backup Directory"
-                  className="settings-input"
-                  value={backupDir}
-                  onChange={(e) => setBackupDir(e.target.value)}
-                  placeholder="Default local backup directory"
-                />
-              </label>
-            </div>
-          </details>
-
           <div className="settings-actions">
             <button type="submit" className="workspace-primary-btn" disabled={saving}>
               {saving ? "Saving..." : "Save Settings"}
@@ -488,13 +436,6 @@ export function SettingsPage({
             {backupRunning ? "Creating Backup..." : "Create Local Backup"}
           </button>
         </div>
-
-        {runtime && (
-          <p className="muted" style={{ marginTop: "0.4rem" }}>
-            Workspace Path: {runtime.has_custom_workspace_dir ? "Custom directory configured" : "Default local directory"} |
-            Backup Path: {runtime.has_custom_backup_dir ? "Custom directory configured" : "Default local directory"}
-          </p>
-        )}
 
         {backupResult && (
           <p role="status" style={{ marginTop: "0.5rem" }}>

@@ -11,7 +11,38 @@ import type { CodingLanguage, PendingAssessmentPrefill } from "./workspaceState.
 export type AssessmentLauncherMode = "mcq" | "practical";
 export type LauncherScope = "curriculum" | "language_grand";
 export type McqQuestionCount = 5 | 10;
-export type GrandQuizQuestionCount = 10 | 15;
+export type GrandQuizQuestionCount = 8 | 12;
+
+export const GRAND_QUIZ_LENGTH_OPTIONS: readonly GrandQuizQuestionCount[] = [8, 12];
+export const DEFAULT_GRAND_QUIZ_COUNT: GrandQuizQuestionCount = 8;
+export const ASSESSMENT_GENERATING_NOTE =
+  "Generating questions with local AI (typically 15–45s)...";
+
+export const CUSTOM_TOPIC_OPTION_PREFIX = "__custom__:";
+
+export function buildCustomTopicOptionValue(query: string): string {
+  return `${CUSTOM_TOPIC_OPTION_PREFIX}${query.trim()}`;
+}
+
+export function isCustomTopicOptionValue(value: string): boolean {
+  return value.startsWith(CUSTOM_TOPIC_OPTION_PREFIX);
+}
+
+export function extractCustomTopicFromValue(value: string): string {
+  return isCustomTopicOptionValue(value)
+    ? value.slice(CUSTOM_TOPIC_OPTION_PREFIX.length).trim()
+    : value.trim();
+}
+
+export function formatCustomTopicOptionLabel(query: string): string {
+  return `Use '${query.trim()}' as custom topic`;
+}
+
+export function countGroupedTopics(
+  groups: { stage: string; label: string; topics: FilterTopicOption[] }[],
+): number {
+  return groups.reduce((acc, g) => acc + g.topics.length, 0);
+}
 
 export const STAGE_ORDER = ["foundations", "core", "intermediate", "dsa", "mastery"] as const;
 export const STAGE_LABELS: Record<string, string> = {

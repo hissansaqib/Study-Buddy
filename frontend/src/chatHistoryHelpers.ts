@@ -9,6 +9,34 @@ export interface ChatHistoryFilterState {
   languageSlug: string;
   topicSlug: string;
   subtopicSlug: string;
+  conceptSlug?: string;
+  generalCategory?: string;
+}
+
+export const ALL_LANGUAGES_CONCEPT_PREFIX = "concept:";
+export const ALL_LANGUAGES_GENERAL_PREFIX = "general:";
+
+export function parseChatHistoryTopicSelection(
+  languageSlug: string,
+  selection: string,
+): {
+  topicSlug?: string;
+  conceptSlug?: string;
+  generalCategory?: string;
+} {
+  if (!selection) return {};
+  if (!languageSlug) {
+    if (selection.startsWith(ALL_LANGUAGES_CONCEPT_PREFIX)) {
+      const val = selection.slice(ALL_LANGUAGES_CONCEPT_PREFIX.length);
+      return val ? { conceptSlug: val } : {};
+    }
+    if (selection.startsWith(ALL_LANGUAGES_GENERAL_PREFIX)) {
+      const val = selection.slice(ALL_LANGUAGES_GENERAL_PREFIX.length);
+      return val ? { generalCategory: val } : {};
+    }
+    return {};
+  }
+  return { topicSlug: selection };
 }
 
 export function formatHistoryLanguageLabel(slug: string | null | undefined): string | null {
@@ -37,15 +65,40 @@ export function filterSubtopicsForTopic(
 
 export function hasActiveChatHistoryFilters(filters: ChatHistoryFilterState): boolean {
   return Boolean(
-    filters.q.trim() || filters.languageSlug || filters.topicSlug || filters.subtopicSlug,
+    filters.q.trim() ||
+      filters.languageSlug ||
+      filters.topicSlug ||
+      filters.subtopicSlug ||
+      filters.conceptSlug ||
+      filters.generalCategory,
   );
 }
 
 export function buildConversationCurriculumPills(conv: ConversationResponse): string[] {
   const pills: string[] = [];
-  const langLabel = formatHistoryLanguageLabel(conv.language_slug ?? null);
-  if (langLabel) pills.push(langLabel);
-  if (conv.topic_title) pills.push(conv.topic_title);
-  if (conv.subtopic_title) pills.push(conv.subtopic_title);
+  const seen = new Set<string>();
+  const addPill = (label: string | null | undefined) => {
+    const trimmed = label?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      pills.push(trimmed);
+    }
+  };
+
+  addPill(formatHistoryLanguageLabel(conv.language_slug ?? null));
+  addPill(conv.topic_title);
+  addPill(conv.subtopic_title);
+
+  if (Array.isArray(conv.tags)) {
+    for (const tag of conv.tags) {
+      addPill(formatHistoryLanguageLabel(tag.language_slug ?? null));
+      addPill(tag.topic_title);
+      addPill(tag.subtopic_title);
+    }
+  }
+
+  addPill(conv.general_category);
   return pills;
 }

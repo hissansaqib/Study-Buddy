@@ -28,7 +28,11 @@ import {
   buildTutorPrefillPrompt,
   canOpenChatRevision,
   classifyTutorError,
+  formatTutorMessageWithCode,
+  MAX_TUTOR_MESSAGE_CHARS,
+  resolveTutorLanguageSlug,
   shouldCloseRevisionOnKey,
+  shouldShowTutorCharCounter,
   shouldSubmitOnEnter,
   sortMessagesChronologically,
   validateMessageInput,
@@ -67,13 +71,6 @@ const STARTER_PROMPTS = [
   "Explain classes and objects in Java",
 ];
 
-function toLangSlug(lang: WorkspaceLanguage): ProgrammingLanguage | undefined {
-  if (lang === "python" || lang === "cpp" || lang === "java") {
-    return lang;
-  }
-  return undefined;
-}
-
 function toUiMessages(rows: ChatMessageResponse[]): UiChatMessage[] {
   return sortMessagesChronologically(rows).map((row) => ({
     id: row.id,
@@ -84,6 +81,7 @@ function toUiMessages(rows: ChatMessageResponse[]): UiChatMessage[] {
 
 export function TutorPage({
   apiBase,
+  settings,
   workspaceLanguage = "python",
   activeConversationId = null,
   pendingTutorTopic = null,
@@ -92,12 +90,17 @@ export function TutorPage({
   onConversationCreated,
   onConversationUpdated,
 }: TutorPageProps) {
+  const activeLangSlug = resolveTutorLanguageSlug(workspaceLanguage, settings?.preferred_language);
+
   const [conversation, setConversation] = useState<ConversationResponse | null>(null);
   const [messages, setMessages] = useState<UiChatMessage[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
   const [input, setInput] = useState<string>("");
+  const [codeDrawerOpen, setCodeDrawerOpen] = useState<boolean>(false);
+  const [codeDraft, setCodeDraft] = useState<string>("");
+  const [codeLang, setCodeLang] = useState<string>(activeLangSlug ?? "python");
   const [inputError, setInputError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<boolean>(false);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -149,7 +152,7 @@ export function TutorPage({
     text: input,
     onTextChange: handleSttTextChange,
     disabled: streaming,
-    maxLength: 2000,
+    maxLength: MAX_TUTOR_MESSAGE_CHARS,
   });
   const abortSttRef = useRef(stt.abortListening);
   abortSttRef.current = stt.abortListening;
@@ -231,6 +234,12 @@ export function TutorPage({
   }, [pendingTutorTopic, onConsumePendingTutorTopic, onSelectConversation, resizeTextarea]);
 
   useEffect(() => {
+    if (!codeDraft.trim() && activeLangSlug) {
+      setCodeLang(activeLangSlug);
+    }
+  }, [activeLangSlug, codeDraft]);
+
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
@@ -251,6 +260,8 @@ export function TutorPage({
     setStreaming(false);
     setStreamError(null);
     setInputError(null);
+    setCodeDraft("");
+    setCodeDrawerOpen(false);
     setRenaming(false);
     setRenameError(null);
     setRevisionOpen(false);
@@ -277,6 +288,8 @@ export function TutorPage({
     prerequisiteInstruction: string | null = null,
   ) => {
     setInput("");
+    setCodeDraft("");
+    setCodeDrawerOpen(false);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
       textareaRef.current.style.overflowY = "hidden";
@@ -302,7 +315,7 @@ export function TutorPage({
         const created = await createConversation(
           {
             prompt: text,
-            language_slug: toLangSlug(workspaceLanguage),
+            language_slug: activeLangSlug,
           },
           apiBase,
         );
@@ -378,7 +391,7 @@ export function TutorPage({
         checkTutorPrerequisites(
           {
             message: text,
-            language_slug: toLangSlug(workspaceLanguage) ?? null,
+            language_slug: activeLangSlug ?? null,
             conversation_id: conversation?.id ?? null,
           },
           apiBase,
@@ -422,7 +435,7 @@ export function TutorPage({
         const created = await createConversation(
           {
             prompt: pendingMessage,
-            language_slug: toLangSlug(workspaceLanguage),
+            language_slug: activeLangSlug,
           },
           apiBase,
         );
@@ -459,15 +472,20 @@ export function TutorPage({
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
+  const composedMessage = formatTutorMessageWithCode(input, codeDraft, codeLang);
+  const composedLength = composedMessage.length;
+  const showCharCounter = shouldShowTutorCharCounter(composedLength);
+  const isOverCharLimit = composedLength > MAX_TUTOR_MESSAGE_CHARS;
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void sendText(input);
+    void sendText(composedMessage);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (shouldSubmitOnEnter({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing })) {
       e.preventDefault();
-      void sendText(input);
+      void sendText(composedMessage);
     }
   };
 
@@ -648,6 +666,52 @@ export function TutorPage({
       </div>
 
       <form onSubmit={handleSubmit} className="tutor-composer">
+        {codeDrawerOpen && (
+          <div className="tutor-code-drawer" aria-label="Paste code snippet">
+            <div className="tutor-code-drawer-header">
+              <div className="tutor-code-drawer-controls">
+                <label htmlFor="tutor-code-lang" className="workspace-sr-label">
+                  Code language
+                </label>
+                <select
+                  id="tutor-code-lang"
+                  className="workspace-select"
+                  value={codeLang}
+                  onChange={(e) => setCodeLang(e.target.value)}
+                  disabled={streaming || checkingPrereq || resolvingPrereq}
+                >
+                  <option value="python">Python 3.12</option>
+                  <option value="cpp">C++20</option>
+                  <option value="java">Java 25</option>
+                  <option value="">Plain Text</option>
+                </select>
+                <span className="muted">Attached as a Markdown code block on send</span>
+              </div>
+              <button
+                type="button"
+                className="workspace-mini-btn"
+                onClick={() => setCodeDrawerOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <label htmlFor="tutor-code-textarea" className="workspace-sr-label">
+              Paste code
+            </label>
+            <textarea
+              id="tutor-code-textarea"
+              className="tutor-code-textarea"
+              value={codeDraft}
+              onChange={(e) => {
+                setCodeDraft(e.target.value);
+                if (inputError) setInputError(null);
+              }}
+              placeholder="Paste your program or code snippet here (up to 16,000 characters total)..."
+              maxLength={MAX_TUTOR_MESSAGE_CHARS}
+              disabled={streaming || checkingPrereq || resolvingPrereq}
+            />
+          </div>
+        )}
         <div className="tutor-composer-inner">
           <label htmlFor="tutor-chat-input" className="workspace-sr-label">
             Message AI Tutor
@@ -661,10 +725,19 @@ export function TutorPage({
             value={input}
             onChange={(e) => handleTextareaChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask a programming question... (Enter to send, Shift+Enter for new line)"
-            maxLength={2000}
+            placeholder="Ask a programming question or paste code... (Enter to send, Shift+Enter for new line)"
+            maxLength={MAX_TUTOR_MESSAGE_CHARS}
             disabled={streaming || checkingPrereq || resolvingPrereq}
           />
+          <button
+            type="button"
+            className={`workspace-mini-btn tutor-paste-code-btn${codeDrawerOpen ? " workspace-icon-btn-active" : ""}`}
+            aria-expanded={codeDrawerOpen}
+            disabled={streaming || checkingPrereq || resolvingPrereq}
+            onClick={() => setCodeDrawerOpen((prev) => !prev)}
+          >
+            + Paste Code
+          </button>
           <MicDictateButton
             status={stt.status}
             disabled={streaming || checkingPrereq || resolvingPrereq}
@@ -682,12 +755,20 @@ export function TutorPage({
             <button
               type="submit"
               className="workspace-primary-btn"
-              disabled={!input.trim() || checkingPrereq || resolvingPrereq}
+              disabled={!composedMessage || checkingPrereq || resolvingPrereq}
             >
               {checkingPrereq ? "Checking..." : "Send"}
             </button>
           )}
         </div>
+        {showCharCounter && (
+          <div
+            className={`tutor-char-counter${isOverCharLimit ? " tutor-char-counter--over" : ""}`}
+            aria-live="polite"
+          >
+            {composedLength.toLocaleString()} / 16,000
+          </div>
+        )}
         {inputError && <div className="tutor-composer-error">{inputError}</div>}
         {stt.error && (
           <div className="tutor-composer-error" role="alert">

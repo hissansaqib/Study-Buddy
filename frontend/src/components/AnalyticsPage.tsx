@@ -16,6 +16,7 @@ import {
   buildTopicPercentMap,
   computeOverallSubtopicTotals,
   countStartedSubtopics,
+  formatRecurringPatternLabel,
   formatRoadmapStageTitle,
   formatSubtopicTierIndicators,
   formatTheorySourceTag,
@@ -307,7 +308,7 @@ export function AnalyticsPage({ apiBase }: AnalyticsPageProps) {
                     {overview.unresolved_mistakes.map((m) => (
                       <li key={m.mistake_key} className="analytics-mistake-row">
                         <div className="analytics-mistake-head">
-                          <strong>{m.description}</strong>
+                          <strong>{formatRecurringPatternLabel(m.description || m.mistake_key)}</strong>
                           <span className="badge">
                             {m.language_scope} · {m.occurrence_count}x
                           </span>

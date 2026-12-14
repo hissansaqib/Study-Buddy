@@ -1,5 +1,6 @@
 :root,
 [data-theme="light"] {
+  color-scheme: light;
   --bg-app: #f4f6fa;
   --bg-surface: #ffffff;
   --bg-surface-elevated: #ffffff;
@@ -30,6 +31,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-app: #090e1a;
   --bg-surface: #111827;
   --bg-surface-elevated: #162033;
@@ -69,6 +71,13 @@ body {
   background-color: var(--bg-app);
   color: var(--text-primary);
   line-height: 1.5;
+}
+
+select,
+select option,
+select optgroup {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
 }
 
 :focus-visible {
@@ -3863,4 +3872,77 @@ body {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Streamlined Assessments & Tutor Paste-Code Utilities */
+.assessment-topic-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.assessment-match-count {
+  font-size: 0.8rem;
+}
+
+.assessment-generating-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.tutor-code-drawer {
+  margin-bottom: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-muted);
+}
+
+.tutor-code-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.tutor-code-drawer-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tutor-code-textarea {
+  width: 100%;
+  min-height: 120px;
+  max-height: 280px;
+  resize: vertical;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  tab-size: 4;
+}
+
+.tutor-paste-code-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tutor-char-counter {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  text-align: right;
+  margin-top: 0.25rem;
+}
+
+.tutor-char-counter--over {
+  color: var(--status-error);
+  font-weight: 600;
 }

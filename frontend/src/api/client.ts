@@ -95,23 +95,62 @@ export async function parseApiErrorResponse(res: Response): Promise<ApiError> {
   return new ApiError(res.status, detail, errorCode);
 }
 
+export const ASSESSMENT_CREATE_TIMEOUT_MS = 240_000;
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   baseUrl: string = DEFAULT_API_BASE,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  timeoutMs?: number
 ): Promise<T> {
-  const res = await fetchFn(`${baseUrl}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    throw await parseApiErrorResponse(res);
+  const controller = typeof timeoutMs === "number" && timeoutMs > 0 ? new AbortController() : null;
+  const externalSignal = options.signal;
+  let timedOut = false;
+
+  if (controller && externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
   }
-  return (await res.json()) as T;
+
+  const timerId =
+    controller && typeof timeoutMs === "number"
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  try {
+    const res = await fetchFn(`${baseUrl}${path}`, {
+      ...options,
+      signal: controller ? controller.signal : options.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      throw await parseApiErrorResponse(res);
+    }
+    return (await res.json()) as T;
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(
+        408,
+        "Assessment generation timed out. Local AI took too long—please try again or choose fewer questions.",
+        "request_timeout",
+      );
+    }
+    throw err;
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
+  }
 }
 
 let inflightInit: Promise<{ student: StudentProfile; settings: StudentSettings }> | null = null;
@@ -257,9 +296,26 @@ export interface FilterLanguageOption {
   name: string;
 }
 
+export interface UnifiedSubtopicOption {
+  slug: string;
+  title: string;
+  language_subtopic_slugs: Record<string, string>;
+}
+
+export interface UnifiedTopicOption {
+  concept_slug: string;
+  slug: string;
+  title: string;
+  stage: string;
+  language_topic_slugs: Record<string, string>;
+  subtopics: UnifiedSubtopicOption[];
+}
+
 export interface CurriculumFilterOptionsResponse {
   languages: FilterLanguageOption[];
   topics: FilterTopicOption[];
+  unified_topics?: UnifiedTopicOption[];
+  general_categories?: string[];
 }
 
 export async function fetchCurriculumFilterOptions(
@@ -400,6 +456,21 @@ export interface ConversationCreateRequest {
   custom_concept_labels?: string[];
 }
 
+export interface ConversationTagResponse {
+  id: string;
+  language_slug: string | null;
+  topic_id: string | null;
+  topic_slug: string | null;
+  topic_title: string | null;
+  subtopic_id: string | null;
+  subtopic_slug: string | null;
+  subtopic_title: string | null;
+  concept_id: string | null;
+  concept_slug: string | null;
+  confidence: number;
+  source: string;
+}
+
 export interface ConversationResponse {
   id: string;
   topic_id: string | null;
@@ -411,6 +482,8 @@ export interface ConversationResponse {
   pdf_document_id?: string | null;
   custom_topic_title?: string | null;
   language_slug?: string | null;
+  general_category?: string | null;
+  tags?: ConversationTagResponse[];
   title: string;
   confirmed_concept_slugs?: string[];
   suggested_concept_slugs?: string[];
@@ -561,6 +634,10 @@ export async function listLectures(
 export interface ConversationListOptions {
   topic_slug?: string;
   subtopic_slug?: string;
+  concept_slug?: string | null;
+  general_category?: string | null;
+  conceptSlug?: string | null;
+  generalCategory?: string | null;
   q?: string;
   language_slug?: ProgrammingLanguage;
   limit?: number;
@@ -578,6 +655,10 @@ export async function listConversations(
   } else if (optionsOrTopicSlug && typeof optionsOrTopicSlug === "object") {
     if (optionsOrTopicSlug.topic_slug) qs.set("topic_slug", optionsOrTopicSlug.topic_slug);
     if (optionsOrTopicSlug.subtopic_slug) qs.set("subtopic_slug", optionsOrTopicSlug.subtopic_slug);
+    const conceptSlug = optionsOrTopicSlug.conceptSlug ?? optionsOrTopicSlug.concept_slug;
+    if (conceptSlug && conceptSlug.trim()) qs.set("concept_slug", conceptSlug.trim());
+    const generalCategory = optionsOrTopicSlug.generalCategory ?? optionsOrTopicSlug.general_category;
+    if (generalCategory && generalCategory.trim()) qs.set("general_category", generalCategory.trim());
     if (optionsOrTopicSlug.q && optionsOrTopicSlug.q.trim()) qs.set("q", optionsOrTopicSlug.q.trim());
     if (optionsOrTopicSlug.language_slug) qs.set("language_slug", optionsOrTopicSlug.language_slug);
     if (typeof optionsOrTopicSlug.limit === "number") qs.set("limit", String(optionsOrTopicSlug.limit));
@@ -2437,12 +2518,14 @@ export async function createAssessmentSession(
   payload: AssessmentSessionCreateRequest,
   baseUrl: string = DEFAULT_API_BASE,
   fetchFn: typeof fetch = fetch,
+  timeoutMs: number = ASSESSMENT_CREATE_TIMEOUT_MS,
 ): Promise<AssessmentSessionDetailResponse> {
   return apiRequest<AssessmentSessionDetailResponse>(
     "/api/assessments/sessions",
     { method: "POST", body: JSON.stringify(payload) },
     baseUrl,
     fetchFn,
+    timeoutMs,
   );
 }
 
@@ -2633,12 +2716,14 @@ export async function createChallengeSession(
   payload: ChallengeSessionCreateRequest,
   baseUrl: string = DEFAULT_API_BASE,
   fetchFn: typeof fetch = fetch,
+  timeoutMs: number = ASSESSMENT_CREATE_TIMEOUT_MS,
 ): Promise<ChallengeSessionDetailResponse> {
   return apiRequest<ChallengeSessionDetailResponse>(
     "/api/challenges/sessions",
     { method: "POST", body: JSON.stringify(payload) },
     baseUrl,
     fetchFn,
+    timeoutMs,
   );
 }
 
