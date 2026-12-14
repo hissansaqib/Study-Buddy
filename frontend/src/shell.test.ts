@@ -4796,3 +4796,192 @@ test("Prerequisite check/resolve clients, Chat History cascading filters, curric
   );
   assert.equal(calls[3].body?.prerequisite_instruction, "Give a brief refresher on Loops first.");
 });
+
+test("CircularProgressRing helpers, roadmap clients, tier indicators, and Analytics handoffs", async () => {
+  const {
+    buildGrandQuizHandoff,
+    buildSubtopicCodeHandoff,
+    buildSubtopicQuizHandoff,
+    buildSubtopicStudyHandoff,
+    buildTopicPercentMap,
+    clampRingPercent,
+    computeOverallSubtopicTotals,
+    countStartedSubtopics,
+    formatRingPercentLabel,
+    formatRoadmapStageTitle,
+    formatSubtopicTierIndicators,
+    formatTheorySourceTag,
+    getLanguageAccentColor,
+    getSubtopicRingColor,
+    isPrerequisiteTopicMet,
+    toggleTopicExpansion,
+  } = await import("./analyticsHelpers.ts");
+  const { fetchCurriculumRoadmap, fetchLanguageRoadmap } = await import("./api/client.ts");
+  const { createInitialWorkspaceState, workspaceReducer } = await import("./workspaceState.ts");
+
+  // 1. Clamping & color helpers
+  assert.equal(clampRingPercent(-12), 0);
+  assert.equal(clampRingPercent(47.5), 47.5);
+  assert.equal(clampRingPercent(145), 100);
+  assert.equal(clampRingPercent(Number.NaN), 0);
+
+  assert.equal(formatRingPercentLabel(0), "0%");
+  assert.equal(formatRingPercentLabel(47.5), "47.5%");
+  assert.equal(formatRingPercentLabel(100), "100%");
+
+  assert.equal(getLanguageAccentColor("python"), "#3b82f6");
+  assert.equal(getLanguageAccentColor("cpp"), "#6366f1");
+  assert.equal(getLanguageAccentColor("java"), "#f97316");
+  assert.equal(getLanguageAccentColor("overall"), "#10b981");
+
+  assert.match(getSubtopicRingColor(0, "python"), /var\(--ring-muted/);
+  assert.equal(getSubtopicRingColor(24, "python"), "#f59e0b");
+  assert.equal(getSubtopicRingColor(65, "java"), "#f97316");
+  assert.equal(getSubtopicRingColor(80, "cpp"), "#10b981");
+
+  // 2. Stage titles, theory tags, E/M/H tier indicators, and topic expansion/prereqs
+  assert.equal(formatRoadmapStageTitle("foundations"), "Foundations");
+  assert.equal(formatRoadmapStageTitle("dsa"), "Data Structures & Algorithms");
+  assert.equal(formatTheorySourceTag("self_declared"), "self-declared");
+  assert.equal(formatTheorySourceTag("chat_studied"), null);
+
+  const subWithCode = {
+    id: "s1",
+    slug: "py-for-loops-range",
+    title: "for Loops & range()",
+    mcq_weight: 30,
+    coding_weight: 40,
+    total_percent: 47.5,
+    theory_score: 30,
+    theory_max: 30,
+    theory_source: "chat_studied" as const,
+    mcq_score: 7.5,
+    coding_score: 10,
+    mcq_ratios: { beginner: 1.0, intermediate: 0.4, advanced: 0.0 },
+    coding_ratios: { beginner: 1.0, intermediate: 0.0, advanced: 0.0 },
+    next_mcq_difficulty: "intermediate" as const,
+    next_coding_difficulty: "intermediate" as const,
+    chat_turns_count: 3,
+    mcq_attempts_count: 2,
+    coding_attempts_count: 1,
+    last_activity_at: null,
+  };
+  const tiers = formatSubtopicTierIndicators(subWithCode);
+  assert.deepEqual(
+    tiers.map((t) => [t.key, t.done, t.partial]),
+    [
+      ["E", true, false],
+      ["M", false, true],
+      ["H", false, false],
+    ],
+  );
+  assert.equal(countStartedSubtopics([subWithCode, { ...subWithCode, id: "s2", total_percent: 0, chat_turns_count: 0, mcq_attempts_count: 0, coding_attempts_count: 0 }]), 1);
+
+  let expanded: Record<string, boolean> = {};
+  expanded = toggleTopicExpansion(expanded, "python-loops");
+  assert.equal(expanded["python-loops"], true);
+  expanded = toggleTopicExpansion(expanded, "python-loops");
+  assert.equal(expanded["python-loops"], false);
+
+  // 3. Roadmap API clients & handoff builders
+  const urls: string[] = [];
+  const mockFetch = (async (url: string | URL | Request) => {
+    const u = String(url);
+    urls.push(u);
+    if (u.endsWith("/api/analytics/roadmap")) {
+      return new Response(
+        JSON.stringify({
+          overall_mastery_percent: 12.5,
+          theory_avg: 5.0,
+          assessment_avg: 7.5,
+          languages: [
+            {
+              language_slug: "python",
+              language_name: "Python 3.12",
+              mastery_percent: 25.0,
+              topics_total: 12,
+              subtopics_total: 53,
+              subtopics_mastered: 3,
+              subtopics_in_progress: 4,
+              theory_avg: 10.0,
+              assessment_avg: 15.0,
+            },
+          ],
+          in_progress_topics: [],
+          unresolved_mistakes: [],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        language_slug: "python",
+        language_name: "Python 3.12",
+        mastery_percent: 25.0,
+        subtopics_mastered: 3,
+        subtopics_total: 53,
+        theory_avg: 10.0,
+        assessment_avg: 15.0,
+        next_mcq_difficulty: "intermediate",
+        next_coding_difficulty: "beginner",
+        stages: [
+          {
+            stage: "foundations",
+            topics: [
+              {
+                id: "t1",
+                slug: "python-variables-and-types",
+                title: "Variables & Data Types (Python)",
+                stage: "foundations",
+                difficulty_level: "beginner",
+                topic_percent: 30,
+                subtopics_mastered: 1,
+                subtopics_total: 2,
+                next_mcq_difficulty: "beginner",
+                next_coding_difficulty: "beginner",
+                prerequisites: [],
+                subtopics: [],
+              },
+            ],
+          },
+        ],
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const roadmap = await fetchCurriculumRoadmap("http://127.0.0.1:8000", mockFetch);
+  assert.equal(urls[0], "http://127.0.0.1:8000/api/analytics/roadmap");
+  assert.deepEqual(computeOverallSubtopicTotals(roadmap), { mastered: 3, total: 53, started: 7 });
+
+  const langRoadmap = await fetchLanguageRoadmap("http://127.0.0.1:8000", "python", mockFetch);
+  assert.equal(urls[1], "http://127.0.0.1:8000/api/analytics/roadmap/python");
+  const topicMap = buildTopicPercentMap(langRoadmap);
+  assert.equal(isPrerequisiteTopicMet("python-variables-and-types", topicMap), true);
+  assert.equal(isPrerequisiteTopicMet("python-loops", topicMap), false);
+
+  // 4. Study / Quiz / Code / Grand Quiz in-memory handoffs
+  const study = buildSubtopicStudyHandoff("python", "Loops", "for Loops");
+  const quiz = buildSubtopicQuizHandoff("python", "python-loops", "py-for-loops-range", "for Loops");
+  const code = buildSubtopicCodeHandoff("cpp", "cpp-loops", "cpp-for-loops", "for Loops (C++)");
+  const grand = buildGrandQuizHandoff("java");
+
+  let ws = createInitialWorkspaceState("/analytics");
+  ws = workspaceReducer(ws, { type: "OPEN_TUTOR_TOPIC", topic: study });
+  assert.equal(ws.pathname, "/");
+  assert.equal(ws.pendingTutorTopic?.subtopicTitle, "for Loops");
+
+  ws = workspaceReducer(ws, { type: "OPEN_ASSESSMENT_PREFILL", prefill: quiz });
+  assert.equal(ws.pathname, "/assessments");
+  assert.equal(ws.pendingAssessmentPrefill?.scope, "subtopic");
+  assert.equal(ws.pendingAssessmentPrefill?.mode, "mcq");
+
+  ws = workspaceReducer(ws, { type: "OPEN_ASSESSMENT_PREFILL", prefill: code });
+  assert.equal(ws.pendingAssessmentPrefill?.mode, "practical");
+  assert.equal(ws.pendingAssessmentPrefill?.languageSlug, "cpp");
+
+  ws = workspaceReducer(ws, { type: "OPEN_ASSESSMENT_PREFILL", prefill: grand });
+  assert.equal(ws.pendingAssessmentPrefill?.scope, "language_grand");
+  assert.equal(ws.pendingAssessmentPrefill?.languageSlug, "java");
+});
+

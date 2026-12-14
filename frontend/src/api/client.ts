@@ -2051,6 +2051,136 @@ export async function fetchLearningAnalyticsOverview(
   );
 }
 
+// --- Curriculum Mastery Roadmap (0014) ---
+
+export type RoadmapLanguageSlug = "python" | "cpp" | "java";
+export type DifficultyTier = "beginner" | "intermediate" | "advanced";
+export type TheorySource = "none" | "self_declared" | "chat_studied" | "chat_and_declared";
+
+export interface TierRatios {
+  beginner: number;
+  intermediate: number;
+  advanced: number;
+}
+
+export interface SubtopicRoadmapItem {
+  id: string;
+  slug: string;
+  title: string;
+  mcq_weight: number;
+  coding_weight: number;
+  total_percent: number;
+  theory_score: number;
+  theory_max: number;
+  theory_source: TheorySource;
+  mcq_score: number;
+  coding_score: number;
+  mcq_ratios: TierRatios;
+  coding_ratios: TierRatios;
+  next_mcq_difficulty: DifficultyTier;
+  next_coding_difficulty: DifficultyTier;
+  chat_turns_count: number;
+  mcq_attempts_count: number;
+  coding_attempts_count: number;
+  last_activity_at: string | null;
+}
+
+export interface TopicPrerequisiteRef {
+  topic_slug: string;
+  topic_title: string;
+  strength: string;
+}
+
+export interface TopicRoadmapItem {
+  id: string;
+  slug: string;
+  title: string;
+  stage: string;
+  difficulty_level: string;
+  topic_percent: number;
+  subtopics_mastered: number;
+  subtopics_total: number;
+  next_mcq_difficulty: DifficultyTier;
+  next_coding_difficulty: DifficultyTier;
+  prerequisites: TopicPrerequisiteRef[];
+  subtopics: SubtopicRoadmapItem[];
+}
+
+export interface StageRoadmapGroup {
+  stage: string;
+  topics: TopicRoadmapItem[];
+}
+
+export interface LanguageRoadmapSummary {
+  language_slug: RoadmapLanguageSlug;
+  language_name: string;
+  mastery_percent: number;
+  topics_total: number;
+  subtopics_total: number;
+  subtopics_mastered: number;
+  subtopics_in_progress: number;
+  theory_avg: number;
+  assessment_avg: number;
+}
+
+export interface InProgressTopicItem {
+  language_slug: RoadmapLanguageSlug;
+  topic_slug: string;
+  topic_title: string;
+  stage: string;
+  topic_percent: number;
+  next_mcq_difficulty: DifficultyTier;
+  next_coding_difficulty: DifficultyTier;
+  last_activity_at: string | null;
+}
+
+export interface CurriculumRoadmapOverviewResponse {
+  overall_mastery_percent: number;
+  theory_avg: number;
+  assessment_avg: number;
+  languages: LanguageRoadmapSummary[];
+  in_progress_topics: InProgressTopicItem[];
+  unresolved_mistakes: AnalyticsMistakeItem[];
+}
+
+export interface LanguageRoadmapResponse {
+  language_slug: RoadmapLanguageSlug;
+  language_name: string;
+  mastery_percent: number;
+  subtopics_mastered: number;
+  subtopics_total: number;
+  theory_avg: number;
+  assessment_avg: number;
+  next_mcq_difficulty: DifficultyTier;
+  next_coding_difficulty: DifficultyTier;
+  stages: StageRoadmapGroup[];
+}
+
+export async function fetchCurriculumRoadmap(
+  apiBase = DEFAULT_API_BASE,
+  fetchFn: typeof fetch = fetch,
+): Promise<CurriculumRoadmapOverviewResponse> {
+  return apiRequest<CurriculumRoadmapOverviewResponse>(
+    "/api/analytics/roadmap",
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function fetchLanguageRoadmap(
+  apiBase = DEFAULT_API_BASE,
+  languageSlug: RoadmapLanguageSlug,
+  fetchFn: typeof fetch = fetch,
+): Promise<LanguageRoadmapResponse> {
+  return apiRequest<LanguageRoadmapResponse>(
+    `/api/analytics/roadmap/${encodeURIComponent(languageSlug)}`,
+    {},
+    apiBase,
+    fetchFn,
+  );
+}
+
 // --- Phase 17: Settings and Preferences ---
 
 export interface RuntimeSettingsSummary {

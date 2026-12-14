@@ -1569,3 +1569,24 @@ Chronological, append-only record of implementation tasks.
 - `backend/tests/test_prerequisite_popup.py` (`3/3` passing): verified unmet prerequisite detection, no repeat prompts once resolved or on matching topic, PDF-linked conversation exclusion, cross-language `>= 45%` exemption, `"already_know"` granting `15%` `self_declared` theory credit, `"skip"` granting `0%`, and `"teach_brief"` / `"teach_detailed"` prompt injection into `/messages/stream`.
 - Full backend suite (`python -m unittest discover -s tests -v` from `backend/`): `272` tests ran (`271` passed, `1` skipped Windows symlink privilege check).
 - Frontend suite (`npm test` & `npm run build` in `frontend/`): `66/66` tests passing in `frontend/src/shell.test.ts` and `tsc -b && vite build` (`364` modules) succeeded cleanly.
+
+
+---
+
+## Circular-Ring Profile & Analytics Roadmap & Documentation Reconciliation (2026-12-14)
+
+### Summary of Changes
+- **Reusable Circular Progress Ring Component (`frontend/src/components/CircularProgressRing.tsx`, `frontend/src/analyticsHelpers.ts`, `frontend/src/index.css`)**:
+  - Built accessible rounded-cap SVG ring (`strokeLinecap="round"`, theme-aware `--ring-track-color` & `--ring-muted`) with bold percentage label (`47.5%` / integer formatting) positioned beside the ring.
+  - Implemented distinct language ring accents (`python: #3b82f6`, `cpp: #6366f1`, `java: #f97316`, `overall: #10b981`) and subtopic mastery tint scale (`0%` muted, `1–49%` `#f59e0b`, `50–79%` language accent, `80–100%` `#10b981`).
+- **Typed Roadmap Client Helpers (`frontend/src/api/client.ts`)**:
+  - Added full TypeScript interfaces matching `GET /api/analytics/roadmap` (`CurriculumRoadmapOverviewResponse`) and `GET /api/analytics/roadmap/{language_slug}` (`LanguageRoadmapResponse`), plus `fetchCurriculumRoadmap()` and `fetchLanguageRoadmap()`.
+- **Redesigned Profile & Analytics Overview & Roadmap (`frontend/src/components/AnalyticsPage.tsx`, `frontend/src/analyticsHelpers.ts`, `frontend/src/index.css`)**:
+  - Added compact top bar (`Overview` | `Python` | `C++` | `Java` segmented tabs + `Refresh`), Overview view (**Overall Programming Mastery** hero ring card, 3 clickable **Language** cards drilling straight into each language roadmap, conditional **In-Progress Topics** strip, real empty-honest **Theory vs. Practice & Recent Activity**, and **Recurring Mistakes**), and Language Curriculum Roadmap view (**Language Header Card** with **`Grand Quiz`** handoff, 5 staged sections `Foundations` → `Advanced & Mastery`, expandable Topic cards with met/unmet prerequisite pills, and expanded Subtopic rows with `Theory X/30%`, `MCQ`, `Code`, `E`/`M`/`H` tier indicators, mini progress rings, and 1-click React-memory-only `Study` / `Quiz` / `Code` links).
+- **Documentation Reconciliation (`docs/ARCHITECTURE.md`, `docs/FEATURE_STATUS.md`, `docs/TESTING.md`, `docs/IMPLEMENTATION_LOG.md`)**:
+  - Reconciled docs to accurately reflect offline LaTeX rendering, auto-sizing composers, cooperative admission control, `0014_curriculum_mastery_engine` + 3-language catalog (`38` topics, `161` subtopics), 30/70 3-tier adaptive mastery engine, Grand Language Quizzes, bounded syntax partial logic credit, the 4-option Prerequisite Modal, curriculum-filtered Chat History, and the circular-ring Analytics Roadmap.
+
+### Verification
+- Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 272 tests in 458.603s — OK (skipped=1)` (`271` passed, `1` skipped Windows symlink privilege check).
+- Frontend tests (`npm test` in `frontend/`): `67/67` passing in `frontend/src/shell.test.ts` (including `CircularProgressRing` clamping/colors, roadmap API clients, `E`/`M`/`H` tier badges, prerequisite met checks, and `Study`/`Quiz`/`Code`/`Grand Quiz` handoffs).
+- Production build (`npm run build` in `frontend/`): `tsc -b && vite build` passed cleanly (`365` modules, `11.11s`).

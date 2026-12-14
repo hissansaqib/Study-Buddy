@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-06` (`P01-T03`)
+**Last Updated:** `2026-12-14` (`0014_curriculum_mastery_engine` + Mastery Roadmap & Circular Rings)
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`
@@ -360,3 +360,11 @@ Confirmed working by the Project Owner (manual verification, not automated brows
 - **Full Backend Suite (`python -m unittest discover -s tests -v`):** `254` tests ran (`252` passed, `1` skipped Windows symlink privilege check, `1` pre-existing `test_tutor_persistence.test_02_conversations_messages_summaries_lectures_and_ownership` Windows sub-millisecond timestamp tiebreaker flake which passed `6/6` when run alongside `test_health_api`).
 - **Frontend Suite & Build:** `npm test` — `63/63` passing (`488.12ms`, including `buildSttWebSocketUrl`, `mergeDictatedTranscript`, `downsampleToPcm16`, and `formatMicrophoneError`); `npm run build` (`tsc -b && vite build`) succeeded cleanly (`6.86s`, `335` modules).
 - **Remaining Limitation:** Live interactive microphone capture via Chrome `getUserMedia`/`AudioWorkletNode` was not executed in this headless verification session.
+
+### LaTeX Rendering, Curriculum Mastery Engine (`0014`), Adaptive Assessments, Prerequisite Modal & Circular-Ring Roadmap (`2026-12-14`)
+- **LaTeX, Composers & Cooperative Admission (`90dfde6`):** `frontend/src/shell.test.ts` (`64/64` passing, including `normalizeLatexDelimiters`), `npm run build` (`362` modules with bundled KaTeX assets), and `test_ai_admission.py` (`5/5` passing covering `wait_seconds` queuing & `background=True` yield); full backend `257` tests (`256` passed, `1` skipped).
+- **Curriculum Catalog & Migration `0014` (`70fc080`):** `test_curriculum_catalog.py` (`4/4` passing: `38` topics, `161` subtopics, `52` prerequisite edges, `70`-point weight sums, DAG cycle rejection, `0014` fail-closed downgrade, startup sync); full backend `261` tests (`259` passed, `1` skipped, `1` random UUID `"-15"` flake in `test_ws05_practical_challenges.py` passing `6/6` in isolation).
+- **30/70 Tiered Mastery Engine & Bridging (`4be18a8`):** `test_curriculum_mastery_engine.py` (`5/5` passing: `10/20/30` chat credit, trivial-turn filtering, `15%` self-declared preservation, `47.5% -> 100%` 3-tier E/M/H math, `<= 0.65` partial cap, `resolve_adaptive_difficulty()`, cross-language `>= 30%` bridging, roadmap & filter-options endpoints); full backend `266` tests (`265` passed, `1` skipped).
+- **Adaptive Assessments, Grand Language Quiz & Partial Logic Credit (`194abfc`):** `test_adaptive_and_grand_assessments.py` (`3/3` passing: 15-question Grand Quiz per-item subtopic attribution, adaptive `beginner→intermediate→advanced` progression, Podman `compile_error`/Python `SyntaxError` bounded `<= 0.65` partial logic credit + `0%` Ollama fallback + `0%` on `draft_unexecuted`); `65/65` frontend tests + `tsc -b && vite build`.
+- **Prerequisite Check Modal & Cascading Chat History (`46c141b`):** `test_prerequisite_popup.py` (`3/3` passing: unmet detection, resolved/same-topic/PDF exclusion, `>= 45%` cross-language exemption, `"already_know"` `15%` credit, `"skip"` `0%`, `"teach_brief"`/`"teach_detailed"` stream prompt injection); `272` backend tests (`271` passed, `1` skipped); `66/66` frontend tests + `tsc -b && vite build`.
+- **Circular-Ring Analytics Roadmap & Final Docs Reconciliation:** Full backend suite (`python -m unittest discover -s tests -v` in `backend/`): `Ran 272 tests in 458.603s — OK (skipped=1)` (`271` passed, `1` skipped Windows symlink privilege check); frontend `npm test` (`67/67` passing in `frontend/src/shell.test.ts`, verifying `CircularProgressRing` clamping/colors, `fetchCurriculumRoadmap`/`fetchLanguageRoadmap`, `E`/`M`/`H` tier indicators, prerequisite met/unmet threshold, and `Study`/`Quiz`/`Code`/`Grand Quiz` handoffs) and `npm run build` (`tsc -b && vite build`, `365` modules, `11.11s`) passed.
