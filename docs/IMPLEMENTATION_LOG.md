@@ -1730,3 +1730,27 @@ Chronological, append-only record of implementation tasks.
 - **Frontend Suite & Build (`frontend/`)**:
   - `npm test`: `70/70` passing in `frontend/src/shell.test.ts`.
   - `npm run build`: `tsc -b && vite build` passed cleanly (`365` modules, `12.00s`).
+
+---
+
+## Backend Accuracy Fixes: MCQ Ground-Truth Verification, Typo-Tolerant Multi-Tagging, Personalized Prerequisite Rewriting & Podman Partial Test Credit (2026-12-14)
+
+### Summary of Changes (Zero DB Migrations)
+1. **Ground-Truth MCQ & Output-Prediction Verification (`backend/app/services/assessment_service.py`, `prompt_templates.py`, `execution_adapter.py`)**:
+   - Registered `assessment_mcq_mixed_batch` `v3` and `assessment_grand_quiz_batch` `v2` requiring `correct_option_label`, verbatim `correct_option_text`, and `correct_index`.
+   - Added `_resolve_correct_option_index()` (prioritizing unique `correct_option_text` and option-text matching before numeric indexing to eliminate off-by-one ambiguity) and `_check_explanation_consistency()`.
+   - Added `_wrap_snippet_for_verification()` and `_verify_output_prediction_with_podman()` (`run_timeout_seconds <= 4.0s`) to auto-correct `output_prediction` answer keys to actual Podman `stdout` and reject uncompilable/optionless items.
+2. **Typo-Tolerant, Compound-Word & Assistant-Response-Aware Multi-Tagging (`curriculum_catalog.py`, `topic_detection.py`, `tutor.py`)**:
+   - Added compound/variant keywords (`datatypes`, `forloop`, `whileloop`, `dowhile`, `ifelse`, `switchcase`, `linkedlist`, `hashmap`, `arraylist`) in `curriculum_catalog.py`.
+   - Added O(n) Damerau-Levenshtein distance `<= 1` matching for alphabetical tokens `>= 5` (`_is_damerau_levenshtein_le_1`) and `_extract_assistant_structured_signals()` in `topic_detection.py`, allowing up to 4 subtopics within the same active topic plus heading-taught prerequisite topics without losing earlier `conversation_tags`.
+   - Updated `post_conversation_message_stream()` in `tutor.py` to run post-stream classification using both user prompt and assistant response and emit idempotent `tutor.subtopic.studied` events for all genuinely taught subtopics.
+3. **Personalized Prerequisite Prompt Rewriting (`schemas/tutor.py`, `prerequisite_readiness.py`, `tutor.py`)**:
+   - Extended `PrerequisiteResolveRequest` with `original_message` and `PrerequisiteResolveResponse` with `rewritten_prompt` and `unstudied_prerequisites`.
+   - Filtered prerequisites against `SubtopicMasteryRecord` + cross-language mastery (`_classify_prerequisites_for_student`) so `teach_brief` and `teach_detailed` target only unstudied prerequisites (`< 15%`), while `already_know` and `skip` return `rewritten_prompt = None`.
+4. **Verified Partial Test-Pass Credit (`schemas/learning_event.py`, `schemas/challenge.py`, `practical_challenge_service.py`, `curriculum_mastery_service.py`)**:
+   - Added `"podman_partial_tests"` to `EvidenceOrigin` and `partial_credit_percent` to `ChallengeAttemptResponse`.
+   - Awarded deterministic `partial_ratio = round(min(0.85, passed_tests / total_tests), 4)` when `0 < passed_tests < total_tests` (keeping `status="failed"`, `0/4` and `draft_unexecuted` at `0.0`), with `_detect_demonstrated_subtopic_id()` for broad-topic challenges (`1.0x` on demonstrated subtopic, `0.5x` on siblings in `recompute_subtopic_mastery_for_student()`).
+
+### Verification
+- **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 287 tests in 293.457s — OK (skipped=1)` (`286` passed, `1` skipped Windows symlink privilege check), including new tests in `test_adaptive_and_grand_assessments.py`, `test_curriculum_classification_and_resilience.py`, and `test_prerequisite_popup.py`.
+- **Migrations / Scope Check**: Zero Alembic migrations added (head remains `0015_conversation_tags_and_categories`); zero frontend, launcher script, or `project-reference/` files modified.

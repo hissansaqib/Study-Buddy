@@ -333,96 +333,17 @@ def _compute_topic_mastery_percent(
     return round(sum(recs.get(sid, 0.0) for sid in sub_ids) / len(sub_ids), 1)
 
 
-def check_tutor_prerequisites(
+def _classify_prerequisites_for_student(
     db: Session,
     *,
     student_id: str,
-    message: str,
-    language_slug: str | None = None,
-    conversation_id: str | None = None,
-) -> PrerequisiteCheckResponse:
-    """Fast deterministic check (<20ms, zero LLM calls) for unmet mandatory prerequisites."""
-    conv: TopicConversation | None = None
-    effective_lang = language_slug
-    conv_ctx: ConversationClassificationContext | None = None
-    if conversation_id is not None:
-        conv = db.execute(
-            select(TopicConversation).where(
-                TopicConversation.id == conversation_id,
-                TopicConversation.student_id == student_id,
-            )
-        ).scalar_one_or_none()
-        if conv is None:
-            raise PrerequisiteConversationNotFoundError("Conversation not found.")
-        if conv.pdf_document_id is not None:
-            return PrerequisiteCheckResponse(should_prompt=False)
-        if effective_lang is None and conv.language_slug in ("python", "cpp", "java"):
-            effective_lang = conv.language_slug
-        conv_ctx = ConversationClassificationContext(
-            language_slug=conv.language_slug,
-            topic_id=conv.topic_id,
-            subtopic_id=conv.subtopic_id,
-        )
-
-    preferred_lang = db.execute(
-        select(StudentSettings.preferred_language).where(StudentSettings.student_id == student_id)
-    ).scalar_one_or_none()
-
-    try:
-        detection = detect_topic_and_concepts(
-            db,
-            query=message,
-            language_slug=effective_lang,
-            preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
-            conversation_context=conv_ctx,
-            use_ai=False,
-        )
-    except ValueError:
-        return PrerequisiteCheckResponse(should_prompt=False)
-
-    if detection.matched_topic_id is None:
-        return PrerequisiteCheckResponse(should_prompt=False)
-
-    target_topic = db.execute(
-        select(Topic).where(Topic.id == detection.matched_topic_id, Topic.is_active.is_(True))
-    ).scalar_one_or_none()
-    if target_topic is None:
-        return PrerequisiteCheckResponse(should_prompt=False)
-
-    lang_by_id = {
-        row.id: row.slug
-        for row in db.execute(select(ProgrammingLanguage).where(ProgrammingLanguage.is_active.is_(True))).scalars()
-    }
-    target_lang = lang_by_id.get(target_topic.language_id) if target_topic.language_id else effective_lang
-    target_info = PrerequisiteTargetTopicInfo(
-        slug=target_topic.slug,
-        title=target_topic.title,
-        language_slug=target_lang,
-        stage=target_topic.stage,
-    )
-
-    if conv is not None and conv.topic_id == target_topic.id:
-        return PrerequisiteCheckResponse(should_prompt=False, target_topic=target_info)
-
-    resolved_slugs = set(_parse_resolved_prereqs(conv.resolved_prerequisites_json)) if conv is not None else set()
-
-    prereq_topics = list(
-        db.execute(
-            select(Topic)
-            .join(TopicPrerequisite, TopicPrerequisite.prerequisite_topic_id == Topic.id)
-            .where(
-                TopicPrerequisite.topic_id == target_topic.id,
-                TopicPrerequisite.strength == "mandatory",
-                Topic.is_active.is_(True),
-            )
-            .order_by(Topic.sort_order.asc(), Topic.slug.asc())
-        ).scalars()
-    )
-    prereq_topics = [p for p in prereq_topics if p.slug not in resolved_slugs]
+    prereq_topics: list[Topic],
+    lang_by_id: dict[str, str],
+    target_lang: str | None,
+) -> tuple[list[MissingPrerequisiteItem], list[CrossLanguageSatisfiedPrerequisite]]:
     if not prereq_topics:
-        return PrerequisiteCheckResponse(should_prompt=False, target_topic=target_info)
+        return [], []
 
-    # Preload shared concepts and student mastery records across languages
     prereq_ids = [p.id for p in prereq_topics]
     prereq_subs = list(
         db.execute(
@@ -545,6 +466,106 @@ def check_tutor_prerequisites(
                 )
             )
 
+    return missing_items, cross_lang_items
+
+
+def check_tutor_prerequisites(
+    db: Session,
+    *,
+    student_id: str,
+    message: str,
+    language_slug: str | None = None,
+    conversation_id: str | None = None,
+) -> PrerequisiteCheckResponse:
+    """Fast deterministic check (<20ms, zero LLM calls) for unmet mandatory prerequisites."""
+    conv: TopicConversation | None = None
+    effective_lang = language_slug
+    conv_ctx: ConversationClassificationContext | None = None
+    if conversation_id is not None:
+        conv = db.execute(
+            select(TopicConversation).where(
+                TopicConversation.id == conversation_id,
+                TopicConversation.student_id == student_id,
+            )
+        ).scalar_one_or_none()
+        if conv is None:
+            raise PrerequisiteConversationNotFoundError("Conversation not found.")
+        if conv.pdf_document_id is not None:
+            return PrerequisiteCheckResponse(should_prompt=False)
+        if effective_lang is None and conv.language_slug in ("python", "cpp", "java"):
+            effective_lang = conv.language_slug
+        conv_ctx = ConversationClassificationContext(
+            language_slug=conv.language_slug,
+            topic_id=conv.topic_id,
+            subtopic_id=conv.subtopic_id,
+        )
+
+    preferred_lang = db.execute(
+        select(StudentSettings.preferred_language).where(StudentSettings.student_id == student_id)
+    ).scalar_one_or_none()
+
+    try:
+        detection = detect_topic_and_concepts(
+            db,
+            query=message,
+            language_slug=effective_lang,
+            preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
+            conversation_context=conv_ctx,
+            use_ai=False,
+        )
+    except ValueError:
+        return PrerequisiteCheckResponse(should_prompt=False)
+
+    if detection.matched_topic_id is None:
+        return PrerequisiteCheckResponse(should_prompt=False)
+
+    target_topic = db.execute(
+        select(Topic).where(Topic.id == detection.matched_topic_id, Topic.is_active.is_(True))
+    ).scalar_one_or_none()
+    if target_topic is None:
+        return PrerequisiteCheckResponse(should_prompt=False)
+
+    lang_by_id = {
+        row.id: row.slug
+        for row in db.execute(select(ProgrammingLanguage).where(ProgrammingLanguage.is_active.is_(True))).scalars()
+    }
+    target_lang = lang_by_id.get(target_topic.language_id) if target_topic.language_id else effective_lang
+    target_info = PrerequisiteTargetTopicInfo(
+        slug=target_topic.slug,
+        title=target_topic.title,
+        language_slug=target_lang,
+        stage=target_topic.stage,
+    )
+
+    if conv is not None and conv.topic_id == target_topic.id:
+        return PrerequisiteCheckResponse(should_prompt=False, target_topic=target_info)
+
+    resolved_slugs = set(_parse_resolved_prereqs(conv.resolved_prerequisites_json)) if conv is not None else set()
+
+    prereq_topics = list(
+        db.execute(
+            select(Topic)
+            .join(TopicPrerequisite, TopicPrerequisite.prerequisite_topic_id == Topic.id)
+            .where(
+                TopicPrerequisite.topic_id == target_topic.id,
+                TopicPrerequisite.strength == "mandatory",
+                Topic.is_active.is_(True),
+            )
+            .order_by(Topic.sort_order.asc(), Topic.slug.asc())
+        ).scalars()
+    )
+    prereq_topics = [p for p in prereq_topics if p.slug not in resolved_slugs]
+    if not prereq_topics:
+        return PrerequisiteCheckResponse(should_prompt=False, target_topic=target_info)
+
+    missing_items, cross_lang_items = _classify_prerequisites_for_student(
+        db,
+        student_id=student_id,
+        prereq_topics=prereq_topics,
+        lang_by_id=lang_by_id,
+        target_lang=target_lang,
+    )
+
     return PrerequisiteCheckResponse(
         should_prompt=len(missing_items) > 0,
         target_topic=target_info,
@@ -561,6 +582,7 @@ def resolve_tutor_prerequisites(
     target_topic_slug: str,
     prerequisite_topic_slugs: list[str],
     action: PrerequisiteResolveAction,
+    original_message: str | None = None,
 ) -> PrerequisiteResolveResponse:
     """Persist resolved prerequisite choices, optionally grant 15% theory credit, and build AI instruction."""
     conv = db.execute(
@@ -599,6 +621,20 @@ def resolve_tutor_prerequisites(
             raise TopicNotFoundError(f"Active prerequisite topic(s) not found: {', '.join(missing)}")
         prereq_topics = [found_map[s] for s in cleaned_slugs]
 
+    lang_by_id = {
+        row.id: row.slug
+        for row in db.execute(select(ProgrammingLanguage).where(ProgrammingLanguage.is_active.is_(True))).scalars()
+    }
+    target_lang = lang_by_id.get(target_topic.language_id) if target_topic.language_id else conv.language_slug
+    unstudied_missing, _ = _classify_prerequisites_for_student(
+        db,
+        student_id=student_id,
+        prereq_topics=prereq_topics,
+        lang_by_id=lang_by_id,
+        target_lang=target_lang,
+    )
+    unstudied_titles = [m.title for m in unstudied_missing]
+
     existing_resolved = _parse_resolved_prereqs(conv.resolved_prerequisites_json)
     merged_resolved = list(existing_resolved)
     for s in cleaned_slugs:
@@ -612,12 +648,10 @@ def resolve_tutor_prerequisites(
 
     updated_mastery: list[PrerequisiteUpdatedMasteryItem] = []
     prompt_instruction: str | None = None
+    rewritten_prompt: str | None = None
+    cleaned_original = (original_message or "").strip()
 
     if action == "already_know" and prereq_topics:
-        lang_by_id = {
-            row.id: row.slug
-            for row in db.execute(select(ProgrammingLanguage).where(ProgrammingLanguage.is_active.is_(True))).scalars()
-        }
         conv_created_utc = (
             conv.created_at.replace(tzinfo=timezone.utc)
             if conv.created_at.tzinfo is None
@@ -661,16 +695,46 @@ def resolve_tutor_prerequisites(
                 )
             )
     elif action == "teach_brief":
-        names = ", ".join(p.title for p in prereq_topics[:4]) or "the prerequisite concepts"
-        prompt_instruction = (
-            f"Prerequisite Refresher Plan: Start with a crisp 1-2 minute crash refresher on "
-            f"{names}, then transition directly into explaining {target_topic.title}."
-        )[:600]
+        unstudied_list = ", ".join(unstudied_titles)
+        if unstudied_titles:
+            if cleaned_original:
+                rewritten_prompt = (
+                    f"Before explaining {target_topic.title}, give me a brief crash refresher on the "
+                    f"prerequisite topic(s) I haven't studied yet ({unstudied_list}), and then answer "
+                    f"my question: {cleaned_original}"
+                )
+            else:
+                rewritten_prompt = (
+                    f"Before explaining {target_topic.title}, give me a brief crash refresher on the "
+                    f"prerequisite topic(s) I haven't studied yet ({unstudied_list}), and then explain "
+                    f"{target_topic.title}."
+                )
+            prompt_instruction = (
+                f"Prerequisite Refresher Plan: Structure your reply into two clear Markdown sections: "
+                f"'## 1. Quick Refresher: {unstudied_list}' (concise 1-2 minute crash refresher) followed by "
+                f"'## 2. {target_topic.title}'."
+            )[:600]
+        else:
+            rewritten_prompt = cleaned_original or f"Explain {target_topic.title} concisely."
+            prompt_instruction = (
+                f"Prerequisite Refresher Plan: Give a brief 1-sentence recap of prerequisites and "
+                f"explain {target_topic.title} clearly."
+            )[:600]
     elif action == "teach_detailed":
-        first_title = prereq_topics[0].title if prereq_topics else target_topic.title
+        lang_label = {"python": "Python", "cpp": "C++", "java": "Java"}.get(
+            target_lang or "", "programming"
+        )
+        prereq_list = ", ".join(unstudied_titles) or (
+            ", ".join(p.title for p in prereq_topics[:4]) or target_topic.title
+        )
+        rewritten_prompt = (
+            f"Before moving on to {target_topic.title}, teach me the missing prerequisite topic(s) "
+            f"in detail step-by-step with {lang_label} code examples: {prereq_list}."
+        )
         prompt_instruction = (
-            f"Prerequisite Teaching Plan: Before covering {target_topic.title}, teach {first_title} "
-            f"thoroughly step-by-step with clear code examples and check understanding before moving on."
+            f"Prerequisite Teaching Plan: Teach each missing prerequisite ({prereq_list}) thoroughly "
+            f"step-by-step using clear Markdown headings and {lang_label} code examples, and check "
+            f"understanding before moving on to {target_topic.title}."
         )[:600]
 
     return PrerequisiteResolveResponse(
@@ -680,4 +744,6 @@ def resolve_tutor_prerequisites(
         resolved_prerequisites=merged_resolved,
         updated_topic_mastery=updated_mastery,
         prompt_instruction=prompt_instruction,
+        rewritten_prompt=rewritten_prompt,
+        unstudied_prerequisites=unstudied_titles,
     )

@@ -176,6 +176,7 @@ class DynamicAssessmentsTests(unittest.TestCase):
                     question_count=5,
                 ),
                 llm_provider=provider5,
+                execution_adapter=_UnavailableSandbox(),
             )
             self.assertEqual(len(detail5.items), 5)
             subtypes5 = [it.question_subtype for it in detail5.items]
@@ -229,6 +230,7 @@ class DynamicAssessmentsTests(unittest.TestCase):
                     question_count=10,
                 ),
                 llm_provider=provider10,
+                execution_adapter=_UnavailableSandbox(),
             )
             self.assertEqual(provider10.calls, 5)
             self.assertEqual(len(detail10.items), 10)
@@ -255,6 +257,7 @@ class DynamicAssessmentsTests(unittest.TestCase):
                     question_count=5,
                 ),
                 llm_provider=retry_provider,
+                execution_adapter=_UnavailableSandbox(),
             )
             self.assertEqual(retry_provider.calls, 4)
             self.assertEqual(len(detail.items), 5)

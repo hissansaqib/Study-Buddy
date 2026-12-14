@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import time
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import select
@@ -50,6 +50,12 @@ from app.services.curriculum_mastery_service import (
     LANGUAGE_NAMES,
     STAGE_ORDER,
     resolve_adaptive_difficulty,
+)
+from app.services.execution_adapter import (
+    ContainerExecutionAdapter,
+    ExecutionAdapter,
+    ExecutionRequest,
+    ExecutionValidationError,
 )
 from app.services.learning_event_service import record_learning_event
 from app.services.llm_provider import (
@@ -148,17 +154,28 @@ class GeneratedMixedMCQItem(BaseModel):
     code_snippet: str | None = Field(default=None, max_length=2000)
     options: list[str] = Field(min_length=4, max_length=4)
     correct_index: int = Field(ge=0, le=3)
+    correct_option_label: Literal["A", "B", "C", "D"]
+    correct_option_text: str = Field(min_length=1, max_length=500)
     explanation: str = Field(min_length=5, max_length=2000)
     misconception_note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="before")
     @classmethod
-    def _normalize_correct_index(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "correct_index" not in data and "correct_option_index" in data:
-            copied = dict(data)
+    def _normalize_correct_fields(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        copied = dict(data)
+        if "correct_index" not in copied and "correct_option_index" in copied:
             copied["correct_index"] = copied.pop("correct_option_index")
-            return copied
-        return data
+        raw_opts = copied.get("options")
+        if isinstance(raw_opts, list) and len(raw_opts) == 4:
+            opts = [str(o).strip() for o in raw_opts]
+            idx = _resolve_correct_option_index(copied, opts)
+            if idx is not None:
+                copied["correct_index"] = idx
+                copied["correct_option_label"] = "ABCD"[idx]
+                copied["correct_option_text"] = opts[idx]
+        return copied
 
     @field_validator("stem", "explanation")
     @classmethod
@@ -628,24 +645,250 @@ def _question_dedup_key(stem: str, code_snippet: str | None = None) -> str:
     return f"{norm_stem}||{norm_snip}"
 
 
-def _normalize_raw_correct_index(raw_val: Any, options: list[str]) -> int | None:
+def _norm_option_text(raw: str) -> str:
+    text = raw.strip()
+    text = re.sub(r"^(?:option|choice)\s+", "", text, flags=re.IGNORECASE).strip()
+    text = re.sub(r"^[A-Da-d][).:\-]\s+", "", text).strip()
+    if len(text) >= 2 and (
+        (text[0] == "`" and text[-1] == "`")
+        or (text[0] == '"' and text[-1] == '"')
+        or (text[0] == "'" and text[-1] == "'")
+    ):
+        text = text[1:-1].strip()
+    return _normalize_output(text)
+
+
+def _match_unique_option(candidate_text: str, options: list[str]) -> int | None:
+    norm_cand = _norm_option_text(candidate_text)
+    if not norm_cand:
+        return None
+    exact_hits = [i for i, opt in enumerate(options) if _norm_option_text(opt).casefold() == norm_cand.casefold()]
+    if len(exact_hits) == 1:
+        return exact_hits[0]
+    raw_stripped = candidate_text.strip()
+    raw_hits = [i for i, opt in enumerate(options) if opt.strip().casefold() == raw_stripped.casefold()]
+    if len(raw_hits) == 1:
+        return raw_hits[0]
+    return None
+
+
+def _parse_label_index(raw_val: Any) -> int | None:
+    if not isinstance(raw_val, str):
+        return None
+    cleaned = re.sub(r"^(?:option|choice|answer)\s*", "", raw_val.strip(), flags=re.IGNORECASE).strip().rstrip(").:")
+    return {"a": 0, "b": 1, "c": 2, "d": 3}.get(cleaned.lower())
+
+
+def _resolve_correct_option_index(item: dict[str, Any], options: list[str]) -> int | None:
+    if len(options) != 4:
+        return None
+
+    # Priority 1: authoritative verbatim option text
+    raw_text = item.get("correct_option_text", item.get("correct_answer_text"))
+    if isinstance(raw_text, str) and raw_text.strip():
+        text_idx = _match_unique_option(raw_text, options)
+        if text_idx is not None:
+            return text_idx
+
+    # Priority 2: explicit A/B/C/D label
+    raw_label = item.get("correct_option_label")
+    label_idx = _parse_label_index(raw_label)
+    if label_idx is not None:
+        return label_idx
+
+    # Priority 3: correct_index / correct_option_index / correct_answer / answer
+    raw_val = item.get(
+        "correct_index",
+        item.get("correct_option_index", item.get("correct_answer", item.get("answer"))),
+    )
     if isinstance(raw_val, bool):
         return None
     if isinstance(raw_val, int):
         return raw_val if 0 <= raw_val <= 3 else None
     if isinstance(raw_val, str):
         s = raw_val.strip()
+        lbl = _parse_label_index(s)
+        if lbl is not None:
+            return lbl
+        # Check option text before numeric index so e.g. "2" matches option "2" instead of index 2
+        text_idx = _match_unique_option(s, options)
+        if text_idx is not None:
+            return text_idx
         if s.isdigit():
             idx = int(s)
             return idx if 0 <= idx <= 3 else None
-        cleaned = re.sub(r"^(?:option|choice|answer)\s*", "", s, flags=re.IGNORECASE).strip().rstrip(").:")
-        letter_map = {"a": 0, "b": 1, "c": 2, "d": 3}
-        if cleaned.lower() in letter_map:
-            return letter_map[cleaned.lower()]
-        for i, opt in enumerate(options):
-            if opt.strip().casefold() == s.casefold():
-                return i
     return None
+
+
+_EXPLANATION_VALUE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?:final\s+value(?:\s+of\s+[a-zA-Z_]\w*)?\s+is|"
+        r"(?:code\s+)?(?:outputs?|prints?|displays?|evaluates?\s+to|returns?)|"
+        r"(?:final\s+)?result\s+is|length\s+is|(?:correct\s+)?(?:answer|option)\s+is)"
+        r"[:=]?\s*`?([^`.\n,;]+?)`?(?=[.\n,;]|$)",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _match_option_from_explanation_phrase(cand: str, options: list[str]) -> int | None:
+    exact = _match_unique_option(cand, options)
+    if exact is not None:
+        return exact
+    norm_cand = _norm_option_text(cand).casefold()
+    if not norm_cand:
+        return None
+    prefix_hits: list[int] = []
+    for i, opt in enumerate(options):
+        norm_opt = _norm_option_text(opt).casefold()
+        if len(norm_opt) < 2:
+            continue
+        if norm_cand == norm_opt or (
+            norm_cand.startswith(norm_opt)
+            and len(norm_cand) > len(norm_opt)
+            and not norm_cand[len(norm_opt)].isalnum()
+        ):
+            prefix_hits.append(i)
+    return prefix_hits[0] if len(prefix_hits) == 1 else None
+
+
+def _check_explanation_consistency(item: GeneratedMixedMCQItem) -> GeneratedMixedMCQItem | None:
+    matched_indices: set[int] = set()
+    for pat in _EXPLANATION_VALUE_PATTERNS:
+        for m in pat.finditer(item.explanation):
+            cand = (m.group(1) or "").strip()
+            if not cand:
+                continue
+            idx = _match_option_from_explanation_phrase(cand, item.options)
+            if idx is not None:
+                matched_indices.add(idx)
+
+    if not matched_indices:
+        return item
+    if len(matched_indices) > 1:
+        # Explanation contradicts itself by claiming multiple different options
+        return None
+    exp_idx = next(iter(matched_indices))
+    if exp_idx != item.correct_index:
+        return item.model_copy(
+            update={
+                "correct_index": exp_idx,
+                "correct_option_label": "ABCD"[exp_idx],
+                "correct_option_text": item.options[exp_idx],
+            }
+        )
+    return item
+
+
+def _wrap_snippet_for_verification(language_slug: str, snippet: str) -> str:
+    code = snippet.strip()
+    if language_slug == "python":
+        return code
+    if language_slug == "cpp":
+        if "int main" in code or "void main" in code:
+            prefix = ""
+            if "#include" not in code and ("cout" in code or "std::cout" in code or "endl" in code):
+                prefix += "#include <iostream>\n"
+            if "using namespace std" not in code and ("cout" in code or "endl" in code) and "std::cout" not in code:
+                prefix += "using namespace std;\n"
+            return f"{prefix}{code}"
+        header_lines: list[str] = []
+        body_lines: list[str] = []
+        for line in code.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#include") or stripped.startswith("using namespace"):
+                header_lines.append(line)
+            else:
+                body_lines.append(line)
+        headers = "\n".join(header_lines)
+        if "#include <iostream>" not in headers:
+            headers = ("#include <iostream>\n#include <string>\n#include <vector>\n" + headers).strip()
+        if "using namespace std" not in headers:
+            headers += "\nusing namespace std;"
+        body = "\n".join(f"    {ln}" for ln in body_lines)
+        return f"{headers}\nint main() {{\n{body}\n    return 0;\n}}\n"
+    if language_slug == "java":
+        if re.search(r"\bclass\s+\w+", code):
+            if "public class Main" not in code:
+                code = re.sub(r"\b(?:public\s+)?class\s+\w+", "public class Main", code, count=1)
+            return code
+        import_lines: list[str] = []
+        body_lines = []
+        for line in code.splitlines():
+            if line.strip().startswith("import "):
+                import_lines.append(line)
+            else:
+                body_lines.append(line)
+        imports = "\n".join(import_lines) or "import java.util.*;"
+        body = "\n".join(f"        {ln}" for ln in body_lines)
+        return f"{imports}\npublic class Main {{\n    public static void main(String[] args) {{\n{body}\n    }}\n}}\n"
+    return code
+
+
+def _verify_output_prediction_with_podman(
+    item: GeneratedMixedMCQItem,
+    language_slug: str,
+    *,
+    adapter: ExecutionAdapter | None,
+    sandbox_ready: bool,
+) -> GeneratedMixedMCQItem | None:
+    if item.question_subtype != "output_prediction" or not item.code_snippet:
+        return item
+    if not sandbox_ready or adapter is None:
+        return item
+
+    wrapped = _wrap_snippet_for_verification(language_slug, item.code_snippet)
+    try:
+        try:
+            res = adapter.execute(
+                ExecutionRequest(language_slug=language_slug, code=wrapped, stdin=""),
+                run_timeout_seconds=4.0,  # type: ignore[call-arg]
+            )
+        except TypeError:
+            res = adapter.execute(ExecutionRequest(language_slug=language_slug, code=wrapped, stdin=""))
+    except ExecutionValidationError:
+        return None
+    except Exception:
+        return item
+
+    if res.status == "sandbox_unavailable":
+        return item
+
+    if res.status != "passed":
+        # Only keep an error item if the question explicitly asks about an error and uniquely names one error option
+        stem_lower = item.stem.lower()
+        error_markers = ("error", "exception", "compile", "fails")
+        if any(m in stem_lower for m in error_markers):
+            err_opts = [
+                i for i, opt in enumerate(item.options) if any(m in opt.lower() for m in error_markers)
+            ]
+            if len(err_opts) == 1:
+                gt_idx = err_opts[0]
+                return item.model_copy(
+                    update={
+                        "correct_index": gt_idx,
+                        "correct_option_label": "ABCD"[gt_idx],
+                        "correct_option_text": item.options[gt_idx],
+                    }
+                )
+        return None
+
+    actual_out = _normalize_output(res.stdout)
+    matches = [i for i, opt in enumerate(item.options) if _norm_option_text(opt) == actual_out]
+    if len(matches) != 1:
+        return None
+
+    gt_idx = matches[0]
+    updates: dict[str, Any] = {
+        "correct_index": gt_idx,
+        "correct_option_label": "ABCD"[gt_idx],
+        "correct_option_text": item.options[gt_idx],
+    }
+    # If explanation claims a different value, replace it cleanly so student never sees contradictory explanation
+    exp_checked = _check_explanation_consistency(item.model_copy(update=updates))
+    if exp_checked is None or exp_checked.correct_index != gt_idx:
+        updates["explanation"] = f"Executing this {language_slug} snippet outputs `{item.options[gt_idx]}`."
+    return item.model_copy(update=updates)
 
 
 def _salvage_mixed_mcq_items(raw_text: str) -> list[GeneratedMixedMCQItem]:
@@ -676,13 +919,16 @@ def _salvage_mixed_mcq_items(raw_text: str) -> list[GeneratedMixedMCQItem]:
             continue
         opts = [str(o).strip() for o in raw_opts]
 
-        raw_idx = item.get("correct_index", item.get("correct_option_index", item.get("answer")))
-        norm_idx = _normalize_raw_correct_index(raw_idx, opts)
+        norm_idx = _resolve_correct_option_index(item, opts)
         if norm_idx is None:
             continue
         item["options"] = opts
         item["correct_index"] = norm_idx
+        item["correct_option_label"] = "ABCD"[norm_idx]
+        item["correct_option_text"] = opts[norm_idx]
         item.pop("correct_option_index", None)
+        item.pop("correct_answer", None)
+        item.pop("correct_answer_text", None)
         item.pop("answer", None)
 
         raw_sub = str(item.get("question_subtype") or "").strip().lower()
@@ -698,9 +944,12 @@ def _salvage_mixed_mcq_items(raw_text: str) -> list[GeneratedMixedMCQItem]:
             item["explanation"] = "Review the concept and trace the option carefully."
 
         try:
-            salvaged.append(GeneratedMixedMCQItem.model_validate(item))
+            validated = GeneratedMixedMCQItem.model_validate(item)
         except ValidationError:
             continue
+        consistent = _check_explanation_consistency(validated)
+        if consistent is not None:
+            salvaged.append(consistent)
     return salvaged
 
 
@@ -941,6 +1190,22 @@ def _select_grand_quiz_subtopics(
     return selected[:count]
 
 
+def _probe_sandbox_for_language(
+    execution_adapter: ExecutionAdapter | None,
+    language_slug: str,
+) -> tuple[ExecutionAdapter | None, bool]:
+    active_adapter = execution_adapter or ContainerExecutionAdapter()
+    try:
+        sb = active_adapter.check_status()
+    except Exception:
+        return active_adapter, False
+    if not sb.available:
+        return active_adapter, False
+    if sb.supported_languages and language_slug not in sb.supported_languages:
+        return active_adapter, False
+    return active_adapter, True
+
+
 def _generate_mixed_mcq_quiz(
     *,
     topic_title: str,
@@ -948,14 +1213,16 @@ def _generate_mixed_mcq_quiz(
     difficulty_level: str,
     question_count: int,
     llm_provider: LLMProvider | None,
+    execution_adapter: ExecutionAdapter | None = None,
 ) -> list[tuple[GeneratedMixedMCQItem, dict[str, Any]]]:
     provider = llm_provider or OllamaProvider()
-    tmpl = prompt_registry.get("assessment_mcq_mixed_batch", version=2)
+    tmpl = prompt_registry.get("assessment_mcq_mixed_batch", version=3)
     lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
     diff_guidance = DIFFICULTY_GUIDANCE.get(difficulty_level, DIFFICULTY_GUIDANCE["beginner"])
     batches = _get_mixed_batch_plan(question_count)
     schema = GeneratedMixedMCQBatch.model_json_schema()
     batch_timeout = min(getattr(provider, "timeout_seconds", settings.ollama_timeout_seconds), 60.0)
+    active_adapter, sandbox_ready = _probe_sandbox_for_language(execution_adapter, language_slug)
     collected: list[tuple[GeneratedMixedMCQItem, dict[str, Any]]] = []
     seen_keys: set[str] = set()
 
@@ -1045,11 +1312,19 @@ def _generate_mixed_mcq_quiz(
         for q in salvaged:
             if len(collected) >= question_count:
                 break
-            dkey = _question_dedup_key(q.stem, q.code_snippet)
+            verified_q = _verify_output_prediction_with_podman(
+                q,
+                language_slug,
+                adapter=active_adapter,
+                sandbox_ready=sandbox_ready,
+            )
+            if verified_q is None:
+                continue
+            dkey = _question_dedup_key(verified_q.stem, verified_q.code_snippet)
             if dkey in seen_keys:
                 continue
             seen_keys.add(dkey)
-            collected.append((q, prov))
+            collected.append((verified_q, prov))
             added_here += 1
 
         log_ai_event(
@@ -1099,15 +1374,17 @@ def _generate_grand_quiz(
     difficulty_level: str,
     planned_slots: list[tuple[Topic, Subtopic, str | None]],
     llm_provider: LLMProvider | None,
+    execution_adapter: ExecutionAdapter | None = None,
 ) -> list[tuple[GeneratedMixedMCQItem, dict[str, Any], Topic, Subtopic, str | None]]:
     provider = llm_provider or OllamaProvider()
-    tmpl = prompt_registry.get("assessment_grand_quiz_batch", version=1)
+    tmpl = prompt_registry.get("assessment_grand_quiz_batch", version=2)
     lang_label = {"python": "Python 3.12", "cpp": "C++20", "java": "Java 25"}[language_slug]
     diff_guidance = DIFFICULTY_GUIDANCE.get(difficulty_level, DIFFICULTY_GUIDANCE["beginner"])
     target_count = len(planned_slots)
     batches = _get_mixed_batch_plan(target_count)
     schema = GeneratedMixedMCQBatch.model_json_schema()
     batch_timeout = min(getattr(provider, "timeout_seconds", settings.ollama_timeout_seconds), 60.0)
+    active_adapter, sandbox_ready = _probe_sandbox_for_language(execution_adapter, language_slug)
     collected: list[tuple[GeneratedMixedMCQItem, dict[str, Any], Topic, Subtopic, str | None]] = []
     seen_keys: set[str] = set()
     used_slot_indices: set[int] = set()
@@ -1208,7 +1485,15 @@ def _generate_grand_quiz(
         for q in salvaged:
             if len(collected) >= target_count:
                 break
-            dkey = _question_dedup_key(q.stem, q.code_snippet)
+            verified_q = _verify_output_prediction_with_podman(
+                q,
+                language_slug,
+                adapter=active_adapter,
+                sandbox_ready=sandbox_ready,
+            )
+            if verified_q is None:
+                continue
+            dkey = _question_dedup_key(verified_q.stem, verified_q.code_snippet)
             if dkey in seen_keys:
                 continue
 
@@ -1219,9 +1504,9 @@ def _generate_grand_quiz(
                 break
 
             chosen_idx: int | None = None
-            if q.subtopic_slug:
+            if verified_q.subtopic_slug:
                 chosen_idx = next(
-                    (i for i in avail_all if planned_slots[i][1].slug == q.subtopic_slug),
+                    (i for i in avail_all if planned_slots[i][1].slug == verified_q.subtopic_slug),
                     None,
                 )
             if chosen_idx is None:
@@ -1237,7 +1522,7 @@ def _generate_grand_quiz(
                 "topic_slug": topic.slug,
                 "stage": topic.stage,
             }
-            collected.append((q, item_prov, topic, sub, concept_id))
+            collected.append((verified_q, item_prov, topic, sub, concept_id))
             added_here += 1
 
         log_ai_event(
@@ -1321,6 +1606,7 @@ def create_assessment_session(
     student_id: str,
     req: AssessmentSessionCreateRequest,
     llm_provider: LLMProvider | None = None,
+    execution_adapter: ExecutionAdapter | None = None,
 ) -> AssessmentSessionDetailResponse:
     topic: Topic | None = None
     subtopic: Subtopic | None = None
@@ -1369,6 +1655,7 @@ def create_assessment_session(
             difficulty_level=resolved_difficulty,
             planned_slots=planned_slots,
             llm_provider=llm_provider,
+            execution_adapter=execution_adapter,
         )
         seen_grand_keys: set[str] = set()
         for idx, (cand, prov, item_topic, item_sub, item_concept_id) in enumerate(grand_items):
@@ -1593,6 +1880,7 @@ def create_assessment_session(
                     difficulty_level=resolved_difficulty,
                     question_count=effective_question_count,
                     llm_provider=llm_provider,
+                    execution_adapter=execution_adapter,
                 )
                 seen_mixed_keys: set[str] = set()
                 for idx, (cand, prov) in enumerate(mixed_items):

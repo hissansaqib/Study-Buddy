@@ -307,6 +307,7 @@ def post_resolve_prerequisites(
             target_topic_slug=payload.target_topic_slug,
             prerequisite_topic_slugs=payload.prerequisite_topic_slugs,
             action=payload.action,
+            original_message=payload.original_message,
         )
     except (PrerequisiteConversationNotFoundError, TopicNotFoundError) as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -926,8 +927,9 @@ def _run_silent_background_detection(
     message_text: str,
     *,
     preferred_language: str | None = None,
+    assistant_response: str | None = None,
 ):
-    """Silently detect language, curriculum subtopics (max 2), and general_category without fabricating mastery."""
+    """Silently detect language, curriculum subtopics, and general_category without fabricating mastery."""
     try:
         detection = detect_curriculum_matches(
             db,
@@ -939,6 +941,7 @@ def _run_silent_background_detection(
                 topic_id=conv.topic_id,
                 subtopic_id=conv.subtopic_id,
             ),
+            assistant_response=assistant_response,
         )
     except ValueError:
         return None
@@ -1291,6 +1294,7 @@ def post_conversation_message_stream(
         topic_slug_for_prov = topic.slug if topic else None
         conv_id = conv.id
         student_id_for_bg = student.id
+        preferred_lang_for_bg = preferred_lang if preferred_lang in ("python", "cpp", "java") else None
     except BaseException:
         lease.release()
         raise
@@ -1358,33 +1362,38 @@ def post_conversation_message_stream(
                 content=full_text,
                 provenance_json=provenance.model_dump_json(),
             )
-            pdf_detection = None
+            post_detection = None
             is_substantive_turn = len(cleaned_msg) >= 12 and len(full_text) >= 120
             with transaction_scope(db):
                 db.add(asst_msg)
-                if conv.pdf_document_id is not None and is_substantive_turn:
-                    pdf_detection = _run_silent_background_detection(
+                if is_substantive_turn:
+                    post_detection = _run_silent_background_detection(
                         db,
                         conv,
                         cleaned_msg,
-                        preferred_language=None,
+                        preferred_language=None if conv.pdf_document_id is not None else preferred_lang_for_bg,
+                        assistant_response=full_text,
                     )
                 conv.updated_at = utc_now()
                 db.flush()
 
             if is_substantive_turn:
                 study_targets: list[tuple[str | None, str, str]] = []
+                seen_sub_ids: set[str] = set()
+                active_det = post_detection or (bg_detection if conv.pdf_document_id is None else None)
                 if conv.pdf_document_id is not None:
-                    if pdf_detection is not None and pdf_detection.matched_subtopics:
-                        for m in pdf_detection.matched_subtopics[:2]:
+                    if active_det is not None and active_det.matched_subtopics:
+                        for m in active_det.matched_subtopics[:2]:
                             t_lang = m.language_slug or conv.language_slug
-                            if m.subtopic_id and t_lang in ("python", "cpp", "java"):
+                            if m.subtopic_id and t_lang in ("python", "cpp", "java") and m.subtopic_id not in seen_sub_ids:
+                                seen_sub_ids.add(m.subtopic_id)
                                 study_targets.append((m.topic_id, m.subtopic_id, t_lang))
                 else:
-                    if bg_detection is not None and bg_detection.matched_subtopics:
-                        for m in bg_detection.matched_subtopics[:2]:
+                    if active_det is not None and active_det.matched_subtopics:
+                        for m in active_det.matched_subtopics:
                             t_lang = m.language_slug or conv.language_slug
-                            if m.subtopic_id and t_lang in ("python", "cpp", "java"):
+                            if m.subtopic_id and t_lang in ("python", "cpp", "java") and m.subtopic_id not in seen_sub_ids:
+                                seen_sub_ids.add(m.subtopic_id)
                                 study_targets.append((m.topic_id, m.subtopic_id, t_lang))
                     elif conv.subtopic_id is not None and conv.language_slug in ("python", "cpp", "java"):
                         study_targets.append((conv.topic_id, conv.subtopic_id, conv.language_slug))

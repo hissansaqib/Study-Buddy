@@ -171,6 +171,7 @@ class PrerequisiteResolveRequest(BaseModel):
     target_topic_slug: str = Field(min_length=1, max_length=120)
     prerequisite_topic_slugs: list[str] = Field(default_factory=list, max_length=20)
     action: PrerequisiteResolveAction
+    original_message: str | None = Field(default=None, max_length=16000)
 
 
 class PrerequisiteUpdatedMasteryItem(BaseModel):
@@ -186,6 +187,8 @@ class PrerequisiteResolveResponse(BaseModel):
     resolved_prerequisites: list[str] = Field(default_factory=list)
     updated_topic_mastery: list[PrerequisiteUpdatedMasteryItem] = Field(default_factory=list)
     prompt_instruction: str | None = None
+    rewritten_prompt: str | None = None
+    unstudied_prerequisites: list[str] = Field(default_factory=list)
 
 
 class ChatMessageResponse(BaseModel):

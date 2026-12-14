@@ -24,6 +24,7 @@ EvidenceOrigin = Literal[
     "approved_chat_signal",
     "system_derived",
     "syntax_partial_logic",
+    "podman_partial_tests",
 ]
 
 

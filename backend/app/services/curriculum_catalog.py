@@ -136,7 +136,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         stage="foundations",
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
-        keywords=("python variables", "variables", "data types", "types", "dynamic typing", "int", "float", "str", "f-string", "pep 8"),
+        keywords=("python variables", "variables", "data types", "datatypes", "data-types", "types", "dynamic typing", "int", "float", "str", "f-string", "pep 8"),
         subtopics=(
             SubtopicSpec(
                 "py-interpreter-execution-model",
@@ -160,7 +160,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-variables-and-data-types",
-                keywords=("int", "float", "bool", "str", "int()", "float()", "casting"),
+                keywords=("int", "float", "bool", "str", "int()", "float()", "casting", "datatypes", "data-types"),
             ),
             SubtopicSpec(
                 "py-console-io-fstrings",
@@ -190,7 +190,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=2,
         concept_slugs=("concept-control-flow",),
         prerequisites=(PrerequisiteSpec("python-variables-and-types", "mandatory"),),
-        keywords=("python if", "elif", "else", "truthiness", "match case", "boolean operators"),
+        keywords=("python if", "elif", "else", "ifelse", "if-else", "truthiness", "match case", "boolean operators"),
         subtopics=(
             SubtopicSpec(
                 "py-arithmetic-comparison-logical",
@@ -206,7 +206,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("if", "elif", "else", "truthy", "falsy", "bool()"),
+                keywords=("if", "elif", "else", "ifelse", "if-else", "truthy", "falsy", "bool()"),
             ),
             SubtopicSpec(
                 "py-nested-chained-conditionals",
@@ -236,7 +236,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("python-control-flow", "mandatory"),),
-        keywords=("python loops", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "for", "while", "range", "enumerate", "zip", "break", "continue"),
+        keywords=("python loops", "loops", "loop", "for loop", "for loops", "forloop", "for-loop", "while loop", "while loops", "whileloop", "while-loop", "for", "while", "range", "enumerate", "zip", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "py-for-loops-range",
@@ -244,7 +244,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("for", "range()", "step", "iteration"),
+                keywords=("for", "for loop", "forloop", "for-loop", "range()", "step", "iteration"),
             ),
             SubtopicSpec(
                 "py-while-loops-sentinel",
@@ -252,7 +252,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("while", "sentinel", "infinite loop", "termination"),
+                keywords=("while", "while loop", "whileloop", "while-loop", "sentinel", "infinite loop", "termination"),
             ),
             SubtopicSpec(
                 "py-break-continue-loop-else",
@@ -344,7 +344,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=5,
         concept_slugs=("concept-collections-and-strings",),
         prerequisites=(PrerequisiteSpec("python-loops", "mandatory"),),
-        keywords=("python list", "arrays", "array", "strings", "string", "dict", "set", "tuple", "slicing", "mutability"),
+        keywords=("python list", "arrays", "array", "strings", "string", "dict", "hashmap", "hash-map", "set", "tuple", "slicing", "mutability"),
         subtopics=(
             SubtopicSpec(
                 "py-strings-slicing",
@@ -376,7 +376,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-collections-and-strings",
-                keywords=("dict", "get()", "items()", "hashable"),
+                keywords=("dict", "hashmap", "hash-map", "get()", "items()", "hashable"),
             ),
             SubtopicSpec(
                 "py-sets-operations",
@@ -602,7 +602,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-oop", "mandatory"),
             PrerequisiteSpec("python-algorithms", "mandatory"),
         ),
-        keywords=("data structures", "data structure", "dsa", "deque", "linked list", "trees", "tree", "bst", "heapq", "bfs", "dfs", "graph", "graphs", "stack", "stacks", "queue", "queues"),
+        keywords=("data structures", "data structure", "dsa", "deque", "linked list", "linkedlist", "linked-list", "trees", "tree", "bst", "heapq", "bfs", "dfs", "graph", "graphs", "stack", "stacks", "queue", "queues"),
         subtopics=(
             SubtopicSpec(
                 "py-stacks-queues-deque",
@@ -618,7 +618,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-data-structures",
-                keywords=("singly linked list", "node", "reversal", "cycle detection"),
+                keywords=("singly linked list", "linkedlist", "linked-list", "node", "reversal", "cycle detection"),
             ),
             SubtopicSpec(
                 "py-trees-bst-traversals",
@@ -742,7 +742,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
         prerequisites=(PrerequisiteSpec("problem-decomposition", "advisory"),),
-        keywords=("c++ types", "variables", "data types", "types", "sizeof", "const", "constexpr", "static_cast", "cin", "cout"),
+        keywords=("c++ types", "variables", "data types", "datatypes", "data-types", "types", "sizeof", "const", "constexpr", "static_cast", "cin", "cout"),
         subtopics=(
             SubtopicSpec(
                 "cpp-preprocessing-compilation-linking",
@@ -758,7 +758,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 40,
                 30,
                 concept_slug="concept-variables-and-data-types",
-                keywords=("int", "double", "char", "bool", "sizeof", "overflow"),
+                keywords=("int", "double", "char", "bool", "sizeof", "overflow", "datatypes", "data-types"),
             ),
             SubtopicSpec(
                 "cpp-variables-const-constexpr-casting",
@@ -788,7 +788,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=2,
         concept_slugs=("concept-control-flow",),
         prerequisites=(PrerequisiteSpec("cpp-variables-and-types", "mandatory"),),
-        keywords=("c++ if", "switch", "fallthrough", "ternary", "bitwise", "short-circuit"),
+        keywords=("c++ if", "ifelse", "if-else", "switch", "switchcase", "switch-case", "fallthrough", "ternary", "bitwise", "short-circuit"),
         subtopics=(
             SubtopicSpec(
                 "cpp-arithmetic-bitwise-precedence",
@@ -804,7 +804,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("if", "else if", "ternary ?:"),
+                keywords=("if", "else if", "ifelse", "if-else", "ternary ?:"),
             ),
             SubtopicSpec(
                 "cpp-switch-case-fallthrough",
@@ -812,7 +812,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("switch", "case", "break", "fallthrough"),
+                keywords=("switch", "switchcase", "switch-case", "case", "break", "fallthrough"),
             ),
             SubtopicSpec(
                 "cpp-short-circuit-boolean",
@@ -834,7 +834,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("cpp-control-flow", "mandatory"),),
-        keywords=("c++ for", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "do while", "while", "do-while", "range-based for", "break", "continue"),
+        keywords=("c++ for", "loops", "loop", "for loop", "for loops", "forloop", "for-loop", "while loop", "while loops", "whileloop", "while-loop", "do while", "dowhile", "do-while", "while", "range-based for", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "cpp-for-loops",
@@ -842,7 +842,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("for", "loop counter", "increment"),
+                keywords=("for", "for loop", "forloop", "for-loop", "loop counter", "increment"),
             ),
             SubtopicSpec(
                 "cpp-while-loops",
@@ -850,7 +850,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("while", "sentinel", "eof"),
+                keywords=("while", "while loop", "whileloop", "while-loop", "sentinel", "eof"),
             ),
             SubtopicSpec(
                 "cpp-do-while-loops",
@@ -858,7 +858,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("do-while", "post-test loop"),
+                keywords=("do-while", "dowhile", "do while", "do-while loop", "post-test loop"),
             ),
             SubtopicSpec(
                 "cpp-range-based-for",
@@ -1184,7 +1184,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-templates-exceptions", "mandatory"),
             PrerequisiteSpec("cpp-arrays-strings", "mandatory"),
         ),
-        keywords=("stl", "standard template library", "containers", "vector", "map", "set", "std::map", "std::unordered_map", "std::set", "iterator", "<algorithm>", "lambda"),
+        keywords=("stl", "standard template library", "containers", "vector", "map", "set", "std::map", "std::unordered_map", "hashmap", "hash-map", "std::set", "iterator", "<algorithm>", "lambda"),
         subtopics=(
             SubtopicSpec(
                 "cpp-sequence-containers",
@@ -1200,7 +1200,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-collections-and-strings",
-                keywords=("std::map", "std::set", "std::unordered_map", "std::unordered_set"),
+                keywords=("std::map", "std::set", "std::unordered_map", "std::unordered_set", "hashmap", "hash-map"),
             ),
             SubtopicSpec(
                 "cpp-iterators-adapters",
@@ -1233,7 +1233,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("cpp-pointers-and-memory", "mandatory"),
             PrerequisiteSpec("cpp-stl", "mandatory"),
         ),
-        keywords=("data structures", "data structure", "dsa", "big-o", "two pointers", "linked list", "trees", "tree", "bst", "bfs", "dfs", "dijkstra", "graph", "graphs", "stack", "queue", "sorting", "searching", "binary search"),
+        keywords=("data structures", "data structure", "dsa", "big-o", "two pointers", "linked list", "linkedlist", "linked-list", "trees", "tree", "bst", "bfs", "dfs", "dijkstra", "graph", "graphs", "stack", "queue", "sorting", "searching", "binary search"),
         subtopics=(
             SubtopicSpec(
                 "cpp-big-o-recurrences",
@@ -1257,7 +1257,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-data-structures",
-                keywords=("Node*", "linked list", "pointer manipulation"),
+                keywords=("Node*", "linked list", "linkedlist", "linked-list", "pointer manipulation"),
             ),
             SubtopicSpec(
                 "cpp-trees-bst-traversals",
@@ -1372,7 +1372,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=1,
         concept_slugs=("concept-variables-and-data-types",),
         prerequisites=(PrerequisiteSpec("problem-decomposition", "recommended"),),
-        keywords=("java jvm", "variables", "data types", "types", "bytecode", "primitive", "final", "var", "Scanner", "System.out"),
+        keywords=("java jvm", "variables", "data types", "datatypes", "data-types", "types", "bytecode", "primitive", "final", "var", "Scanner", "System.out"),
         subtopics=(
             SubtopicSpec(
                 "java-jdk-jre-jvm-bytecode",
@@ -1388,7 +1388,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-variables-and-data-types",
-                keywords=("int", "double", "Integer", "autoboxing", "casting"),
+                keywords=("int", "double", "Integer", "autoboxing", "casting", "datatypes", "data-types"),
             ),
             SubtopicSpec(
                 "java-variables-final-var",
@@ -1418,7 +1418,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=2,
         concept_slugs=("concept-control-flow",),
         prerequisites=(PrerequisiteSpec("java-variables-and-types", "mandatory"),),
-        keywords=("java if", "switch expression", "ternary", ".equals()", "short-circuit"),
+        keywords=("java if", "ifelse", "if-else", "switch expression", "switchcase", "switch-case", "ternary", ".equals()", "short-circuit"),
         subtopics=(
             SubtopicSpec(
                 "java-arithmetic-logical-bitwise",
@@ -1434,7 +1434,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("if", "else if", "ternary ?:"),
+                keywords=("if", "else if", "ifelse", "if-else", "ternary ?:"),
             ),
             SubtopicSpec(
                 "java-traditional-enhanced-switch",
@@ -1442,7 +1442,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-control-flow",
-                keywords=("switch", "arrow case ->", "yield"),
+                keywords=("switch", "switchcase", "switch-case", "arrow case ->", "yield"),
             ),
             SubtopicSpec(
                 "java-short-circuit-equals",
@@ -1464,7 +1464,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         sort_order=3,
         concept_slugs=("concept-loops-and-iteration",),
         prerequisites=(PrerequisiteSpec("java-control-flow", "mandatory"),),
-        keywords=("java for", "loops", "loop", "for loop", "for loops", "while loop", "while loops", "do while", "while", "do-while", "for-each", "break", "continue"),
+        keywords=("java for", "loops", "loop", "for loop", "for loops", "forloop", "for-loop", "while loop", "while loops", "whileloop", "while-loop", "do while", "dowhile", "do-while", "while", "for-each", "break", "continue"),
         subtopics=(
             SubtopicSpec(
                 "java-for-loops",
@@ -1472,7 +1472,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("for", "loop variable"),
+                keywords=("for", "for loop", "forloop", "for-loop", "loop variable"),
             ),
             SubtopicSpec(
                 "java-while-loops",
@@ -1480,7 +1480,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("while", "sentinel"),
+                keywords=("while", "while loop", "whileloop", "while-loop", "sentinel"),
             ),
             SubtopicSpec(
                 "java-do-while-loops",
@@ -1488,7 +1488,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-loops-and-iteration",
-                keywords=("do-while", "post-test"),
+                keywords=("do-while", "dowhile", "do while", "do-while loop", "post-test"),
             ),
             SubtopicSpec(
                 "java-enhanced-for-each",
@@ -1770,7 +1770,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-inheritance", "mandatory"),
             PrerequisiteSpec("java-arrays-strings", "mandatory"),
         ),
-        keywords=("generics", "collections", "collection", "collections framework", "ArrayList", "HashSet", "HashMap", "Comparable", "Comparator"),
+        keywords=("generics", "collections", "collection", "collections framework", "ArrayList", "arraylist", "array-list", "HashSet", "HashMap", "hashmap", "hash-map", "Comparable", "Comparator"),
         subtopics=(
             SubtopicSpec(
                 "java-generics-wildcards",
@@ -1786,7 +1786,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-collections-and-strings",
-                keywords=("List", "ArrayList", "LinkedList"),
+                keywords=("List", "ArrayList", "arraylist", "array-list", "LinkedList", "linkedlist", "linked-list"),
             ),
             SubtopicSpec(
                 "java-set-hashset-treeset",
@@ -1802,7 +1802,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-collections-and-strings",
-                keywords=("Map", "HashMap", "TreeMap", "getOrDefault"),
+                keywords=("Map", "HashMap", "hashmap", "hash-map", "TreeMap", "getOrDefault"),
             ),
             SubtopicSpec(
                 "java-comparable-comparator-iterators",
@@ -1827,7 +1827,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("java-collections", "mandatory"),
             PrerequisiteSpec("java-methods-and-classes", "mandatory"),
         ),
-        keywords=("data structures", "data structure", "dsa", "big-o", "binary search", "ArrayDeque", "PriorityQueue", "linked list", "trees", "tree", "bst", "bfs", "dfs", "graph", "graphs", "stack", "queue", "sorting", "searching"),
+        keywords=("data structures", "data structure", "dsa", "big-o", "binary search", "ArrayDeque", "PriorityQueue", "linked list", "linkedlist", "linked-list", "trees", "tree", "bst", "bfs", "dfs", "graph", "graphs", "stack", "queue", "sorting", "searching"),
         subtopics=(
             SubtopicSpec(
                 "java-big-o-complexity",
@@ -1859,7 +1859,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-data-structures",
-                keywords=("linked list", "binary tree", "bst", "traversal"),
+                keywords=("linked list", "linkedlist", "linked-list", "binary tree", "bst", "traversal"),
             ),
             SubtopicSpec(
                 "java-graphs-bfs-dfs",

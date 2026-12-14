@@ -101,7 +101,7 @@ def _extract_difficulty(details: dict[str, Any]) -> DifficultyTier:
 
 def _extract_verified_ratio(ev: LearningEvent, details: dict[str, Any]) -> float | None:
     outcome = str(ev.outcome_status or details.get("outcome_status") or "").strip().lower()
-    if outcome == "draft_unexecuted":
+    if outcome in {"draft_unexecuted", "unavailable"}:
         return None
     if ev.evidence_origin == "syntax_partial_logic":
         raw_partial = details.get("partial_ratio", details.get("score_ratio", 0.0))
@@ -110,6 +110,13 @@ def _extract_verified_ratio(ev: LearningEvent, details: dict[str, Any]) -> float
         except (TypeError, ValueError):
             val = 0.0
         return max(0.0, min(0.65, val))
+    if ev.evidence_origin == "podman_partial_tests":
+        raw_partial = details.get("score_ratio", details.get("partial_ratio", 0.0))
+        try:
+            val = float(raw_partial)
+        except (TypeError, ValueError):
+            val = 0.0
+        return max(0.0, min(0.85, val))
 
     if "score_ratio" in details and details["score_ratio"] is not None:
         try:
@@ -279,8 +286,10 @@ def recompute_subtopic_mastery_for_student(db: Session, student_id: str) -> list
             if ratio is None:
                 continue
             tier = _extract_difficulty(details)
-            scaled_ratio = max(0.0, min(1.0, ratio * scale))
+            demonstrated_sub_id = details.get("demonstrated_subtopic_id") if resolved_sub_id is None else None
             for sid in target_sub_ids:
+                effective_scale = 1.0 if (isinstance(demonstrated_sub_id, str) and sid == demonstrated_sub_id) else scale
+                scaled_ratio = max(0.0, min(1.0, ratio * effective_scale))
                 acc = acc_by_sub_id[sid]
                 acc.coding_attempts_count += 1
                 if scaled_ratio > acc.coding_ratios[tier]:

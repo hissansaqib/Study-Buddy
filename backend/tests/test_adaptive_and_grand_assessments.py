@@ -570,6 +570,288 @@ class AdaptiveAndGrandAssessmentsTests(unittest.TestCase):
             self.assertEqual(ev_draft.outcome_status, "unavailable")
             self.assertEqual(ev_draft.evidence_origin, "execution_result")
 
+    def test_04_output_prediction_podman_and_consistency_verification(self) -> None:
+        class _SnippetVerifySandbox:
+            def __init__(self) -> None:
+                self.executed_codes: list[str] = []
+
+            def check_status(self) -> SandboxStatus:
+                return SandboxStatus(
+                    available=True,
+                    runtime="podman",
+                    reason="Podman ready.",
+                    supported_languages=("python", "cpp", "java"),
+                    limits={"memory": "256m"},
+                )
+
+            def execute(self, req, *, run_timeout_seconds=None) -> ExecutionResult:
+                self.executed_codes.append(req.code)
+                if "bad_syntax" in req.code:
+                    return ExecutionResult(
+                        status="compile_error",
+                        stdout="",
+                        stderr="error: 'bad_syntax' was not declared",
+                        exit_code=1,
+                        duration_ms=10,
+                    )
+                if "999" in req.code:
+                    return ExecutionResult(
+                        status="passed",
+                        stdout="999\n",
+                        stderr="",
+                        exit_code=0,
+                        duration_ms=10,
+                    )
+                return ExecutionResult(
+                    status="passed",
+                    stdout="20\n",
+                    stderr="",
+                    exit_code=0,
+                    duration_ms=10,
+                )
+
+        batch1 = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "output_prediction",
+                        "stem": "What will this C++ code output?",
+                        "code_snippet": "int x = 10;\nx += 10;\nstd::cout << x;",
+                        "options": ["10", "20", "30", "0"],
+                        "correct_option_label": "A",
+                        "correct_option_text": "10",
+                        "correct_index": 0,
+                        "explanation": "x starts at 10 so it prints 10.",
+                    },
+                    {
+                        "question_subtype": "conceptual",
+                        "stem": "Which C++ keyword defines a compile-time constant?",
+                        "code_snippet": None,
+                        "options": ["var", "constexpr", "let", "mut"],
+                        "correct_option_label": "A",
+                        "correct_option_text": "constexpr",
+                        "correct_index": 0,
+                        "explanation": "The correct answer is constexpr.",
+                    },
+                ]
+            }
+        )
+        # Batch 2 has 1 uncompilable + 1 optionless stdout (both rejected)
+        batch2 = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "output_prediction",
+                        "stem": "Broken snippet?",
+                        "code_snippet": "bad_syntax;",
+                        "options": ["1", "2", "3", "4"],
+                        "correct_option_label": "A",
+                        "correct_option_text": "1",
+                        "correct_index": 0,
+                        "explanation": "Prints 1.",
+                    },
+                    {
+                        "question_subtype": "output_prediction",
+                        "stem": "Optionless stdout?",
+                        "code_snippet": "std::cout << 999;",
+                        "options": ["1", "2", "3", "4"],
+                        "correct_option_label": "A",
+                        "correct_option_text": "1",
+                        "correct_index": 0,
+                        "explanation": "Prints 1.",
+                    },
+                ]
+            }
+        )
+        # Batch 3 has conceptual explanation contradicting label A -> auto-corrected to C
+        batch3 = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "conceptual",
+                        "stem": "What is the size of bool typically in C++?",
+                        "code_snippet": None,
+                        "options": ["8 bytes", "4 bytes", "1 byte", "16 bytes"],
+                        "correct_option_label": "A",
+                        "correct_option_text": "8 bytes",
+                        "correct_index": 0,
+                        "explanation": "The result is 1 byte on standard platforms.",
+                    },
+                    {
+                        "question_subtype": "conceptual",
+                        "stem": "Which header provides std::cout?",
+                        "code_snippet": None,
+                        "options": ["<stdio.h>", "<iostream>", "<string>", "<vector>"],
+                        "correct_option_label": "B",
+                        "correct_option_text": "<iostream>",
+                        "correct_index": 1,
+                        "explanation": "std::cout is declared in <iostream>.",
+                    },
+                ]
+            }
+        )
+        batch4 = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "conceptual",
+                        "stem": "Which operator reads from std::cin?",
+                        "code_snippet": None,
+                        "options": ["<<", ">>", "->", "::"],
+                        "correct_option_label": "B",
+                        "correct_option_text": ">>",
+                        "correct_index": 1,
+                        "explanation": ">> is the extraction operator.",
+                    }
+                ]
+            }
+        )
+
+        sandbox = _SnippetVerifySandbox()
+        provider = _QueuedProvider([batch1, batch2, batch3, batch4])
+        with self.Session() as db:
+            sess = create_assessment_session(
+                db,
+                student_id=self.student_id,
+                req=AssessmentSessionCreateRequest(
+                    mode="mcq",
+                    topic_text="C++ Variables & Types",
+                    language_slug="cpp",
+                    question_count=5,
+                ),
+                llm_provider=provider,
+                execution_adapter=sandbox,  # type: ignore[arg-type]
+            )
+            self.assertEqual(len(sess.items), 5)
+            # Verify snippet was wrapped with int main() for Podman verification
+            self.assertTrue(any("int main()" in c for c in sandbox.executed_codes))
+
+            # Item 0: wrong LLM label "A" ("10") was auto-corrected to "B" ("20")
+            db_item0 = db.execute(
+                select(AssessmentItem).where(AssessmentItem.id == sess.items[0].id)
+            ).scalar_one()
+            self.assertEqual(json.loads(db_item0.expected_answer_json)["correct_option_index"], 1)
+
+            # Item 1: correct_option_text ("constexpr") overrode wrong label "A"
+            db_item1 = db.execute(
+                select(AssessmentItem).where(AssessmentItem.id == sess.items[1].id)
+            ).scalar_one()
+            self.assertEqual(json.loads(db_item1.expected_answer_json)["correct_option_index"], 1)
+
+            # Item 2: explanation ("1 byte") overrode wrong label "A" -> index 2
+            db_item2 = db.execute(
+                select(AssessmentItem).where(AssessmentItem.id == sess.items[2].id)
+            ).scalar_one()
+            self.assertEqual(json.loads(db_item2.expected_answer_json)["correct_option_index"], 2)
+
+            # Uncompilable & optionless items were rejected
+            stems = [it.prompt_text for it in sess.items]
+            self.assertNotIn("Broken snippet?", stems)
+            self.assertNotIn("Optionless stdout?", stems)
+
+    def test_05_podman_partial_test_pass_credit_and_broad_topic_attribution(self) -> None:
+        class _PartialPassSandbox:
+            def __init__(self, pass_count: int) -> None:
+                self.pass_count = pass_count
+
+            def check_status(self) -> SandboxStatus:
+                return SandboxStatus(
+                    available=True,
+                    runtime="podman",
+                    reason="Podman ready.",
+                    supported_languages=("python", "cpp", "java"),
+                    limits={"memory": "256m"},
+                )
+
+            def execute_batch(self, language_slug: str, code: str, stdins: list[str]) -> list[ExecutionResult]:
+                expected_map = {"2": "2", "5": "5", "10": "10", "99": "99"}
+                out: list[ExecutionResult] = []
+                for idx, st in enumerate(stdins):
+                    if idx < self.pass_count:
+                        out.append(
+                            ExecutionResult(
+                                status="passed",
+                                stdout=expected_map.get(st, st) + "\n",
+                                stderr="",
+                                exit_code=0,
+                                duration_ms=12,
+                            )
+                        )
+                    else:
+                        out.append(
+                            ExecutionResult(
+                                status="passed",
+                                stdout="WRONG\n",
+                                stderr="",
+                                exit_code=0,
+                                duration_ms=12,
+                            )
+                        )
+                return out
+
+        with self.Session() as db:
+            chal = create_challenge_session(
+                db,
+                student_id=self.student_id,
+                req=ChallengeSessionCreateRequest(
+                    topic_slug="cpp-loops",
+                    language_slug="cpp",
+                    difficulty_mode="beginner",
+                ),
+                adapter=_PartialPassSandbox(2),  # type: ignore[arg-type]
+                llm_provider=_QueuedProvider([_valid_challenge_json("cpp", "Loop Partial")]),
+            )
+            # 1. 0/4 passing tests -> 0% partial credit
+            res_zero = submit_challenge_solution(
+                db,
+                student_id=self.student_id,
+                session_id=chal.session_id,
+                req=ChallengeSubmitRequest(
+                    idempotency_key="partial-0-4",
+                    code="#include <iostream>\nint main(){ while(false){} return 0; }",
+                ),
+                adapter=_PartialPassSandbox(0),  # type: ignore[arg-type]
+            )
+            self.assertEqual(res_zero.attempt.status, "failed")
+            self.assertEqual(res_zero.attempt.partial_credit_percent, 0)
+
+            # 2. 2/4 passing tests with while-loop -> 50% partial credit & cpp-while-loops 1.0x
+            res_half = submit_challenge_solution(
+                db,
+                student_id=self.student_id,
+                session_id=chal.session_id,
+                req=ChallengeSubmitRequest(
+                    idempotency_key="partial-2-4",
+                    code="#include <iostream>\nint main(){ int i=0; while(i<1){ i++; } return 0; }",
+                ),
+                adapter=_PartialPassSandbox(2),  # type: ignore[arg-type]
+            )
+            self.assertEqual(res_half.attempt.status, "failed")
+            self.assertFalse(res_half.attempt.is_correct)
+            self.assertEqual(res_half.attempt.partial_credit_percent, 50)
+            ev = db.execute(
+                select(LearningEvent).where(LearningEvent.id == res_half.attempt.learning_event_id)
+            ).scalar_one()
+            self.assertEqual(ev.evidence_origin, "podman_partial_tests")
+
+            while_sub = db.execute(select(Subtopic).where(Subtopic.slug == "cpp-while-loops")).scalar_one()
+            for_sub = db.execute(select(Subtopic).where(Subtopic.slug == "cpp-for-loops")).scalar_one()
+            while_rec = db.execute(
+                select(SubtopicMasteryRecord).where(
+                    SubtopicMasteryRecord.student_id == self.student_id,
+                    SubtopicMasteryRecord.subtopic_id == while_sub.id,
+                )
+            ).scalar_one()
+            for_rec = db.execute(
+                select(SubtopicMasteryRecord).where(
+                    SubtopicMasteryRecord.student_id == self.student_id,
+                    SubtopicMasteryRecord.subtopic_id == for_sub.id,
+                )
+            ).scalar_one()
+            self.assertEqual(while_rec.coding_beginner_ratio, 0.5)
+            self.assertGreater(while_rec.coding_score, 0.0)
+            self.assertEqual(for_rec.coding_beginner_ratio, 0.25)
+
 
 if __name__ == "__main__":
     unittest.main()

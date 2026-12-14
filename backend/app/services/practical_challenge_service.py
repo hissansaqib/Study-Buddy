@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 import hashlib
 import json
+import re
 import time
 from typing import Any, Literal
 
@@ -516,6 +517,94 @@ def _load_canonical_challenges(
     return results
 
 
+def _strip_comments_and_strings(code: str, language_slug: str) -> str:
+    if language_slug == "python":
+        cleaned = re.sub(r"#.*", "", code)
+        cleaned = re.sub(r'""".*?"""|\'\'\'.*?\'\'\'', '""', cleaned, flags=re.DOTALL)
+        cleaned = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', cleaned)
+        return cleaned
+    cleaned = re.sub(r"//.*", "", code)
+    cleaned = re.sub(r"/\*.*?\*/", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', cleaned)
+    return cleaned
+
+
+def _detect_demonstrated_subtopic_id(
+    db: Session,
+    *,
+    topic_id: str,
+    language_slug: str,
+    code: str,
+) -> str | None:
+    """Return a subtopic ID within topic_id ONLY when student code unambiguously demonstrates one construct."""
+    subs = list(
+        db.execute(
+            select(Subtopic).where(Subtopic.topic_id == topic_id, Subtopic.is_active.is_(True))
+        ).scalars()
+    )
+    if not subs:
+        return None
+    sub_by_slug = {s.slug: s.id for s in subs}
+    stripped = _strip_comments_and_strings(code, language_slug)
+
+    matched_ids: set[str] = set()
+    # Loops constructs
+    if any(slug in sub_by_slug for slug in ("cpp-for-loops", "cpp-while-loops", "cpp-do-while-loops", "cpp-range-based-for", "py-for-loops-range", "py-while-loops-sentinel", "java-for-loops", "java-while-loops", "java-do-while-loops", "java-enhanced-for-each")):
+        has_do_while = bool(re.search(r"\bdo\s*\{[\s\S]*?\}\s*while\s*\(", stripped))
+        has_range_for = (
+            bool(re.search(r"\bfor\s*\([^;()]+:[^()]+\)", stripped))
+            if language_slug in ("cpp", "java")
+            else False
+        )
+        has_for = (
+            bool(re.search(r"\bfor\s*\([^;]*;[^;]*;[^)]*\)", stripped))
+            if language_slug in ("cpp", "java")
+            else bool(re.search(r"^\s*for\s+\w+\s+in\b", stripped, re.MULTILINE))
+        )
+        without_do_while = re.sub(r"\bdo\s*\{[\s\S]*?\}\s*while\s*\([^)]*\)", "", stripped)
+        has_while = (
+            bool(re.search(r"\bwhile\s*\(", without_do_while))
+            if language_slug in ("cpp", "java")
+            else bool(re.search(r"^\s*while\s+", stripped, re.MULTILINE))
+        )
+        if has_do_while:
+            for s in ("cpp-do-while-loops", "java-do-while-loops"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+        if has_range_for:
+            for s in ("cpp-range-based-for", "java-enhanced-for-each"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+        if has_for:
+            for s in ("cpp-for-loops", "py-for-loops-range", "java-for-loops"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+        if has_while:
+            for s in ("cpp-while-loops", "py-while-loops-sentinel", "java-while-loops"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+
+    # Control flow constructs
+    if any(slug in sub_by_slug for slug in ("cpp-if-elseif-else-ternary", "cpp-switch-case-fallthrough", "py-if-elif-else-truthiness", "py-match-case", "java-if-elseif-else-ternary", "java-traditional-enhanced-switch")):
+        has_switch = bool(re.search(r"\bswitch\s*\(", stripped))
+        has_match = bool(re.search(r"^\s*match\s+", stripped, re.MULTILINE)) if language_slug == "python" else False
+        has_if = bool(re.search(r"\bif\b", stripped))
+        if has_switch:
+            for s in ("cpp-switch-case-fallthrough", "java-traditional-enhanced-switch"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+        if has_match and "py-match-case" in sub_by_slug:
+            matched_ids.add(sub_by_slug["py-match-case"])
+        if has_if:
+            for s in ("cpp-if-elseif-else-ternary", "py-if-elif-else-truthiness", "java-if-elseif-else-ternary"):
+                if s in sub_by_slug:
+                    matched_ids.add(sub_by_slug[s])
+
+    if len(matched_ids) == 1:
+        return next(iter(matched_ids))
+    return None
+
+
 def _attempt_to_response(attempt: AssessmentAttempt) -> ChallengeAttemptResponse:
     submitted = _parse_json_dict(attempt.submitted_answer_json)
     raw_vis = submitted.get("visible_results", [])
@@ -541,6 +630,7 @@ def _attempt_to_response(attempt: AssessmentAttempt) -> ChallengeAttemptResponse
         hidden_passed=int(submitted.get("hidden_passed", 0)),
         hidden_total=int(submitted.get("hidden_total", 0)),
         feedback_text=attempt.feedback_text,
+        partial_credit_percent=int(submitted.get("partial_credit_percent", 0)),
         logic_review=logic_review,
         learning_event_id=attempt.learning_event_id,
         submitted_at=attempt.submitted_at,
@@ -1244,8 +1334,11 @@ def submit_challenge_solution(
     if not all_passed and is_syntax_err:
         error_category = "syntax"
 
+    total_tests = len(vis) + len(hid)
+    passed_tests = visible_passed + hidden_passed
     logic_review: LogicReviewResponse | None = None
     partial_ratio = 0.0
+    partial_credit_percent = 0
     if not all_passed and is_syntax_err:
         prov_meta = _parse_json_dict(item_row.provenance_json)
         review_result = _run_syntax_logic_review(
@@ -1258,6 +1351,10 @@ def submit_challenge_solution(
         )
         if review_result is not None:
             logic_review, partial_ratio = review_result
+            partial_credit_percent = int(round(partial_ratio * 100))
+    elif not all_passed and total_tests > 0 and 0 < passed_tests < total_tests:
+        partial_ratio = round(min(0.85, passed_tests / total_tests), 4)
+        partial_credit_percent = int(round(partial_ratio * 100))
 
     if all_passed:
         feedback_text = f"All {len(vis)} visible and {len(hid)} hidden tests passed!"
@@ -1265,6 +1362,12 @@ def submit_challenge_solution(
         feedback_text = (
             f"Compile / syntax error — Partial logic credit ({logic_review.partial_credit_percent:.0f}%, "
             f"syntax penalty applied). Fix the syntax error and re-run for full credit."
+        )
+    elif partial_credit_percent > 0:
+        feedback_text = (
+            f"Passed {visible_passed}/{len(vis)} visible tests and "
+            f"{hidden_passed}/{len(hid)} hidden tests — {partial_credit_percent}% verified partial coding credit recorded. "
+            "Review the remaining edge cases and re-run for full credit."
         )
     else:
         feedback_text = (
@@ -1279,6 +1382,7 @@ def submit_challenge_solution(
         "visible_total": len(vis),
         "hidden_passed": hidden_passed,
         "hidden_total": len(hid),
+        "partial_credit_percent": partial_credit_percent,
     }
     if logic_review is not None:
         submitted_payload["logic_review"] = logic_review.model_dump(mode="json")
@@ -1319,9 +1423,9 @@ def submit_challenge_solution(
         "visible_total": len(vis),
         "hidden_passed": hidden_passed,
         "hidden_total": len(hid),
-        "passed_tests": visible_passed + hidden_passed,
-        "total_tests": len(vis) + len(hid),
-        "score_ratio": 1.0 if all_passed else (round(partial_ratio, 4) if logic_review is not None else 0.0),
+        "passed_tests": passed_tests,
+        "total_tests": total_tests,
+        "score_ratio": 1.0 if all_passed else (round(partial_ratio, 4) if partial_ratio > 0 else 0.0),
     }
     if error_category:
         details["error_category"] = error_category
@@ -1333,10 +1437,23 @@ def submit_challenge_solution(
         details["partial_credit_percent"] = logic_review.partial_credit_percent
         details["error_severity"] = logic_review.error_severity
         details["syntax_deduction_percent"] = logic_review.syntax_deduction_percent
+    elif not all_passed and partial_ratio > 0:
+        evidence_origin = "podman_partial_tests"
+        details["partial_ratio"] = round(partial_ratio, 4)
+        details["partial_credit_percent"] = partial_credit_percent
 
     ev_topic_id = item_row.topic_id or session_row.topic_id
     ev_subtopic_id = item_row.subtopic_id or session_row.subtopic_id
     ev_concept_id = item_row.concept_id or session_row.concept_id
+    if ev_topic_id is not None and ev_subtopic_id is None and (all_passed or partial_ratio > 0):
+        demonstrated_sub_id = _detect_demonstrated_subtopic_id(
+            db,
+            topic_id=ev_topic_id,
+            language_slug=lang_slug,
+            code=req.code,
+        )
+        if demonstrated_sub_id is not None:
+            details["demonstrated_subtopic_id"] = demonstrated_sub_id
 
     _, ev_resp = record_learning_event(
         db,

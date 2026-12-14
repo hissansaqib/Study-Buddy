@@ -534,6 +534,86 @@ class CurriculumClassificationAndResilienceTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_07_typo_compound_and_assistant_response_multi_tagging(self) -> None:
+        with self.Session() as db:
+            # 1. Typo + compound keyword ("vairables and datatypes")
+            conv = post_conversation(
+                ConversationCreateRequest(prompt="Explain vairables and datatypes in C++."),
+                db=db,
+            )
+            self.assertEqual(conv.language_slug, "cpp")
+            self.assertEqual(conv.topic_slug, "cpp-variables-and-types")
+
+            vars_reply = (
+                "## Variables & Fundamental Types in C++\n"
+                "In C++, variables have explicit types like `int`, `double`, `char`, and `bool`. "
+                "Let's look at initialization, `sizeof`, and type safety with examples."
+            )
+            _drain_sse(
+                post_conversation_message_stream(
+                    conv.id,
+                    ChatMessageCreateRequest(content="Explain vairables and datatypes in C++."),
+                    db=db,
+                    provider=_StubStreamProvider(vars_reply),  # type: ignore[arg-type]
+                )
+            )
+            turn1_tags = list(
+                db.execute(
+                    select(ConversationTag).where(ConversationTag.conversation_id == conv.id)
+                ).scalars()
+            )
+            self.assertGreaterEqual(len(turn1_tags), 1)
+            turn1_sub_ids = {t.subtopic_id for t in turn1_tags if t.subtopic_id}
+
+            # 2. Follow-up ("Now explain loops in detail") with structured headings -> tags all 3 loop subtopics
+            #    while preserving Turn 1's Variables & Types tags!
+            loops_reply = (
+                "Here is a detailed breakdown of C++ loops:\n\n"
+                "1. **for Loops**: Used when the iteration count is known.\n"
+                "```cpp\nfor (int i = 0; i < 5; ++i) {}\n```\n"
+                "2. **while Loops**: Repeats while a sentinel condition holds.\n"
+                "```cpp\nwhile (x > 0) { --x; }\n```\n"
+                "3. **do-while Loops**: A post-test loop that runs at least once.\n"
+                "```cpp\ndo { --x; } while (x > 0);\n```"
+            )
+            _drain_sse(
+                post_conversation_message_stream(
+                    conv.id,
+                    ChatMessageCreateRequest(content="Now explain loops in detail"),
+                    db=db,
+                    provider=_StubStreamProvider(loops_reply),  # type: ignore[arg-type]
+                )
+            )
+
+            all_tags = list(
+                db.execute(
+                    select(ConversationTag).where(ConversationTag.conversation_id == conv.id)
+                ).scalars()
+            )
+            all_sub_ids = {t.subtopic_id for t in all_tags if t.subtopic_id}
+            # Turn 1 tags preserved
+            self.assertTrue(turn1_sub_ids.issubset(all_sub_ids))
+
+            sub_by_slug = {
+                s.slug: s
+                for s in db.execute(
+                    select(Subtopic).where(
+                        Subtopic.slug.in_(["cpp-for-loops", "cpp-while-loops", "cpp-do-while-loops"])
+                    )
+                ).scalars()
+            }
+            for slug, sub in sub_by_slug.items():
+                self.assertIn(sub.id, all_sub_ids, msg=f"Missing tag for {slug}")
+                rec = db.execute(
+                    select(SubtopicMasteryRecord).where(
+                        SubtopicMasteryRecord.student_id == self.student_id,
+                        SubtopicMasteryRecord.subtopic_id == sub.id,
+                    )
+                ).scalar_one_or_none()
+                self.assertIsNotNone(rec, msg=f"Missing SubtopicMasteryRecord for {slug}")
+                assert rec is not None
+                self.assertEqual(rec.theory_score, 10.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -404,6 +404,33 @@ prompt_registry.register(
 
 prompt_registry.register(
     PromptTemplate(
+        template_id="assessment_mcq_mixed_batch",
+        version=3,
+        description="Generate a difficulty-tuned mixed batch with explicit correct_option_label and correct_option_text.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author.\n"
+            "Target: {topic_title} | Language: {language} | Difficulty: {difficulty}.\n"
+            "Difficulty Guidance: {difficulty_guidance}\n"
+            "Generate EXACTLY {total_count} multiple-choice questions:\n"
+            "- {conceptual_count} items with \"question_subtype\": \"conceptual\" (\"code_snippet\": null)\n"
+            "- {output_prediction_count} items with \"question_subtype\": \"output_prediction\"\n"
+            "Rules for \"output_prediction\" items:\n"
+            "- Include a short, deterministic, self-contained, compilable \"code_snippet\" in {language} with NO stdin/user input and NO randomness/time.\n"
+            "- Set \"stem\" to \"What will this code output?\" (or a concise variation).\n"
+            "- Trace the code carefully step-by-step before writing the explanation and options.\n"
+            "Rules for ALL items:\n"
+            "- Match the specified difficulty tier strictly.\n"
+            "- Provide exactly 4 distinct, non-empty \"options\".\n"
+            "- Provide \"correct_option_label\" (\"A\", \"B\", \"C\", or \"D\"), \"correct_option_text\" (exact verbatim copy of the winning option from \"options\"), and 0-based \"correct_index\" (0, 1, 2, or 3) that all agree.\n"
+            "- Provide a concise \"explanation\" whose final answer matches \"correct_option_text\", and optional \"misconception_note\" (string or null).\n"
+            "{avoid_stems}\n"
+            "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
         template_id="assessment_grand_quiz_batch",
         version=1,
         description="Generate a 5-question Grand Language Quiz batch mapped 1-to-1 to planned curriculum subtopics.",
@@ -420,6 +447,31 @@ prompt_registry.register(
             "- Include \"question_subtype\" matching the assigned slot.\n"
             "- Include \"stem\", \"code_snippet\" (null for conceptual), 4 distinct non-empty \"options\", "
             "integer \"correct_index\" (0-3), concise \"explanation\", and \"misconception_note\" (string or null).\n"
+            "{avoid_stems}\n"
+            "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
+        ),
+    )
+)
+
+prompt_registry.register(
+    PromptTemplate(
+        template_id="assessment_grand_quiz_batch",
+        version=2,
+        description="Generate a Grand Language Quiz batch with explicit correct_option_label and correct_option_text.",
+        template_text=(
+            "You are Study Buddy, a local programming assessment author creating a Grand Language Quiz.\n"
+            "Language: {language} | Difficulty: {difficulty}.\n"
+            "Difficulty Guidance: {difficulty_guidance}\n"
+            "Generate EXACTLY {total_count} multiple-choice questions matching these exact planned slots in order:\n"
+            "{subtopic_plan}\n"
+            "Mix constraints: {conceptual_count} \"conceptual\" (\"code_snippet\": null) and "
+            "{output_prediction_count} \"output_prediction\" (deterministic, compilable, self-contained \"code_snippet\" in {language} with NO stdin/randomness/time).\n"
+            "Rules for EVERY item:\n"
+            "- Include \"subtopic_slug\" matching the assigned slot's subtopic_slug.\n"
+            "- Include \"question_subtype\" matching the assigned slot.\n"
+            "- Include \"stem\", \"code_snippet\" (null for conceptual), and 4 distinct non-empty \"options\".\n"
+            "- Include \"correct_option_label\" (\"A\", \"B\", \"C\", or \"D\"), \"correct_option_text\" (exact verbatim copy of the winning option from \"options\"), and 0-based \"correct_index\" (0-3) that all agree.\n"
+            "- Provide a concise \"explanation\" whose final answer matches \"correct_option_text\", and \"misconception_note\" (string or null).\n"
             "{avoid_stems}\n"
             "Return ONLY a valid JSON object with exact key \"questions\" (array of {total_count} objects)."
         ),

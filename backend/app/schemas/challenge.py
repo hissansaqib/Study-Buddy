@@ -100,6 +100,7 @@ class ChallengeAttemptResponse(BaseModel):
     hidden_passed: int
     hidden_total: int
     feedback_text: str
+    partial_credit_percent: int = Field(default=0, ge=0, le=85)
     logic_review: LogicReviewResponse | None = None
     learning_event_id: str | None
     submitted_at: datetime

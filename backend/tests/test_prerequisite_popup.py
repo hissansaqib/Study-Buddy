@@ -350,6 +350,113 @@ class PrerequisitePopupTests(unittest.TestCase):
             self.assertIn("Here is your tailored explanation.", sse_text)
             self.assertIn(res_brief.prompt_instruction, provider.last_system_prompt)
 
+    def test_04_personalized_rewritten_prompt_filtering_and_prereq_tagging(self) -> None:
+        with self.Session() as db:
+            # Mark cpp-pointers-and-memory as already studied (>= 15% self_declared) while cpp-stl stays 0%
+            conv = post_conversation(
+                ConversationCreateRequest(
+                    topic_slug="cpp-variables-and-types",
+                    language_slug="cpp",
+                    title="C++ DSA Prep",
+                ),
+                db=db,
+            )
+            post_resolve_prerequisites(
+                PrerequisiteResolveRequest(
+                    conversation_id=conv.id,
+                    target_topic_slug="cpp-dsa-core",
+                    prerequisite_topic_slugs=["cpp-pointers-and-memory"],
+                    action="already_know",
+                ),
+                db=db,
+            )
+
+            # 1. teach_brief targets ONLY unstudied prerequisite (cpp-stl), omitting cpp-pointers-and-memory
+            brief = post_resolve_prerequisites(
+                PrerequisiteResolveRequest(
+                    conversation_id=conv.id,
+                    target_topic_slug="cpp-dsa-core",
+                    prerequisite_topic_slugs=["cpp-pointers-and-memory", "cpp-stl"],
+                    action="teach_brief",
+                    original_message="Teach me data structures in C++",
+                ),
+                db=db,
+            )
+            self.assertEqual(brief.unstudied_prerequisites, ["Standard Template Library (C++ STL)"])
+            self.assertIsNotNone(brief.rewritten_prompt)
+            assert brief.rewritten_prompt is not None
+            self.assertIn("Standard Template Library (C++ STL)", brief.rewritten_prompt)
+            self.assertNotIn("Pointers & Memory", brief.rewritten_prompt)
+            self.assertIn("Teach me data structures in C++", brief.rewritten_prompt)
+
+            # 2. teach_detailed builds step-by-step C++ prerequisite prompt
+            detailed = post_resolve_prerequisites(
+                PrerequisiteResolveRequest(
+                    conversation_id=conv.id,
+                    target_topic_slug="cpp-dsa-core",
+                    prerequisite_topic_slugs=["cpp-pointers-and-memory", "cpp-stl"],
+                    action="teach_detailed",
+                    original_message="Teach me data structures in C++",
+                ),
+                db=db,
+            )
+            self.assertIsNotNone(detailed.rewritten_prompt)
+            assert detailed.rewritten_prompt is not None
+            self.assertIn("step-by-step", detailed.rewritten_prompt.lower())
+            self.assertIn("C++", detailed.rewritten_prompt)
+            self.assertIn("Standard Template Library (C++ STL)", detailed.rewritten_prompt)
+            self.assertNotIn("Pointers & Memory", detailed.rewritten_prompt)
+
+            # 3. already_know and skip return rewritten_prompt=None
+            skip_res = post_resolve_prerequisites(
+                PrerequisiteResolveRequest(
+                    conversation_id=conv.id,
+                    target_topic_slug="cpp-dsa-core",
+                    prerequisite_topic_slugs=["cpp-stl"],
+                    action="skip",
+                    original_message="Teach me data structures in C++",
+                ),
+                db=db,
+            )
+            self.assertIsNone(skip_res.rewritten_prompt)
+
+            # 4. Streaming a teach_brief turn tags/credits the prerequisite topic taught in structured headings
+            class _PrereqReplyProvider(_CapturingStreamProvider):
+                def chat_stream(self, request: LLMChatRequest):
+                    yield (
+                        "## 1. Quick Refresher: Standard Template Library (C++ STL)\n"
+                        "The C++ STL provides `std::vector`, `std::map`, and iterators.\n\n"
+                        "## 2. Algorithms & Data Structures (C++)\n"
+                        "Now we can build stacks, queues, and linked lists on top of STL containers."
+                    )
+
+            asyncio.run(
+                _drain_stream(
+                    post_conversation_message_stream(
+                        conv.id,
+                        ChatMessageCreateRequest(
+                            content=brief.rewritten_prompt,
+                            prerequisite_instruction=brief.prompt_instruction,
+                        ),
+                        db=db,
+                        provider=_PrereqReplyProvider(),
+                    )
+                )
+            )
+            cpp_stl = db.execute(select(Topic).where(Topic.slug == "cpp-stl")).scalar_one()
+            stl_sub_ids = set(
+                db.execute(select(Subtopic.id).where(Subtopic.topic_id == cpp_stl.id)).scalars()
+            )
+            studied_stl = list(
+                db.execute(
+                    select(SubtopicMasteryRecord).where(
+                        SubtopicMasteryRecord.student_id == self.student_id,
+                        SubtopicMasteryRecord.subtopic_id.in_(stl_sub_ids),
+                    )
+                ).scalars()
+            )
+            self.assertGreaterEqual(len(studied_stl), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

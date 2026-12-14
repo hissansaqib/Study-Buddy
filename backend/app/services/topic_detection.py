@@ -286,6 +286,52 @@ def _parse_keywords(raw: str | None) -> list[str]:
     return []
 
 
+def _is_damerau_levenshtein_le_1(a: str, b: str) -> bool:
+    """Fast O(n) check for Damerau-Levenshtein distance <= 1 between two lowercase tokens."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diffs = [i for i in range(la) if a[i] != b[i]]
+        if len(diffs) == 1:
+            return True
+        if len(diffs) == 2:
+            i, j = diffs
+            return j == i + 1 and a[i] == b[j] and a[j] == b[i]
+        return False
+    # Ensure a is shorter by 1
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = 0
+    skipped = False
+    while i < la and j < lb:
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+        elif not skipped:
+            skipped = True
+            j += 1
+        else:
+            return False
+    return True
+
+
+def _fuzzy_token_matches(query_tokens: set[str], target_tokens: set[str]) -> set[str]:
+    matched = set(query_tokens & target_tokens)
+    alpha_query = [t for t in query_tokens if len(t) >= 5 and t.isalpha()]
+    if not alpha_query:
+        return matched
+    for tt in target_tokens:
+        if tt in matched or len(tt) < 5 or not tt.isalpha():
+            continue
+        if any(_is_damerau_levenshtein_le_1(qt, tt) for qt in alpha_query):
+            matched.add(tt)
+    return matched
+
+
 def _score_keywords(
     lowered_query: str,
     query_tokens: set[str],
@@ -293,6 +339,7 @@ def _score_keywords(
     seen_matched: set[str] | None = None,
 ) -> int:
     score = 0
+    alpha_query = [t for t in query_tokens if len(t) >= 5 and t.isalpha()]
     for kw in keywords:
         if seen_matched is not None and kw in seen_matched:
             continue
@@ -305,9 +352,33 @@ def _score_keywords(
             if kw in query_tokens or (len(kw) >= 4 and kw in lowered_query):
                 score += 30 if kw in _ACRONYM_HIGH_SIGNAL_KWS else 15
                 matched = True
+            elif len(kw) >= 5 and kw.isalpha() and alpha_query:
+                if any(_is_damerau_levenshtein_le_1(qt, kw) for qt in alpha_query):
+                    score += 15
+                    matched = True
         if matched and seen_matched is not None:
             seen_matched.add(kw)
     return score
+
+
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,4}\s+(.+?)\s*$", re.MULTILINE)
+_BOLD_LIST_TITLE_RE = re.compile(r"^\s*(?:\d+[.)]|[-*])\s+\*\*([^*]{2,80}?)\*\*", re.MULTILINE)
+_STANDALONE_BOLD_RE = re.compile(r"^\s*\*\*([^*]{2,80}?)\*\*:?\s*$", re.MULTILINE)
+_CODE_FENCE_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
+
+
+def _extract_assistant_structured_signals(assistant_response: str) -> tuple[str, str]:
+    headings: list[str] = []
+    seen_h: set[str] = set()
+    for pat in (_MD_HEADING_RE, _BOLD_LIST_TITLE_RE, _STANDALONE_BOLD_RE):
+        for m in pat.finditer(assistant_response):
+            raw_h = _normalize_whitespace(m.group(1)).rstrip(":").strip()
+            if raw_h and raw_h.lower() not in seen_h:
+                seen_h.add(raw_h.lower())
+                headings.append(raw_h)
+    prose = _CODE_FENCE_RE.sub(" ", assistant_response)
+    prose = _normalize_whitespace(prose)[:600]
+    return " | ".join(headings), prose
 
 
 def _confidence_from_score(score: int) -> tuple[Literal["high", "medium", "low"], float]:
@@ -325,6 +396,7 @@ def detect_curriculum_matches(
     language_slug: str | None = None,
     preferred_language: str | None = None,
     conversation_context: ConversationClassificationContext | None = None,
+    assistant_response: str | None = None,
 ) -> TopicDetectionResult:
     cleaned_query = _normalize_whitespace(query)
     if not cleaned_query:
@@ -338,6 +410,16 @@ def detect_curriculum_matches(
     )
     lowered_query = cleaned_query.lower()
     query_tokens = _tokenize(cleaned_query)
+
+    structured_headings = ""
+    reply_summary = ""
+    if assistant_response and assistant_response.strip():
+        structured_headings, reply_summary = _extract_assistant_structured_signals(assistant_response)
+    lowered_headings = structured_headings.lower()
+    heading_tokens = _tokenize(structured_headings)
+    lowered_summary = reply_summary.lower()
+    summary_tokens = _tokenize(reply_summary)
+    has_assistant_signals = bool(structured_headings or reply_summary)
 
     # Load active languages, topics, subtopics, and concepts (read-only; never mutates canonical tables)
     lang_by_id = {
@@ -363,6 +445,58 @@ def detect_curriculum_matches(
     best_subtopic: Subtopic | None = None
     best_score = 0
     candidate_subtopic_matches: list[CurriculumSubtopicMatch] = []
+    heading_topic_matches: list[tuple[Topic, int, list[CurriculumSubtopicMatch], Subtopic | None]] = []
+
+    def _score_subtopic(
+        sub: Subtopic,
+        topic_score: int,
+        ctx_topic_match: bool,
+        seen_topic_kws: set[str],
+    ) -> int:
+        sub_score = 0
+        sub_slug_norm = sub.slug.lower()
+        sub_title_norm = _normalize_whitespace(sub.title).lower()
+        sub_title_tokens = _tokenize(sub_title_norm)
+        sub_kws = _parse_keywords(getattr(sub, "keywords_json", "[]"))
+
+        if lowered_query == sub_slug_norm or lowered_query == sub_title_norm:
+            sub_score += 120
+        elif sub_slug_norm in lowered_query or (sub_title_norm and sub_title_norm in lowered_query):
+            sub_score += 65
+        else:
+            sub_overlap = _fuzzy_token_matches(query_tokens, sub_title_tokens)
+            if len(sub_overlap) >= 2:
+                sub_score += 14 * len(sub_overlap)
+            elif len(sub_overlap) == 1 and (topic_score > 0 or ctx_topic_match):
+                sub_score += 8
+        sub_score += _score_keywords(
+            lowered_query,
+            query_tokens,
+            sub_kws,
+            None if ctx_topic_match else set(seen_topic_kws),
+        )
+
+        # Assistant structured headings / list titles carry high signal within active/taught topic
+        if lowered_headings:
+            if sub_title_norm and sub_title_norm in lowered_headings:
+                sub_score += 45
+            else:
+                h_overlap = _fuzzy_token_matches(heading_tokens, sub_title_tokens)
+                if len(h_overlap) >= 2:
+                    sub_score += 20 * len(h_overlap)
+                elif len(h_overlap) == 1 and (topic_score > 0 or ctx_topic_match):
+                    sub_score += 16
+            h_kw_score = _score_keywords(lowered_headings, heading_tokens, sub_kws, set())
+            if h_kw_score > 0:
+                sub_score += min(30, h_kw_score)
+        elif lowered_summary:
+            s_overlap = _fuzzy_token_matches(summary_tokens, sub_title_tokens)
+            if len(s_overlap) >= 2:
+                sub_score += 16
+
+        if ctx_topic_match and sub_score >= 14:
+            sub_score += 12
+        return sub_score
 
     for topic in topics:
         topic_lang = lang_by_id.get(topic.language_id) if topic.language_id else None
@@ -373,13 +507,15 @@ def detect_curriculum_matches(
         topic_slug_norm = topic.slug.lower()
         topic_title_norm = _normalize_whitespace(topic.title).lower()
         base_topic_title = re.sub(r"\s*\([^)]*\)\s*$", "", topic_title_norm).strip()
+        base_topic_tokens = _tokenize(base_topic_title or topic_title_norm)
+        topic_kws = _parse_keywords(getattr(topic, "keywords_json", "[]"))
 
         if lowered_query == topic_slug_norm or lowered_query == topic_title_norm or lowered_query == base_topic_title:
             score += 100
         elif topic_slug_norm in lowered_query or (base_topic_title and base_topic_title in lowered_query):
             score += 50
         else:
-            overlap = query_tokens & _tokenize(base_topic_title or topic_title_norm)
+            overlap = _fuzzy_token_matches(query_tokens, base_topic_tokens)
             if len(overlap) >= 2:
                 score += 10 * len(overlap)
 
@@ -387,9 +523,21 @@ def detect_curriculum_matches(
         score += _score_keywords(
             lowered_query,
             query_tokens,
-            _parse_keywords(getattr(topic, "keywords_json", "[]")),
+            topic_kws,
             seen_topic_kws,
         )
+
+        heading_topic_score = 0
+        if lowered_headings:
+            if base_topic_title and base_topic_title in lowered_headings:
+                heading_topic_score += 45
+            else:
+                h_t_overlap = _fuzzy_token_matches(heading_tokens, base_topic_tokens)
+                if len(h_t_overlap) >= 2:
+                    heading_topic_score += 15 * len(h_t_overlap)
+            heading_topic_score += _score_keywords(lowered_headings, heading_tokens, topic_kws, set())
+            if score == 0 and heading_topic_score >= 30:
+                score += min(45, heading_topic_score)
 
         ctx_topic_match = conversation_context is not None and conversation_context.topic_id == topic.id
 
@@ -398,27 +546,7 @@ def detect_curriculum_matches(
         topic_best_sub_score = 0
         scored_subs: list[tuple[Subtopic, int]] = []
         for sub in subs_by_topic.get(topic.id, ()):
-            sub_score = 0
-            sub_slug_norm = sub.slug.lower()
-            sub_title_norm = _normalize_whitespace(sub.title).lower()
-            if lowered_query == sub_slug_norm or lowered_query == sub_title_norm:
-                sub_score += 120
-            elif sub_slug_norm in lowered_query or (sub_title_norm and sub_title_norm in lowered_query):
-                sub_score += 65
-            else:
-                sub_overlap = query_tokens & _tokenize(sub_title_norm)
-                if len(sub_overlap) >= 2:
-                    sub_score += 14 * len(sub_overlap)
-                elif len(sub_overlap) == 1 and (score > 0 or ctx_topic_match):
-                    sub_score += 8
-            sub_score += _score_keywords(
-                lowered_query,
-                query_tokens,
-                _parse_keywords(getattr(sub, "keywords_json", "[]")),
-                None if ctx_topic_match else set(seen_topic_kws),
-            )
-            if ctx_topic_match and sub_score >= 14:
-                sub_score += 12
+            sub_score = _score_subtopic(sub, score, ctx_topic_match, seen_topic_kws)
             if sub_score > 0:
                 scored_subs.append((sub, sub_score))
             if sub_score > topic_best_sub_score:
@@ -431,36 +559,82 @@ def detect_curriculum_matches(
         if ctx_topic_match and topic_best_sub_score > 0:
             total_score += 15
 
+        topic_sub_matches: list[CurriculumSubtopicMatch] = []
         if total_score >= 30:
             for sub, s_score in scored_subs:
                 if s_score >= 15:
                     combined_s = score + s_score
                     conf_band, conf_val = _confidence_from_score(combined_s)
-                    candidate_subtopic_matches.append(
-                        CurriculumSubtopicMatch(
-                            language_slug=topic_lang or effective_lang,
-                            topic_id=topic.id,
-                            topic_slug=topic.slug,
-                            topic_title=topic.title,
-                            subtopic_id=sub.id,
-                            subtopic_slug=sub.slug,
-                            subtopic_title=sub.title,
-                            concept_id=sub.concept_id,
-                            score=combined_s,
-                            confidence=conf_band,
-                            confidence_value=conf_val,
-                            is_broad_topic_fallback=False,
-                        )
+                    m_obj = CurriculumSubtopicMatch(
+                        language_slug=topic_lang or effective_lang,
+                        topic_id=topic.id,
+                        topic_slug=topic.slug,
+                        topic_title=topic.title,
+                        subtopic_id=sub.id,
+                        subtopic_slug=sub.slug,
+                        subtopic_title=sub.title,
+                        concept_id=sub.concept_id,
+                        score=combined_s,
+                        confidence=conf_band,
+                        confidence_value=conf_val,
+                        is_broad_topic_fallback=False,
                     )
+                    candidate_subtopic_matches.append(m_obj)
+                    topic_sub_matches.append(m_obj)
+
+        if has_assistant_signals and heading_topic_score >= 30:
+            heading_topic_matches.append((topic, heading_topic_score, topic_sub_matches, topic_best_sub))
 
         if total_score >= 30 and total_score > best_score:
             best_score = total_score
             best_topic = topic
             best_subtopic = topic_best_sub
 
-    # Anti-inflation: cap strongly matched subtopics to max 2 per turn
-    candidate_subtopic_matches.sort(key=lambda m: (-m.score, m.subtopic_slug))
-    matched_subtopics: tuple[CurriculumSubtopicMatch, ...] = tuple(candidate_subtopic_matches[:2])
+    if has_assistant_signals and best_topic is not None:
+        # Up to 4 subtopics within the active topic, plus up to 2 from heading-taught prerequisite topics
+        primary_matches = [m for m in candidate_subtopic_matches if m.topic_id == best_topic.id]
+        primary_matches.sort(key=lambda m: (-m.score, m.subtopic_slug))
+        selected_matches: list[CurriculumSubtopicMatch] = primary_matches[:4]
+        selected_sub_ids = {m.subtopic_id for m in selected_matches}
+
+        for h_topic, h_score, h_subs, _ in sorted(heading_topic_matches, key=lambda x: -x[1]):
+            if h_topic.id == best_topic.id:
+                continue
+            h_sorted = sorted(h_subs, key=lambda m: (-m.score, m.subtopic_slug))[:2]
+            if h_sorted:
+                for hm in h_sorted:
+                    if hm.subtopic_id not in selected_sub_ids:
+                        selected_sub_ids.add(hm.subtopic_id)
+                        selected_matches.append(hm)
+            else:
+                t_subs = subs_by_topic.get(h_topic.id, ())
+                if t_subs:
+                    intro_s = t_subs[0]
+                    if intro_s.id not in selected_sub_ids:
+                        selected_sub_ids.add(intro_s.id)
+                        t_lang = lang_by_id.get(h_topic.language_id) if h_topic.language_id else effective_lang
+                        cb, cv = _confidence_from_score(h_score)
+                        selected_matches.append(
+                            CurriculumSubtopicMatch(
+                                language_slug=t_lang or effective_lang,
+                                topic_id=h_topic.id,
+                                topic_slug=h_topic.slug,
+                                topic_title=h_topic.title,
+                                subtopic_id=intro_s.id,
+                                subtopic_slug=intro_s.slug,
+                                subtopic_title=intro_s.title,
+                                concept_id=intro_s.concept_id,
+                                score=h_score,
+                                confidence=cb,
+                                confidence_value=cv,
+                                is_broad_topic_fallback=True,
+                            )
+                        )
+        matched_subtopics: tuple[CurriculumSubtopicMatch, ...] = tuple(selected_matches)
+    else:
+        # Anti-inflation: cap strongly matched subtopics to max 2 per turn when no assistant signals
+        candidate_subtopic_matches.sort(key=lambda m: (-m.score, m.subtopic_slug))
+        matched_subtopics = tuple(candidate_subtopic_matches[:2])
 
     # Broad-topic fallback: if a topic matched broadly without a specific subtopic >= 15,
     # credit ONLY that topic's introductory/first subtopic.

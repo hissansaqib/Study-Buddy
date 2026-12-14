@@ -331,15 +331,22 @@ class ContainerExecutionAdapter:
             self._force_remove_container(runtime, name)
         return len(names)
 
-    def execute(self, req: ExecutionRequest) -> ExecutionResult:
+    def execute(self, req: ExecutionRequest, *, run_timeout_seconds: float | None = None) -> ExecutionResult:
         validate_execution_request(req)
-        return self.execute_batch(req.language_slug, req.code, [req.stdin])[0]
+        return self.execute_batch(
+            req.language_slug,
+            req.code,
+            [req.stdin],
+            run_timeout_seconds=run_timeout_seconds,
+        )[0]
 
     def execute_batch(
         self,
         language_slug: str,
         code: str,
         stdins: list[str],
+        *,
+        run_timeout_seconds: float | None = None,
     ) -> list[ExecutionResult]:
         if not stdins:
             stdins = [""]
@@ -402,6 +409,11 @@ class ContainerExecutionAdapter:
                 build_dir.mkdir(parents=True, exist_ok=True)
 
                 if language_slug == "python":
+                    effective_py_timeout = (
+                        min(max(0.5, run_timeout_seconds), RUN_TIMEOUT_SECONDS)
+                        if run_timeout_seconds is not None
+                        else RUN_TIMEOUT_SECONDS
+                    )
                     (src_dir / "main.py").write_text(code, encoding="utf-8")
                     results: list[ExecutionResult] = []
                     for stdin_val in stdins:
@@ -420,7 +432,7 @@ class ContainerExecutionAdapter:
                                 cname,
                                 cmd,
                                 stdin_val,
-                                RUN_TIMEOUT_SECONDS,
+                                effective_py_timeout,
                                 time.monotonic(),
                                 stage="run",
                             )
@@ -462,6 +474,11 @@ class ContainerExecutionAdapter:
                     if compile_res.status != "passed":
                         return [compile_res for _ in stdins]
 
+                    effective_cpp_timeout = (
+                        min(max(0.5, run_timeout_seconds), RUN_TIMEOUT_SECONDS)
+                        if run_timeout_seconds is not None
+                        else RUN_TIMEOUT_SECONDS
+                    )
                     results = []
                     for stdin_val in stdins:
                         run_name = self._new_container_name()
@@ -479,7 +496,7 @@ class ContainerExecutionAdapter:
                                 run_name,
                                 run_cmd,
                                 stdin_val,
-                                RUN_TIMEOUT_SECONDS,
+                                effective_cpp_timeout,
                                 time.monotonic(),
                                 stage="run",
                             )
@@ -520,6 +537,11 @@ class ContainerExecutionAdapter:
                 if compile_res.status != "passed":
                     return [compile_res for _ in stdins]
 
+                effective_java_timeout = (
+                    min(max(0.5, run_timeout_seconds), JAVA_RUN_TIMEOUT_SECONDS)
+                    if run_timeout_seconds is not None
+                    else JAVA_RUN_TIMEOUT_SECONDS
+                )
                 results = []
                 for stdin_val in stdins:
                     run_name = self._new_container_name()
@@ -548,7 +570,7 @@ class ContainerExecutionAdapter:
                             run_name,
                             run_cmd,
                             stdin_val,
-                            JAVA_RUN_TIMEOUT_SECONDS,
+                            effective_java_timeout,
                             time.monotonic(),
                             stage="run",
                         )
