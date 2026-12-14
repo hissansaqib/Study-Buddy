@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
 from app.db.session import get_db, transaction_scope
+from app.models.ai_tutor import ConversationTag, TopicConversation
 from app.models.pdf_document import PdfDocument
 from app.models.student import Student, utc_now
 from app.repositories.student_repo import get_local_student
@@ -16,7 +17,7 @@ from app.services.pdf_service import (
     PdfValidationError,
     delete_pdf_document,
     get_owned_pdf_document,
-    get_pdf_linked_conversation_id,
+    get_pdf_linked_conversation,
     get_student_pdf_usage_bytes,
     ingest_pdf_upload_file,
     list_owned_pdf_documents,
@@ -24,6 +25,7 @@ from app.services.pdf_service import (
     run_pdf_summarization,
     sanitize_content_disposition_filename,
 )
+from app.services.tutor_persistence import hydrate_tag_responses, list_tags_for_conversations
 
 router = APIRouter(prefix="/api/pdfs", tags=["pdfs"])
 
@@ -38,7 +40,18 @@ def _require_local_student(db: Session) -> Student:
     return student
 
 
-def _to_pdf_response(doc: PdfDocument, conversation_id: str | None) -> PdfDocumentResponse:
+def _to_pdf_response(
+    db: Session,
+    doc: PdfDocument,
+    conv: TopicConversation | None,
+    *,
+    preloaded_tags: list[ConversationTag] | None = None,
+) -> PdfDocumentResponse:
+    raw_tags = (
+        preloaded_tags
+        if preloaded_tags is not None
+        else (list_tags_for_conversations(db, [conv.id]).get(conv.id, []) if conv is not None else [])
+    )
     return PdfDocumentResponse(
         id=doc.id,
         title=doc.title,
@@ -51,7 +64,10 @@ def _to_pdf_response(doc: PdfDocument, conversation_id: str | None) -> PdfDocume
         ai_summary=doc.ai_summary,
         summary_status=doc.summary_status,  # type: ignore[arg-type]
         summary_error=doc.summary_error,
-        conversation_id=conversation_id,
+        conversation_id=conv.id if conv is not None else None,
+        language_slug=conv.language_slug if conv is not None else None,
+        general_category=conv.general_category if conv is not None else None,
+        tags=hydrate_tag_responses(db, raw_tags),
         created_at=doc.created_at,
         updated_at=doc.updated_at,
     )
@@ -95,7 +111,7 @@ async def upload_pdf_document(
         pdf_doc.id,
         session_factory=_session_factory_from_db(db),
     )
-    return _to_pdf_response(pdf_doc, conv.id)
+    return _to_pdf_response(db, pdf_doc, conv)
 
 
 @router.get("", response_model=PdfListResponse)
@@ -105,9 +121,19 @@ def list_pdf_documents(
 ) -> PdfListResponse:
     student = _require_local_student(db)
     pairs = list_owned_pdf_documents(db, student_id=student.id, q=q)
+    conv_ids = [conv.id for _, conv in pairs if conv is not None]
+    tags_by_conv = list_tags_for_conversations(db, conv_ids)
     used_bytes = get_student_pdf_usage_bytes(db, student_id=student.id)
     return PdfListResponse(
-        items=[_to_pdf_response(doc, conv_id) for doc, conv_id in pairs],
+        items=[
+            _to_pdf_response(
+                db,
+                doc,
+                conv,
+                preloaded_tags=tags_by_conv.get(conv.id, []) if conv is not None else [],
+            )
+            for doc, conv in pairs
+        ],
         quota=PdfQuotaSummary(
             used_bytes=used_bytes,
             quota_bytes=settings.pdf_total_quota_bytes,
@@ -126,8 +152,8 @@ def get_pdf_document(
         doc = get_owned_pdf_document(db, student_id=student.id, pdf_id=pdf_id)
     except PdfNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    conv_id = get_pdf_linked_conversation_id(db, student_id=student.id, pdf_id=doc.id)
-    return _to_pdf_response(doc, conv_id)
+    conv = get_pdf_linked_conversation(db, student_id=student.id, pdf_id=doc.id)
+    return _to_pdf_response(db, doc, conv)
 
 
 @router.get("/{pdf_id}/file")
@@ -196,8 +222,8 @@ def summarize_pdf_document(
         doc.id,
         session_factory=_session_factory_from_db(db),
     )
-    conv_id = get_pdf_linked_conversation_id(db, student_id=student.id, pdf_id=doc.id)
-    return _to_pdf_response(doc, conv_id)
+    conv = get_pdf_linked_conversation(db, student_id=student.id, pdf_id=doc.id)
+    return _to_pdf_response(db, doc, conv)
 
 
 @router.delete("/{pdf_id}")

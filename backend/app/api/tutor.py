@@ -108,6 +108,7 @@ from app.services.tutor_persistence import (
     get_conversation,
     get_latest_message,
     get_latest_summary,
+    hydrate_tag_responses,
     list_conversations,
     list_generated_lectures,
     list_messages,
@@ -179,51 +180,6 @@ def _to_lecture_response(row: GeneratedLecture) -> GeneratedLectureResponse:
     )
 
 
-def _hydrate_tag_responses(db: Session, tags: list[ConversationTag]) -> list[ConversationTagResponse]:
-    if not tags:
-        return []
-    t_ids = {t.topic_id for t in tags if t.topic_id}
-    s_ids = {t.subtopic_id for t in tags if t.subtopic_id}
-    c_ids = {t.concept_id for t in tags if t.concept_id}
-    topic_map = (
-        {r.id: r for r in db.execute(select(Topic).where(Topic.id.in_(list(t_ids)))).scalars()}
-        if t_ids
-        else {}
-    )
-    sub_map = (
-        {r.id: r for r in db.execute(select(Subtopic).where(Subtopic.id.in_(list(s_ids)))).scalars()}
-        if s_ids
-        else {}
-    )
-    concept_map = (
-        {r.id: r for r in db.execute(select(Concept).where(Concept.id.in_(list(c_ids)))).scalars()}
-        if c_ids
-        else {}
-    )
-    out: list[ConversationTagResponse] = []
-    for tag in tags:
-        t_row = topic_map.get(tag.topic_id) if tag.topic_id else None
-        s_row = sub_map.get(tag.subtopic_id) if tag.subtopic_id else None
-        c_row = concept_map.get(tag.concept_id) if tag.concept_id else None
-        out.append(
-            ConversationTagResponse(
-                id=tag.id,
-                language_slug=tag.language_slug,
-                topic_id=tag.topic_id,
-                topic_slug=t_row.slug if t_row else None,
-                topic_title=t_row.title if t_row else None,
-                subtopic_id=tag.subtopic_id,
-                subtopic_slug=s_row.slug if s_row else None,
-                subtopic_title=s_row.title if s_row else None,
-                concept_id=tag.concept_id,
-                concept_slug=c_row.slug if c_row else None,
-                confidence=float(tag.confidence),
-                source=tag.source,
-            )
-        )
-    return out
-
-
 def _to_conversation_response(
     db: Session,
     row: TopicConversation,
@@ -262,7 +218,7 @@ def _to_conversation_response(
         confirmed_concept_slugs=_parse_json_list(row.detected_concept_slugs_json),
         suggested_concept_slugs=suggested_concept_slugs or [],
         custom_concept_labels=_parse_json_list(row.custom_concept_labels_json),
-        tags=_hydrate_tag_responses(db, raw_tags),
+        tags=hydrate_tag_responses(db, raw_tags),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -560,6 +516,7 @@ def get_conversations(
     subtopic_slug: Annotated[str | None, Query()] = None,
     concept_slug: Annotated[str | None, Query()] = None,
     general_category: Annotated[str | None, Query()] = None,
+    chat_type: Annotated[Literal["all", "tutor", "pdf"], Query()] = "all",
     q: Annotated[str | None, Query(max_length=200)] = None,
     language_slug: Annotated[Literal["python", "cpp", "java"] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -595,6 +552,7 @@ def get_conversations(
         language_slug=language_slug,
         concept_id=concept_id,
         general_category=general_category,
+        chat_type=chat_type,
         q=q,
         limit=limit,
         offset=offset,
@@ -985,12 +943,12 @@ def _run_silent_background_detection(
     except ValueError:
         return None
 
-    if detection.language_slug in ("python", "cpp", "java"):
-        if conv.language_slug is None or (
-            conv.topic_id is None and detection.matched_topic_id is not None
-        ):
-            conv.language_slug = detection.language_slug
     if conv.pdf_document_id is None:
+        if detection.language_slug in ("python", "cpp", "java"):
+            if conv.language_slug is None or (
+                conv.topic_id is None and detection.matched_topic_id is not None
+            ):
+                conv.language_slug = detection.language_slug
         if conv.topic_id is None and detection.matched_topic_id is not None:
             conv.topic_id = detection.matched_topic_id
             conv.general_category = None
@@ -1012,6 +970,35 @@ def _run_silent_background_detection(
                 confidence=m.confidence_value,
                 source="auto",
             )
+    else:
+        # PDF-linked chat: never overwrite custom_topic_title or title; merge matched tags or set general_category if untagged.
+        if detection.matched_subtopics:
+            if conv.language_slug is None and detection.language_slug in ("python", "cpp", "java"):
+                conv.language_slug = detection.language_slug
+            if conv.topic_id is None and detection.matched_topic_id is not None:
+                conv.topic_id = detection.matched_topic_id
+                conv.subtopic_id = detection.matched_subtopic_id
+                conv.general_category = None
+            for m in detection.matched_subtopics[:2]:
+                upsert_conversation_tag(
+                    db,
+                    conversation_id=conv.id,
+                    language_slug=m.language_slug or conv.language_slug,
+                    topic_id=m.topic_id,
+                    subtopic_id=m.subtopic_id,
+                    concept_id=m.concept_id,
+                    confidence=m.confidence_value,
+                    source="auto",
+                )
+        elif conv.topic_id is None and conv.general_category is None and detection.general_category is not None:
+            has_any_tag = (
+                db.execute(
+                    select(ConversationTag.id).where(ConversationTag.conversation_id == conv.id).limit(1)
+                ).scalar_one_or_none()
+                is not None
+            )
+            if not has_any_tag:
+                conv.general_category = detection.general_category
 
     existing_slugs = _parse_json_list(conv.detected_concept_slugs_json)
     seen_slugs = set(existing_slugs)
@@ -1158,16 +1145,18 @@ def post_conversation_message_stream(
         preferred_lang = db.execute(
             select(StudentSettings.preferred_language).where(StudentSettings.student_id == student.id)
         ).scalar_one_or_none()
-        # Persist the user's message first and silently update topic/concept/conversation_tags.
+        # Persist the user's message first and silently update topic/concept/conversation_tags for non-PDF chats.
         user_msg = TopicMessage(conversation_id=conv.id, role="user", content=cleaned_msg, provenance_json=None)
+        bg_detection = None
         with transaction_scope(db):
             db.add(user_msg)
-            bg_detection = _run_silent_background_detection(
-                db,
-                conv,
-                cleaned_msg,
-                preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
-            )
+            if conv.pdf_document_id is None:
+                bg_detection = _run_silent_background_detection(
+                    db,
+                    conv,
+                    cleaned_msg,
+                    preferred_language=preferred_lang if preferred_lang in ("python", "cpp", "java") else None,
+                )
             conv.updated_at = utc_now()
             db.flush()
 
@@ -1369,33 +1358,45 @@ def post_conversation_message_stream(
                 content=full_text,
                 provenance_json=provenance.model_dump_json(),
             )
+            pdf_detection = None
+            is_substantive_turn = len(cleaned_msg) >= 12 and len(full_text) >= 120
             with transaction_scope(db):
                 db.add(asst_msg)
+                if conv.pdf_document_id is not None and is_substantive_turn:
+                    pdf_detection = _run_silent_background_detection(
+                        db,
+                        conv,
+                        cleaned_msg,
+                        preferred_language=None,
+                    )
                 conv.updated_at = utc_now()
                 db.flush()
 
-            if (
-                conv.pdf_document_id is None
-                and len(cleaned_msg) >= 12
-                and len(full_text) >= 120
-            ):
+            if is_substantive_turn:
                 study_targets: list[tuple[str | None, str, str]] = []
-                if bg_detection is not None and bg_detection.matched_subtopics:
-                    for m in bg_detection.matched_subtopics[:2]:
-                        t_lang = m.language_slug or conv.language_slug
-                        if m.subtopic_id and t_lang in ("python", "cpp", "java"):
-                            study_targets.append((m.topic_id, m.subtopic_id, t_lang))
-                elif conv.subtopic_id is not None and conv.language_slug in ("python", "cpp", "java"):
-                    study_targets.append((conv.topic_id, conv.subtopic_id, conv.language_slug))
-                elif conv.topic_id is not None and conv.language_slug in ("python", "cpp", "java"):
-                    intro_sub_id = db.execute(
-                        select(Subtopic.id)
-                        .where(Subtopic.topic_id == conv.topic_id, Subtopic.is_active.is_(True))
-                        .order_by(Subtopic.sort_order.asc(), Subtopic.slug.asc())
-                        .limit(1)
-                    ).scalar_one_or_none()
-                    if intro_sub_id is not None:
-                        study_targets.append((conv.topic_id, intro_sub_id, conv.language_slug))
+                if conv.pdf_document_id is not None:
+                    if pdf_detection is not None and pdf_detection.matched_subtopics:
+                        for m in pdf_detection.matched_subtopics[:2]:
+                            t_lang = m.language_slug or conv.language_slug
+                            if m.subtopic_id and t_lang in ("python", "cpp", "java"):
+                                study_targets.append((m.topic_id, m.subtopic_id, t_lang))
+                else:
+                    if bg_detection is not None and bg_detection.matched_subtopics:
+                        for m in bg_detection.matched_subtopics[:2]:
+                            t_lang = m.language_slug or conv.language_slug
+                            if m.subtopic_id and t_lang in ("python", "cpp", "java"):
+                                study_targets.append((m.topic_id, m.subtopic_id, t_lang))
+                    elif conv.subtopic_id is not None and conv.language_slug in ("python", "cpp", "java"):
+                        study_targets.append((conv.topic_id, conv.subtopic_id, conv.language_slug))
+                    elif conv.topic_id is not None and conv.language_slug in ("python", "cpp", "java"):
+                        intro_sub_id = db.execute(
+                            select(Subtopic.id)
+                            .where(Subtopic.topic_id == conv.topic_id, Subtopic.is_active.is_(True))
+                            .order_by(Subtopic.sort_order.asc(), Subtopic.slug.asc())
+                            .limit(1)
+                        ).scalar_one_or_none()
+                        if intro_sub_id is not None:
+                            study_targets.append((conv.topic_id, intro_sub_id, conv.language_slug))
 
                 for target_topic_id, target_sub_id, target_lang in study_targets:
                     idemp = (

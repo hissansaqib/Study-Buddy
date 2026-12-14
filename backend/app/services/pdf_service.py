@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -12,12 +13,13 @@ import uuid
 
 from fastapi import UploadFile
 from pypdf import PdfReader
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, exists, func, or_, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
 from app.db.session import SessionLocal, transaction_scope
-from app.models.ai_tutor import TopicConversation
+from app.models.ai_tutor import ConversationTag, TopicConversation
+from app.models.curriculum import Subtopic, Topic
 from app.models.pdf_document import PdfChunk, PdfDocument
 from app.models.student import Student, new_uuid, utc_now
 from app.services.ai_admission import AIAdmissionBusyError, AdmissionLease, ai_admission
@@ -34,7 +36,8 @@ from app.services.llm_provider import (
     OllamaProvider,
 )
 from app.services.prompt_templates import prompt_registry
-from app.services.tutor_persistence import delete_conversation_records_in_tx
+from app.services.topic_detection import detect_curriculum_matches
+from app.services.tutor_persistence import delete_conversation_records_in_tx, upsert_conversation_tag
 from app.storage_paths import StoragePaths
 
 PDF_CHUNK_READ_BYTES = 65536
@@ -43,6 +46,7 @@ PDF_CHUNK_OVERLAP_CHARS = 180
 PDF_SUMMARY_SEGMENT_CHARS = 10_000
 PDF_SUMMARY_MAX_CHARS = 1800
 PDF_EXCERPTS_MAX_CHARS = 3500
+PDF_CLASSIFICATION_SAMPLE_CHARS = 2500
 _RELPATH_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.pdf$")
 _PAGE_REF_RE = re.compile(r"\b(?:pages?|pg|p\.)\s*(\d{1,4})(?:\s*(?:-|–|to)\s*(\d{1,4}))?", re.IGNORECASE)
 _FTS_TOKEN_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
@@ -383,6 +387,85 @@ def _validate_and_extract_pdf(
     return page_count, total_chars, chunks
 
 
+def _build_pdf_classification_sample(
+    title: str,
+    chunks: list[ChunkDraft],
+    max_chars: int = PDF_CLASSIFICATION_SAMPLE_CHARS,
+) -> str:
+    parts: list[str] = []
+    if title.strip():
+        parts.append(title.strip())
+    remaining = max_chars
+    for ch in chunks:
+        if remaining <= 0:
+            break
+        snippet = ch.content.strip()
+        if not snippet:
+            continue
+        take = snippet[:remaining]
+        parts.append(take)
+        remaining -= len(take)
+    return "\n".join(parts)[: max_chars + 250]
+
+
+def _auto_tag_pdf_conversation_in_tx(
+    db: Session,
+    *,
+    conv: TopicConversation,
+    title: str,
+    chunks: list[ChunkDraft],
+) -> None:
+    """Deterministically tag a newly uploaded PDF's linked conversation without emitting mastery events."""
+    sample = _build_pdf_classification_sample(title, chunks)
+    if not sample.strip():
+        return
+    try:
+        detection = detect_curriculum_matches(
+            db,
+            query=sample,
+            language_slug=None,
+            preferred_language=None,
+        )
+    except ValueError:
+        return
+
+    if detection.matched_topic_id is not None:
+        matched_lang = detection.language_slug if detection.language_slug in ("python", "cpp", "java") else None
+        conv.language_slug = matched_lang
+        conv.topic_id = detection.matched_topic_id
+        conv.subtopic_id = detection.matched_subtopic_id
+        conv.general_category = None
+        if detection.suggested_concept_slugs:
+            conv.detected_concept_slugs_json = json.dumps(list(detection.suggested_concept_slugs[:20]))
+        if detection.matched_subtopics:
+            for m in detection.matched_subtopics[:3]:
+                upsert_conversation_tag(
+                    db,
+                    conversation_id=conv.id,
+                    language_slug=m.language_slug or matched_lang,
+                    topic_id=m.topic_id,
+                    subtopic_id=m.subtopic_id,
+                    concept_id=m.concept_id,
+                    confidence=m.confidence_value,
+                    source="auto",
+                )
+        else:
+            upsert_conversation_tag(
+                db,
+                conversation_id=conv.id,
+                language_slug=matched_lang,
+                topic_id=conv.topic_id,
+                subtopic_id=conv.subtopic_id,
+                confidence=detection.confidence_score or 1.0,
+                source="auto",
+            )
+    else:
+        conv.general_category = detection.general_category
+        conv.language_slug = detection.language_slug if detection.language_slug in ("python", "cpp", "java") else None
+        if detection.custom_concept_labels:
+            conv.custom_concept_labels_json = json.dumps(list(detection.custom_concept_labels[:20]))
+
+
 def _persist_validated_pdf(
     db: Session,
     *,
@@ -460,6 +543,8 @@ def _persist_validated_pdf(
                 )
 
             db.add(conv)
+            db.flush()
+            _auto_tag_pdf_conversation_in_tx(db, conv=conv, title=title, chunks=chunks)
             db.flush()
         return pdf_doc, conv
     except Exception:
@@ -589,9 +674,9 @@ def get_owned_pdf_document(db: Session, *, student_id: str, pdf_id: str) -> PdfD
     return pdf_doc
 
 
-def get_pdf_linked_conversation_id(db: Session, *, student_id: str, pdf_id: str) -> str | None:
+def get_pdf_linked_conversation(db: Session, *, student_id: str, pdf_id: str) -> TopicConversation | None:
     return db.execute(
-        select(TopicConversation.id)
+        select(TopicConversation)
         .where(
             TopicConversation.student_id == student_id,
             TopicConversation.pdf_document_id == pdf_id,
@@ -601,19 +686,56 @@ def get_pdf_linked_conversation_id(db: Session, *, student_id: str, pdf_id: str)
     ).scalar_one_or_none()
 
 
+def get_pdf_linked_conversation_id(db: Session, *, student_id: str, pdf_id: str) -> str | None:
+    conv = get_pdf_linked_conversation(db, student_id=student_id, pdf_id=pdf_id)
+    return conv.id if conv is not None else None
+
+
 def list_owned_pdf_documents(
     db: Session,
     *,
     student_id: str,
     q: str | None = None,
-) -> list[tuple[PdfDocument, str | None]]:
+) -> list[tuple[PdfDocument, TopicConversation | None]]:
     stmt = select(PdfDocument).where(PdfDocument.student_id == student_id)
     if q is not None and q.strip():
         escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
+        linked_conv_match = exists(
+            select(1).where(
+                TopicConversation.student_id == student_id,
+                TopicConversation.pdf_document_id == PdfDocument.id,
+                or_(
+                    TopicConversation.general_category.ilike(pattern, escape="\\"),
+                    TopicConversation.language_slug.ilike(pattern, escape="\\"),
+                    exists(
+                        select(1).where(
+                            ConversationTag.conversation_id == TopicConversation.id,
+                            or_(
+                                exists(
+                                    select(1).where(
+                                        Topic.id == ConversationTag.topic_id,
+                                        Topic.title.ilike(pattern, escape="\\"),
+                                    )
+                                ),
+                                exists(
+                                    select(1).where(
+                                        Subtopic.id == ConversationTag.subtopic_id,
+                                        Subtopic.title.ilike(pattern, escape="\\"),
+                                    )
+                                ),
+                            ),
+                        )
+                    ),
+                ),
+            )
+        )
         stmt = stmt.where(
-            PdfDocument.title.ilike(pattern, escape="\\")
-            | PdfDocument.original_filename.ilike(pattern, escape="\\")
+            or_(
+                PdfDocument.title.ilike(pattern, escape="\\"),
+                PdfDocument.original_filename.ilike(pattern, escape="\\"),
+                linked_conv_match,
+            )
         )
     stmt = stmt.order_by(PdfDocument.created_at.desc(), PdfDocument.id.desc())
     docs = list(db.execute(stmt).scalars().all())
@@ -621,18 +743,20 @@ def list_owned_pdf_documents(
         return []
 
     doc_ids = [d.id for d in docs]
-    conv_rows = db.execute(
-        select(TopicConversation.pdf_document_id, TopicConversation.id)
-        .where(
-            TopicConversation.student_id == student_id,
-            TopicConversation.pdf_document_id.in_(doc_ids),
-        )
-        .order_by(TopicConversation.created_at.desc())
-    ).all()
-    conv_by_pdf: dict[str, str] = {}
-    for pid, cid in conv_rows:
-        if pid and pid not in conv_by_pdf:
-            conv_by_pdf[pid] = cid
+    conv_rows = list(
+        db.execute(
+            select(TopicConversation)
+            .where(
+                TopicConversation.student_id == student_id,
+                TopicConversation.pdf_document_id.in_(doc_ids),
+            )
+            .order_by(TopicConversation.created_at.desc())
+        ).scalars()
+    )
+    conv_by_pdf: dict[str, TopicConversation] = {}
+    for conv in conv_rows:
+        if conv.pdf_document_id and conv.pdf_document_id not in conv_by_pdf:
+            conv_by_pdf[conv.pdf_document_id] = conv
 
     return [(doc, conv_by_pdf.get(doc.id)) for doc in docs]
 

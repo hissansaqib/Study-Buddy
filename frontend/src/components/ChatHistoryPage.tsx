@@ -4,6 +4,7 @@ import {
   fetchCurriculumFilterOptions,
   listConversations,
   renameConversation,
+  type ChatTypeFilter,
   type ConversationResponse,
   type FilterTopicOption,
   type ProgrammingLanguage,
@@ -50,6 +51,7 @@ export function ChatHistoryPage({
 }: ChatHistoryPageProps) {
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [search, setSearch] = useState<string>("");
+  const [selectedChatType, setSelectedChatType] = useState<ChatTypeFilter>("all");
   const [selectedLang, setSelectedLang] = useState<string>("");
   const [selectedTopicSlug, setSelectedTopicSlug] = useState<string>("");
   const [selectedSubtopicSlug, setSelectedSubtopicSlug] = useState<string>("");
@@ -105,6 +107,7 @@ export function ChatHistoryPage({
 
   const filtersActive = hasActiveChatHistoryFilters({
     q: search,
+    chatType: selectedChatType,
     languageSlug: selectedLang,
     topicSlug: parsedTopicSelection.topicSlug ?? "",
     subtopicSlug: selectedSubtopicSlug,
@@ -115,6 +118,7 @@ export function ChatHistoryPage({
   const load = useCallback(
     async (
       query: string = search,
+      chatType: ChatTypeFilter = selectedChatType,
       lang: string = selectedLang,
       topicSelection: string = selectedTopicSlug,
       subtopicSlug: string = selectedSubtopicSlug,
@@ -126,6 +130,7 @@ export function ChatHistoryPage({
         const rows = await listConversations(
           {
             ...(query.trim() ? { q: query.trim() } : {}),
+            ...(chatType !== "all" ? { chat_type: chatType } : {}),
             ...(lang === "python" || lang === "cpp" || lang === "java"
               ? { language_slug: lang as ProgrammingLanguage }
               : {}),
@@ -144,18 +149,19 @@ export function ChatHistoryPage({
         setLoading(false);
       }
     },
-    [apiBase, search, selectedLang, selectedTopicSlug, selectedSubtopicSlug],
+    [apiBase, search, selectedChatType, selectedLang, selectedTopicSlug, selectedSubtopicSlug],
   );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void load(search, selectedLang, selectedTopicSlug, selectedSubtopicSlug);
+      void load(search, selectedChatType, selectedLang, selectedTopicSlug, selectedSubtopicSlug);
     }, search.trim() ? 200 : 0);
     return () => window.clearTimeout(timer);
-  }, [search, selectedLang, selectedTopicSlug, selectedSubtopicSlug, load]);
+  }, [search, selectedChatType, selectedLang, selectedTopicSlug, selectedSubtopicSlug, load]);
 
   const handleClearFilters = () => {
     setSearch("");
+    setSelectedChatType("all");
     setSelectedLang("");
     setSelectedTopicSlug("");
     setSelectedSubtopicSlug("");
@@ -226,6 +232,20 @@ export function ChatHistoryPage({
         />
 
         <div className="chat-history-filters" role="group" aria-label="Curriculum filters">
+          <label htmlFor="chat-history-type-filter" className="workspace-sr-label">
+            Filter by chat type
+          </label>
+          <select
+            id="chat-history-type-filter"
+            className="workspace-select chat-history-filter-select"
+            value={selectedChatType}
+            onChange={(e) => setSelectedChatType(e.target.value as ChatTypeFilter)}
+          >
+            <option value="all">All Chats</option>
+            <option value="tutor">AI Tutor</option>
+            <option value="pdf">PDF Chats</option>
+          </select>
+
           <label htmlFor="chat-history-lang-filter" className="workspace-sr-label">
             Filter by language
           </label>
@@ -339,7 +359,7 @@ export function ChatHistoryPage({
           title="Could Not Load Chat History"
           message={error}
           actionLabel="Retry"
-          onAction={() => void load(search, selectedLang, selectedTopicSlug, selectedSubtopicSlug)}
+          onAction={() => void load(search, selectedChatType, selectedLang, selectedTopicSlug, selectedSubtopicSlug)}
         />
       )}
 

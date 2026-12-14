@@ -631,6 +631,8 @@ export async function listLectures(
   );
 }
 
+export type ChatTypeFilter = "all" | "tutor" | "pdf";
+
 export interface ConversationListOptions {
   topic_slug?: string;
   subtopic_slug?: string;
@@ -638,6 +640,8 @@ export interface ConversationListOptions {
   general_category?: string | null;
   conceptSlug?: string | null;
   generalCategory?: string | null;
+  chat_type?: ChatTypeFilter;
+  chatType?: ChatTypeFilter;
   q?: string;
   language_slug?: ProgrammingLanguage;
   limit?: number;
@@ -659,6 +663,8 @@ export async function listConversations(
     if (conceptSlug && conceptSlug.trim()) qs.set("concept_slug", conceptSlug.trim());
     const generalCategory = optionsOrTopicSlug.generalCategory ?? optionsOrTopicSlug.general_category;
     if (generalCategory && generalCategory.trim()) qs.set("general_category", generalCategory.trim());
+    const chatType = optionsOrTopicSlug.chatType ?? optionsOrTopicSlug.chat_type;
+    if (chatType && chatType !== "all") qs.set("chat_type", chatType);
     if (optionsOrTopicSlug.q && optionsOrTopicSlug.q.trim()) qs.set("q", optionsOrTopicSlug.q.trim());
     if (optionsOrTopicSlug.language_slug) qs.set("language_slug", optionsOrTopicSlug.language_slug);
     if (typeof optionsOrTopicSlug.limit === "number") qs.set("limit", String(optionsOrTopicSlug.limit));
@@ -2841,6 +2847,9 @@ export interface PdfDocumentSummary {
   summary_status: PdfSummaryStatus;
   summary_error: string | null;
   conversation_id: string | null;
+  language_slug?: string | null;
+  general_category?: string | null;
+  tags?: ConversationTagResponse[];
   created_at: string;
   updated_at: string;
 }

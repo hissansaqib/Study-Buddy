@@ -3586,6 +3586,19 @@ select optgroup {
   max-width: 320px;
 }
 
+.pdf-library-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+
+.pdf-library-tag-pill {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+}
+
 .pdf-library-actions {
   display: flex;
   align-items: center;

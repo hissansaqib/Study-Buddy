@@ -32,20 +32,33 @@ from app.api.pdfs import (
 from app.api.temp_chat import temp_chat_reply_stream
 from app.api.tutor import (
     get_conversations,
+    post_check_prerequisites,
+    post_conversation,
     post_conversation_message,
     post_conversation_message_stream,
     remove_conversation,
 )
 from app.config import settings
 from app.db.session import create_sqlite_engine, transaction_scope
-from app.models.ai_tutor import GeneratedLecture, TopicConversation, TopicConversationSummary, TopicMessage
+from app.models.ai_tutor import (
+    ConversationTag,
+    GeneratedLecture,
+    TopicConversation,
+    TopicConversationSummary,
+    TopicMessage,
+)
 from app.models.curriculum import Concept, ProgrammingLanguage
-from app.models.learning_profile import ConceptMasteryRecord
+from app.models.learning_event import LearningEvent
+from app.models.learning_profile import ConceptMasteryRecord, SubtopicMasteryRecord
 from app.models.pdf_document import PdfChunk, PdfDocument
 from app.models.student import Student
 from app.repositories.student_repo import create_local_student
 from app.schemas.temp_chat import TempChatReplyRequest
-from app.schemas.tutor import ChatMessageCreateRequest
+from app.schemas.tutor import (
+    ChatMessageCreateRequest,
+    ConversationCreateRequest,
+    PrerequisiteCheckRequest,
+)
 from app.services.ai_admission import ai_admission
 from app.services.backup_service import create_backup
 from app.services.curriculum_seed import seed_representative_curriculum
@@ -704,6 +717,206 @@ class PdfFeatureTests(unittest.TestCase):
         command.downgrade(self.alembic_cfg, "0012_java_language_support")
         command.upgrade(self.alembic_cfg, "head")
         self.engine = create_sqlite_engine(self.paths.database_url)
+
+    def test_07_pdf_upload_auto_tagging_zero_mastery_inflation_and_tag_search(self) -> None:
+        cpp_loops_pdf = _build_pdf_bytes(
+            [
+                "C++ Loops and Iteration Guide. A C++ for loop initializes a counter, checks a condition, "
+                "and increments each pass. While loops and do-while loops repeat until a condition becomes false."
+            ]
+        )
+        sql_pdf = _build_pdf_bytes(
+            [
+                "Relational Databases and SQL Lab. Write SELECT queries using INNER JOIN, GROUP BY, "
+                "HAVING, and table normalization across a PostgreSQL schema."
+            ]
+        )
+
+        with self.Session() as db:
+            res_cpp = asyncio.run(
+                upload_pdf_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="cpp_loops.pdf", file=io.BytesIO(cpp_loops_pdf)),
+                    title="C++ Loops Guide",
+                    db=db,
+                )
+            )
+            self.assertEqual(res_cpp.language_slug, "cpp")
+            self.assertIsNone(res_cpp.general_category)
+            self.assertGreaterEqual(len(res_cpp.tags), 1)
+            self.assertEqual(res_cpp.title, "C++ Loops Guide")
+
+            # CRITICAL ANTI-INFLATION RULE: upload emits ZERO learning events or mastery records
+            self.assertEqual(db.execute(select(func.count()).select_from(LearningEvent)).scalar_one(), 0)
+            self.assertEqual(db.execute(select(func.count()).select_from(SubtopicMasteryRecord)).scalar_one(), 0)
+
+            listed = list_pdf_documents(db=db)
+            self.assertEqual(len(listed.items), 1)
+            self.assertEqual(listed.items[0].language_slug, "cpp")
+            self.assertEqual([t.id for t in listed.items[0].tags], [t.id for t in res_cpp.tags])
+
+            detail = get_pdf_document(res_cpp.id, db=db)
+            self.assertEqual(detail.language_slug, "cpp")
+            self.assertEqual(len(detail.tags), len(res_cpp.tags))
+
+            # Searching by linked tag title matches the PDF
+            tag_title = res_cpp.tags[0].subtopic_title or res_cpp.tags[0].topic_title
+            assert tag_title is not None
+            by_tag = list_pdf_documents(q=tag_title, db=db)
+            self.assertEqual([item.id for item in by_tag.items], [res_cpp.id])
+
+            # Off-curriculum SQL PDF classifies under general_category with 0% mastery
+            res_sql = asyncio.run(
+                upload_pdf_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="sql_lab.pdf", file=io.BytesIO(sql_pdf)),
+                    title="Database Joins Lab",
+                    db=db,
+                )
+            )
+            self.assertEqual(res_sql.general_category, "Databases & SQL")
+            self.assertEqual(res_sql.tags, [])
+            self.assertEqual(db.execute(select(func.count()).select_from(LearningEvent)).scalar_one(), 0)
+            self.assertEqual(db.execute(select(func.count()).select_from(SubtopicMasteryRecord)).scalar_one(), 0)
+
+    def test_08_pdf_split_chat_multi_tagging_prereq_exclusion_chat_type_filter_and_delete(self) -> None:
+        cpp_pdf_bytes = _build_pdf_bytes(
+            [
+                "C++ Iteration Notes. Covers for loop syntax and loop invariants in C++."
+            ]
+        )
+        sql_pdf_bytes = _build_pdf_bytes(
+            [
+                "SQL Queries Lab. Covers SELECT, INNER JOIN, GROUP BY, and database schema design."
+            ]
+        )
+        long_reply = (
+            "In C++, a do-while loop checks its condition after executing the loop body at least once, "
+            "whereas a range-based for loop iterates cleanly over containers like std::vector [Page 1]."
+        )
+        self.assertGreaterEqual(len(long_reply), 120)
+        provider = _FakePdfLLMProvider(reply_chunks=[long_reply])
+
+        with self.Session() as db:
+            pdf_cpp = asyncio.run(
+                upload_pdf_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="cpp_iter.pdf", file=io.BytesIO(cpp_pdf_bytes)),
+                    title="C++ Iteration Notes",
+                    db=db,
+                )
+            )
+            pdf_sql = asyncio.run(
+                upload_pdf_document(
+                    background_tasks=BackgroundTasks(),
+                    file=UploadFile(filename="sql_queries.pdf", file=io.BytesIO(sql_pdf_bytes)),
+                    title="SQL Queries Lab",
+                    db=db,
+                )
+            )
+            tutor_conv = post_conversation(
+                ConversationCreateRequest(prompt="teach me loops in C++"),
+                db=db,
+            )
+
+            assert pdf_cpp.conversation_id is not None
+            assert pdf_sql.conversation_id is not None
+
+            # Prerequisite popup is strictly excluded on PDF-linked conversations
+            prereq = post_check_prerequisites(
+                PrerequisiteCheckRequest(
+                    message="teach data structures in cpp",
+                    language_slug="cpp",
+                    conversation_id=pdf_cpp.conversation_id,
+                ),
+                db=db,
+            )
+            self.assertFalse(prereq.should_prompt)
+
+            # Substantive PDF chat turn appends newly discussed subtopic without renaming PDF chat
+            events = _collect_sse_events(
+                post_conversation_message_stream(
+                    pdf_cpp.conversation_id,
+                    ChatMessageCreateRequest(content="Explain do-while loop vs range-based for loop in C++"),
+                    db=db,
+                    provider=provider,  # type: ignore[arg-type]
+                )
+            )
+            self.assertEqual(events[-1]["type"], "done")
+
+            conv_row = db.get(TopicConversation, pdf_cpp.conversation_id)
+            assert conv_row is not None
+            self.assertEqual(conv_row.title, "C++ Iteration Notes")
+            self.assertEqual(conv_row.custom_topic_title, "C++ Iteration Notes")
+
+            cpp_detail = get_pdf_document(pdf_cpp.id, db=db)
+            tag_sub_slugs = {t.subtopic_slug for t in cpp_detail.tags if t.subtopic_slug}
+            self.assertIn("cpp-do-while-loops", tag_sub_slugs)
+
+            # Mastery updated for matched curriculum subtopics (10% theory)
+            mastery_recs = list(
+                db.execute(
+                    select(SubtopicMasteryRecord).where(SubtopicMasteryRecord.student_id == self.student_id)
+                ).scalars()
+            )
+            self.assertGreaterEqual(len(mastery_recs), 1)
+            self.assertTrue(all(r.theory_score == 10.0 for r in mastery_recs))
+
+            # Off-curriculum SQL PDF chat emits ZERO mastery events
+            before_events = db.execute(select(func.count()).select_from(LearningEvent)).scalar_one()
+            _collect_sse_events(
+                post_conversation_message_stream(
+                    pdf_sql.conversation_id,
+                    ChatMessageCreateRequest(content="Explain SQL INNER JOIN and GROUP BY on page 1"),
+                    db=db,
+                    provider=provider,  # type: ignore[arg-type]
+                )
+            )
+            after_events = db.execute(select(func.count()).select_from(LearningEvent)).scalar_one()
+            self.assertEqual(before_events, after_events)
+
+            # Chat Type filter composes cleanly with language/subtopic/concept/general_category
+            all_convs = get_conversations(chat_type="all", db=db)
+            self.assertEqual(len(all_convs), 3)
+
+            pdf_convs = get_conversations(chat_type="pdf", db=db)
+            self.assertEqual({c.id for c in pdf_convs}, {pdf_cpp.conversation_id, pdf_sql.conversation_id})
+
+            tutor_convs = get_conversations(chat_type="tutor", db=db)
+            self.assertEqual([c.id for c in tutor_convs], [tutor_conv.id])
+
+            by_sub = get_conversations(
+                chat_type="pdf",
+                language_slug="cpp",
+                subtopic_slug="cpp-do-while-loops",
+                db=db,
+            )
+            self.assertEqual([c.id for c in by_sub], [pdf_cpp.conversation_id])
+
+            by_concept = get_conversations(
+                chat_type="pdf",
+                concept_slug="concept-loops-and-iteration",
+                db=db,
+            )
+            self.assertEqual([c.id for c in by_concept], [pdf_cpp.conversation_id])
+
+            by_cat = get_conversations(
+                chat_type="pdf",
+                general_category="Databases & SQL",
+                db=db,
+            )
+            self.assertEqual([c.id for c in by_cat], [pdf_sql.conversation_id])
+
+            # Deleting PDF cleanly removes conversation_tags, conversation, and file
+            remove_pdf_document(pdf_cpp.id, db=db)
+            remaining_tags = db.execute(
+                select(func.count())
+                .select_from(ConversationTag)
+                .where(ConversationTag.conversation_id == pdf_cpp.conversation_id)
+            ).scalar_one()
+            self.assertEqual(remaining_tags, 0)
+            self.assertIsNone(db.get(TopicConversation, pdf_cpp.conversation_id))
+            self.assertFalse((self.paths.pdfs_dir / f"{pdf_cpp.id}.pdf").exists())
 
 
 if __name__ == "__main__":

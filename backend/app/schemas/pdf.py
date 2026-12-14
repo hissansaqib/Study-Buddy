@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.tutor import ConversationTagResponse
 
 
 SummaryStatus = Literal["pending", "processing", "ready", "failed", "interrupted"]
@@ -29,8 +31,15 @@ class PdfDocumentResponse(BaseModel):
     summary_status: SummaryStatus
     summary_error: str | None = None
     conversation_id: str | None = None
+    language_slug: str | None = None
+    general_category: str | None = None
+    tags: list[ConversationTagResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
+
+
+PdfDocumentSummary = PdfDocumentResponse
+PdfDocumentDetail = PdfDocumentResponse
 
 
 class PdfListResponse(BaseModel):

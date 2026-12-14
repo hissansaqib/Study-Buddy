@@ -1,4 +1,5 @@
 import type { PdfDocumentSummary, PdfSummaryStatus } from "./api/client.ts";
+import { formatHistoryLanguageLabel } from "./chatHistoryHelpers.ts";
 
 export const DEFAULT_PDF_MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const NARROW_PDF_SPLIT_BREAKPOINT = 900;
@@ -120,4 +121,47 @@ export function getConversationOpenTarget(conv: {
     return { kind: "pdf", pdfId: conv.pdf_document_id, mode: "split" };
   }
   return { kind: "tutor", conversationId: conv.id };
+}
+
+export interface PdfTagPill {
+  label: string;
+  kind: "language" | "topic" | "subtopic" | "category";
+}
+
+export function buildPdfLibraryTagPills(
+  doc: Pick<PdfDocumentSummary, "language_slug" | "general_category" | "tags">,
+): PdfTagPill[] {
+  const pills: PdfTagPill[] = [];
+  const seen = new Set<string>();
+  const addPill = (label: string | null | undefined, kind: PdfTagPill["kind"]) => {
+    const trimmed = label?.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      pills.push({ label: trimmed, kind });
+    }
+  };
+
+  addPill(formatHistoryLanguageLabel(doc.language_slug ?? null), "language");
+
+  let tagCount = 0;
+  for (const tag of doc.tags ?? []) {
+    if (tagCount >= 3) break;
+    if (tag.subtopic_title?.trim()) {
+      const before = pills.length;
+      addPill(tag.subtopic_title, "subtopic");
+      if (pills.length > before) tagCount += 1;
+    } else if (tag.topic_title?.trim()) {
+      const before = pills.length;
+      addPill(tag.topic_title, "topic");
+      if (pills.length > before) tagCount += 1;
+    }
+  }
+
+  if (tagCount === 0 && doc.general_category?.trim()) {
+    addPill(doc.general_category, "category");
+  }
+
+  return pills;
 }

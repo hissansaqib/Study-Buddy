@@ -1,4 +1,5 @@
 import type {
+  ChatTypeFilter,
   ConversationResponse,
   FilterSubtopicOption,
   FilterTopicOption,
@@ -6,6 +7,7 @@ import type {
 
 export interface ChatHistoryFilterState {
   q: string;
+  chatType?: ChatTypeFilter;
   languageSlug: string;
   topicSlug: string;
   subtopicSlug: string;
@@ -66,6 +68,7 @@ export function filterSubtopicsForTopic(
 export function hasActiveChatHistoryFilters(filters: ChatHistoryFilterState): boolean {
   return Boolean(
     filters.q.trim() ||
+      (filters.chatType && filters.chatType !== "all") ||
       filters.languageSlug ||
       filters.topicSlug ||
       filters.subtopicSlug ||

@@ -5292,3 +5292,144 @@ test("Continue generating: SSE done_reason/truncated parsing, streamContinueTuto
   assert.equal(contMeta?.done_reason, "stop");
 });
 
+test("Chat History chat_type filter, PDF+tag pills, and PDF library tag pills", async () => {
+  const { listConversations } = await import("./api/client.ts");
+  const { buildConversationCurriculumPills, hasActiveChatHistoryFilters } = await import(
+    "./chatHistoryHelpers.ts"
+  );
+  const { buildPdfLibraryTagPills } = await import("./pdfHelpers.ts");
+
+  assert.equal(
+    hasActiveChatHistoryFilters({
+      q: "",
+      chatType: "all",
+      languageSlug: "",
+      topicSlug: "",
+      subtopicSlug: "",
+    }),
+    false,
+  );
+  assert.equal(
+    hasActiveChatHistoryFilters({
+      q: "",
+      chatType: "pdf",
+      languageSlug: "",
+      topicSlug: "",
+      subtopicSlug: "",
+    }),
+    true,
+  );
+
+  let requestedUrl = "";
+  const mockFetch = (async (url: string | URL | Request) => {
+    requestedUrl = String(url);
+    return new Response(JSON.stringify([]), { status: 200 });
+  }) as typeof fetch;
+
+  await listConversations(
+    { chat_type: "pdf", language_slug: "cpp", conceptSlug: "concept-loops-and-iteration", limit: 100 },
+    "http://127.0.0.1:8000",
+    mockFetch,
+  );
+  assert.equal(
+    requestedUrl,
+    "http://127.0.0.1:8000/api/tutor/conversations?concept_slug=concept-loops-and-iteration&chat_type=pdf&language_slug=cpp&limit=100",
+  );
+
+  await listConversations({ chat_type: "all", limit: 50 }, "http://127.0.0.1:8000", mockFetch);
+  assert.equal(requestedUrl, "http://127.0.0.1:8000/api/tutor/conversations?limit=50");
+
+  const pdfConvPills = buildConversationCurriculumPills({
+    id: "conv-pdf-1",
+    topic_id: "t-cpp-loops",
+    topic_slug: "cpp-loops",
+    topic_title: "Loops & Iteration (C++)",
+    subtopic_id: "s-for",
+    subtopic_slug: "cpp-for-loops",
+    subtopic_title: "For Loops",
+    pdf_document_id: "pdf-1",
+    language_slug: "cpp",
+    tags: [
+      {
+        id: "tag-pdf-1",
+        language_slug: "cpp",
+        topic_id: "t-cpp-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops & Iteration (C++)",
+        subtopic_id: "s-do-while",
+        subtopic_slug: "cpp-do-while-loops",
+        subtopic_title: "Do-While Loops",
+        concept_id: null,
+        concept_slug: "concept-loops-and-iteration",
+        confidence: 0.9,
+        source: "auto",
+      },
+    ],
+    title: "C++ Loops Guide",
+    created_at: "2026-12-14T00:00:00Z",
+    updated_at: "2026-12-14T00:00:00Z",
+  });
+  assert.deepEqual(pdfConvPills, ["C++20", "Loops & Iteration (C++)", "For Loops", "Do-While Loops"]);
+
+  const pdfCardPills = buildPdfLibraryTagPills({
+    language_slug: "cpp",
+    general_category: null,
+    tags: [
+      {
+        id: "t1",
+        language_slug: "cpp",
+        topic_id: "t-cpp-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops & Iteration (C++)",
+        subtopic_id: "s-for",
+        subtopic_slug: "cpp-for-loops",
+        subtopic_title: "For Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.95,
+        source: "auto",
+      },
+      {
+        id: "t2",
+        language_slug: "cpp",
+        topic_id: "t-cpp-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops & Iteration (C++)",
+        subtopic_id: "s-for",
+        subtopic_slug: "cpp-for-loops",
+        subtopic_title: "For Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.85,
+        source: "auto",
+      },
+      {
+        id: "t3",
+        language_slug: "cpp",
+        topic_id: "t-cpp-loops",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops & Iteration (C++)",
+        subtopic_id: "s-while",
+        subtopic_slug: "cpp-while-loops",
+        subtopic_title: "While Loops",
+        concept_id: null,
+        concept_slug: null,
+        confidence: 0.8,
+        source: "auto",
+      },
+    ],
+  });
+  assert.deepEqual(pdfCardPills, [
+    { label: "C++20", kind: "language" },
+    { label: "For Loops", kind: "subtopic" },
+    { label: "While Loops", kind: "subtopic" },
+  ]);
+
+  const offCurriculumPills = buildPdfLibraryTagPills({
+    language_slug: null,
+    general_category: "Databases & SQL",
+    tags: [],
+  });
+  assert.deepEqual(offCurriculumPills, [{ label: "Databases & SQL", kind: "category" }]);
+});
+

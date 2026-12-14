@@ -1706,3 +1706,27 @@ Chronological, append-only record of implementation tasks.
 ### Verification
 - **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 281 tests in 538.239s — OK (skipped=1)` (`280` passed, `1` skipped Windows symlink privilege check), including new tests in `test_llm_provider.py` and `test_chat_streaming.py`.
 - **Frontend Suite & Build (`frontend/`)**: `npm test` (`69/69` passing in `shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `365` modules, `10.28s`) passed cleanly.
+
+---
+
+## PDF Auto-Tagging, Split-Screen Multi-Tagging, PDF Library Tag Pills & Chat History `chat_type` Filter (2026-12-14)
+
+### Summary of Changes
+- **Deterministic Auto-Tagging on PDF Upload (`backend/app/services/pdf_service.py`)**:
+  - Added `_build_pdf_classification_sample()` (`pdf.title` + first ~2,500 chars of extracted chunks) and `_auto_tag_pdf_conversation_in_tx()` inside `_persist_validated_pdf()`, running deterministic `detect_curriculum_matches()` with zero LLM calls and **zero** `tutor.subtopic.studied` `LearningEvent`s (no upload mastery inflation), while preserving `title` and `custom_topic_title`.
+  - Populates `conversation_tags` (`source="auto"`, up to 3 tags) + primary `language_slug`/`topic_id`/`subtopic_id`, or `general_category` when off-curriculum.
+- **PDF Split-Screen Multi-Tagging (`backend/app/api/tutor.py`)**:
+  - Updated `_run_silent_background_detection()` and `post_conversation_message_stream()` so substantive PDF chat turns (`>= 12` user chars, `>= 120` assistant chars) merge newly discussed subtopics (max 2/turn) into `conversation_tags` or set `general_category` if still untagged, emit idempotent `tutor.subtopic.studied` events ONLY for strongly matched curriculum subtopics (still subject to `30%` theory cap), never overwrite `custom_topic_title`/`title`, and preserve Prerequisite Popup exclusion (`pdf_document_id IS NOT NULL`).
+- **Chat Type Filter & PDF Library Tag Exposure (`backend/app/services/tutor_persistence.py`, `backend/app/api/tutor.py`, `backend/app/schemas/pdf.py`, `backend/app/api/pdfs.py`)**:
+  - Extracted shared `hydrate_tag_responses()` in `tutor_persistence.py` and added `chat_type: Literal["all", "tutor", "pdf"] = "all"` to `GET /api/tutor/conversations` composing cleanly with `language_slug`, `topic_slug`, `subtopic_slug`, `concept_slug`, `general_category`, and `q`.
+  - Extended `PdfDocumentResponse` (`PdfDocumentSummary` / `PdfDocumentDetail`) and `GET /api/pdfs` / `GET /api/pdfs/{id}` with `language_slug`, `general_category`, and `tags`, and extended `GET /api/pdfs?q=...` to match linked tag titles, `general_category`, and `language_slug`.
+- **Frontend UI (`frontend/src/api/client.ts`, `chatHistoryHelpers.ts`, `pdfHelpers.ts`, `ChatHistoryPage.tsx`, `PdfWorkspacePage.tsx`, `index.css`)**:
+  - Added `chat_type` query param support to `listConversations()`, `Type` selector (`All Chats` / `AI Tutor` / `PDF Chats`) in `ChatHistoryPage.tsx` (included in `Clear` reset), `buildPdfLibraryTagPills()` in `pdfHelpers.ts`, and compact `.pdf-library-tags` pills on PDF Library cards in `PdfWorkspacePage.tsx`.
+
+### Verification
+- **Backend Tests (`backend/`)**:
+  - `python -m unittest tests.test_pdf_feature -v`: `8/8` passing (including new `test_07_pdf_upload_auto_tagging_zero_mastery_inflation_and_tag_search` and `test_08_pdf_split_chat_multi_tagging_prereq_exclusion_chat_type_filter_and_delete`).
+  - `python -m unittest discover -s tests -v`: `Ran 283 tests in 580.451s` (`281` passed, `1` skipped Windows symlink privilege check, `1` transient same-millisecond UUID tie-breaker flake in `test_tutor_persistence.test_02_conversations_messages_summaries_lectures_and_ownership`, which passed `2/2` on immediate re-run in `9.711s`).
+- **Frontend Suite & Build (`frontend/`)**:
+  - `npm test`: `70/70` passing in `frontend/src/shell.test.ts`.
+  - `npm run build`: `tsc -b && vite build` passed cleanly (`365` modules, `12.00s`).

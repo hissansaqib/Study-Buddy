@@ -27,6 +27,7 @@ import {
   type PdfQuotaSummary,
 } from "../api/client.ts";
 import {
+  buildPdfLibraryTagPills,
   computePdfQuotaPercent,
   DEFAULT_PDF_MAX_FILE_BYTES,
   formatPdfBytes,
@@ -786,7 +787,7 @@ export function PdfWorkspacePage({
             name="pdf_search"
             type="search"
             className="chat-history-search"
-            placeholder="Search PDFs by title or filename..."
+            placeholder="Search PDFs by title, filename, or topic tag..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -823,6 +824,7 @@ export function PdfWorkspacePage({
             <ul className="pdf-library-list">
               {items.map((doc) => {
                 const badge = getPdfSummaryStatusBadge(doc.summary_status);
+                const tagPills = buildPdfLibraryTagPills(doc);
                 const isConfirmingDelete = confirmDeleteId === doc.id;
                 const isDeleting = deletingId === doc.id;
                 const isRetrying = retryingId === doc.id;
@@ -857,6 +859,18 @@ export function PdfWorkspacePage({
                             </>
                           )}
                         </div>
+                        {tagPills.length > 0 && (
+                          <div className="pdf-library-tags" aria-label="Document topics">
+                            {tagPills.map((pill, idx) => (
+                              <span
+                                key={`${doc.id}-tag-${idx}`}
+                                className={`badge pdf-library-tag-pill${pill.kind === "subtopic" ? " badge--subtopic" : ""}`}
+                              >
+                                {pill.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {doc.summary_error && badge.canRetry && (
                           <div className="tutor-inline-error">{doc.summary_error}</div>
                         )}

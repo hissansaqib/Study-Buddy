@@ -15,6 +15,7 @@ from app.models.assessment import AssessmentSession
 from app.models.curriculum import Concept, Subtopic, Topic, TopicConcept
 from app.models.student import Student, utc_now
 from app.schemas.ai import AIProvenance
+from app.schemas.tutor import ConversationTagResponse
 
 VALID_LANGUAGE_SLUGS = ("python", "cpp", "java")
 MAX_TITLE_LENGTH = 200
@@ -239,6 +240,51 @@ def list_tags_for_conversations(db: Session, conversation_ids: list[str]) -> dic
     return grouped
 
 
+def hydrate_tag_responses(db: Session, tags: list[ConversationTag]) -> list[ConversationTagResponse]:
+    if not tags:
+        return []
+    t_ids = {t.topic_id for t in tags if t.topic_id}
+    s_ids = {t.subtopic_id for t in tags if t.subtopic_id}
+    c_ids = {t.concept_id for t in tags if t.concept_id}
+    topic_map = (
+        {r.id: r for r in db.execute(select(Topic).where(Topic.id.in_(list(t_ids)))).scalars()}
+        if t_ids
+        else {}
+    )
+    sub_map = (
+        {r.id: r for r in db.execute(select(Subtopic).where(Subtopic.id.in_(list(s_ids)))).scalars()}
+        if s_ids
+        else {}
+    )
+    concept_map = (
+        {r.id: r for r in db.execute(select(Concept).where(Concept.id.in_(list(c_ids)))).scalars()}
+        if c_ids
+        else {}
+    )
+    out: list[ConversationTagResponse] = []
+    for tag in tags:
+        t_row = topic_map.get(tag.topic_id) if tag.topic_id else None
+        s_row = sub_map.get(tag.subtopic_id) if tag.subtopic_id else None
+        c_row = concept_map.get(tag.concept_id) if tag.concept_id else None
+        out.append(
+            ConversationTagResponse(
+                id=tag.id,
+                language_slug=tag.language_slug,
+                topic_id=tag.topic_id,
+                topic_slug=t_row.slug if t_row else None,
+                topic_title=t_row.title if t_row else None,
+                subtopic_id=tag.subtopic_id,
+                subtopic_slug=s_row.slug if s_row else None,
+                subtopic_title=s_row.title if s_row else None,
+                concept_id=tag.concept_id,
+                concept_slug=c_row.slug if c_row else None,
+                confidence=float(tag.confidence),
+                source=tag.source,
+            )
+        )
+    return out
+
+
 def get_conversation(db: Session, *, student_id: str, conversation_id: str) -> TopicConversation:
     conv = db.execute(
         select(TopicConversation).where(
@@ -292,11 +338,18 @@ def list_conversations(
     language_slug: str | None = None,
     concept_id: str | None = None,
     general_category: str | None = None,
+    chat_type: str = "all",
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[TopicConversation]:
+    if chat_type not in ("all", "tutor", "pdf"):
+        raise TutorValidationError("chat_type must be 'all', 'tutor', or 'pdf'.")
     stmt = select(TopicConversation).where(TopicConversation.student_id == student_id)
+    if chat_type == "pdf":
+        stmt = stmt.where(TopicConversation.pdf_document_id.is_not(None))
+    elif chat_type == "tutor":
+        stmt = stmt.where(TopicConversation.pdf_document_id.is_(None))
     if topic_id is not None:
         stmt = stmt.where(
             or_(
