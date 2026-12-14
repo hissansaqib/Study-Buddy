@@ -1,10 +1,12 @@
+import asyncio
 import json
 import logging
 import socket
+import threading
 import urllib.error
 import urllib.request
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Iterator, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Literal, Protocol
 
 from app.config import settings
@@ -66,7 +68,11 @@ class LLMChatRequest:
     timeout_seconds: float | None = None
     num_ctx: int | None = None
     temperature: float = 0.4
+    max_tokens: int | None = None
+    repeat_penalty: float | None = None
+    stop: Sequence[str] | None = None
     cancel_check: Callable[[], bool] | None = None
+    register_abort: Callable[[Callable[[], None]], None] | None = None
     response_format: Literal["json"] | dict[str, Any] | None = None
 
 
@@ -268,14 +274,38 @@ class OllamaProvider:
 
         model = request.model or self.default_model
         num_ctx = request.num_ctx if request.num_ctx is not None else self.default_num_ctx
+        options: dict[str, object] = {
+            "num_ctx": num_ctx,
+            "temperature": request.temperature,
+        }
+        if stream:
+            effective_max_tokens = (
+                request.max_tokens if request.max_tokens is not None else settings.ai_max_output_tokens
+            )
+            options["num_predict"] = effective_max_tokens
+            options["repeat_penalty"] = (
+                request.repeat_penalty if request.repeat_penalty is not None else 1.1
+            )
+            effective_timeout = (
+                request.timeout_seconds
+                if request.timeout_seconds is not None
+                else min(timeout, settings.ollama_stream_read_timeout_seconds)
+            )
+        else:
+            if request.max_tokens is not None:
+                options["num_predict"] = request.max_tokens
+            if request.repeat_penalty is not None:
+                options["repeat_penalty"] = request.repeat_penalty
+            effective_timeout = timeout
+
+        if request.stop:
+            options["stop"] = list(request.stop)
+
         payload: dict[str, object] = {
             "model": model,
             "messages": [{"role": m.role, "content": m.content} for m in request.messages],
             "stream": stream,
-            "options": {
-                "num_ctx": num_ctx,
-                "temperature": request.temperature,
-            },
+            "options": options,
         }
         if request.response_format == "json" or isinstance(request.response_format, dict):
             payload["format"] = request.response_format
@@ -285,7 +315,7 @@ class OllamaProvider:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        return req, model, timeout
+        return req, model, effective_timeout
 
     def _map_http_error(self, exc: Exception, model: str) -> LLMProviderError:
         if isinstance(exc, urllib.error.HTTPError):
@@ -341,24 +371,199 @@ class OllamaProvider:
 
     def chat_stream(self, request: LLMChatRequest) -> Iterator[str]:
         req, model, timeout = self._build_chat_request(request, stream=True)
+        close_fn: Callable[[], None] | None = None
         try:
             with self._urlopen(req, timeout=timeout) as resp:
-                for raw_line in resp:
-                    if request.cancel_check is not None and request.cancel_check():
-                        raise LLMCancelledError("Local AI request was cancelled.")
-                    line = raw_line.decode("utf-8").strip() if isinstance(raw_line, (bytes, bytearray)) else str(raw_line).strip()
-                    if not line:
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except Exception as exc:
-                        raise LLMMalformedResponseError("Local LLM stream returned invalid JSON.") from exc
-                    if not isinstance(chunk, dict):
-                        raise LLMMalformedResponseError("Local LLM stream chunk must be a JSON object.")
-                    msg = chunk.get("message")
-                    if isinstance(msg, dict) and isinstance(msg.get("content"), str) and msg["content"]:
-                        yield msg["content"]
-                    if chunk.get("done") is True:
-                        break
-        except (urllib.error.HTTPError, TimeoutError, socket.timeout, urllib.error.URLError) as exc:
-            raise self._map_http_error(exc, model) from exc
+                candidate_close = getattr(resp, "close", None)
+                if callable(candidate_close):
+                    close_fn = candidate_close
+                    if request.register_abort is not None:
+                        request.register_abort(close_fn)
+                try:
+                    for raw_line in resp:
+                        if request.cancel_check is not None and request.cancel_check():
+                            raise LLMCancelledError("Local AI request was cancelled.")
+                        line = (
+                            raw_line.decode("utf-8").strip()
+                            if isinstance(raw_line, (bytes, bytearray))
+                            else str(raw_line).strip()
+                        )
+                        if not line:
+                            continue
+                        try:
+                            chunk = json.loads(line)
+                        except Exception as exc:
+                            raise LLMMalformedResponseError("Local LLM stream returned invalid JSON.") from exc
+                        if not isinstance(chunk, dict):
+                            raise LLMMalformedResponseError("Local LLM stream chunk must be a JSON object.")
+                        msg = chunk.get("message")
+                        if isinstance(msg, dict) and isinstance(msg.get("content"), str) and msg["content"]:
+                            yield msg["content"]
+                        if chunk.get("done") is True:
+                            break
+                finally:
+                    if close_fn is not None:
+                        try:
+                            close_fn()
+                        except Exception:
+                            pass
+        except (urllib.error.HTTPError, TimeoutError, socket.timeout, urllib.error.URLError, OSError, ValueError) as exc:
+            if request.cancel_check is not None and request.cancel_check():
+                raise LLMCancelledError("Local AI request was cancelled.") from exc
+            if isinstance(exc, (urllib.error.HTTPError, TimeoutError, socket.timeout, urllib.error.URLError)):
+                raise self._map_http_error(exc, model) from exc
+            raise LLMConnectionError("Local LLM runtime stream closed unexpectedly.") from exc
+
+
+class StreamOutputGuard:
+    """Lightweight repetition and runaway-output guardrail for streamed AI responses."""
+
+    def __init__(
+        self,
+        *,
+        max_chars: int | None = None,
+        max_consecutive_blank_lines: int = 8,
+        max_repeated_lines: int = 6,
+    ) -> None:
+        self.max_chars = max_chars if max_chars is not None else max(6000, settings.ai_max_output_tokens * 8)
+        self.max_consecutive_blank_lines = max_consecutive_blank_lines
+        self.max_repeated_lines = max_repeated_lines
+        self._total_chars = 0
+        self._line_buf = ""
+        self._tail_buf = ""
+        self._blank_lines = 0
+        self._last_nonempty_line = ""
+        self._repeated_line_count = 0
+
+    def feed(self, token: str) -> tuple[str, bool]:
+        if not token:
+            return "", False
+
+        remaining = self.max_chars - self._total_chars
+        if remaining <= 0:
+            return "", True
+
+        emit = token[:remaining]
+        truncated = len(emit) < len(token)
+        self._total_chars += len(emit)
+
+        self._tail_buf = (self._tail_buf + emit)[-900:]
+        self._line_buf += emit
+        while "\n" in self._line_buf:
+            completed_line, self._line_buf = self._line_buf.split("\n", 1)
+            stripped = completed_line.strip()
+            if not stripped:
+                self._blank_lines += 1
+                if self._blank_lines >= self.max_consecutive_blank_lines:
+                    return emit, True
+            else:
+                self._blank_lines = 0
+                if stripped == self._last_nonempty_line:
+                    self._repeated_line_count += 1
+                    if self._repeated_line_count >= self.max_repeated_lines:
+                        return emit, True
+                else:
+                    self._last_nonempty_line = stripped
+                    self._repeated_line_count = 1
+
+        # Detect degenerate repeated multi-char blocks (>=40 chars repeated 3x at the tail)
+        tail_len = len(self._tail_buf)
+        if tail_len >= 120:
+            max_block = min(240, tail_len // 3)
+            for size in range(40, max_block + 1):
+                block = self._tail_buf[-size:]
+                if block.strip() and self._tail_buf.endswith(block * 3):
+                    return emit, True
+
+        return emit, truncated or (self._total_chars >= self.max_chars)
+
+
+async def iter_chat_stream_with_disconnect(
+    provider: LLMProvider,
+    request: LLMChatRequest,
+    http_request: Any | None = None,
+    *,
+    poll_interval: float = 0.25,
+) -> AsyncIterator[str]:
+    """Bridge synchronous provider.chat_stream() into async SSE with disconnect abort."""
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+    cancel_event = threading.Event()
+    abort_lock = threading.Lock()
+    abort_callbacks: list[Callable[[], None]] = []
+
+    orig_cancel = request.cancel_check
+    orig_register = request.register_abort
+
+    def _is_cancelled() -> bool:
+        return cancel_event.is_set() or (orig_cancel() if orig_cancel is not None else False)
+
+    def _register_abort(fn: Callable[[], None]) -> None:
+        with abort_lock:
+            abort_callbacks.append(fn)
+            already_cancelled = cancel_event.is_set()
+        if orig_register is not None:
+            orig_register(fn)
+        if already_cancelled:
+            try:
+                fn()
+            except Exception:
+                pass
+
+    def _trigger_abort() -> None:
+        cancel_event.set()
+        with abort_lock:
+            callbacks = list(abort_callbacks)
+        for fn in callbacks:
+            try:
+                fn()
+            except Exception:
+                pass
+
+    bridged_request = replace(request, cancel_check=_is_cancelled, register_abort=_register_abort)
+
+    def _worker() -> None:
+        stream_iter: Iterator[str] | None = None
+        try:
+            stream_iter = provider.chat_stream(bridged_request)
+            for tok in stream_iter:
+                if cancel_event.is_set():
+                    break
+                loop.call_soon_threadsafe(queue.put_nowait, ("token", tok))
+            if not cancel_event.is_set():
+                loop.call_soon_threadsafe(queue.put_nowait, ("done", None))
+        except BaseException as exc:
+            if not cancel_event.is_set():
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+        finally:
+            close_iter = getattr(stream_iter, "close", None)
+            if callable(close_iter):
+                try:
+                    close_iter()
+                except Exception:
+                    pass
+
+    thread = threading.Thread(target=_worker, name="ollama-chat-stream", daemon=True)
+    thread.start()
+
+    try:
+        while True:
+            if http_request is not None and await http_request.is_disconnected():
+                _trigger_abort()
+                return
+            try:
+                kind, payload = await asyncio.wait_for(queue.get(), timeout=poll_interval)
+            except asyncio.TimeoutError:
+                continue
+
+            if kind == "token":
+                if http_request is not None and await http_request.is_disconnected():
+                    _trigger_abort()
+                    return
+                yield str(payload)
+            elif kind == "done":
+                return
+            elif kind == "error":
+                raise payload
+    finally:
+        _trigger_abort()

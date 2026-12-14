@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import json
 import re
 from typing import Annotated, Literal
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -76,6 +76,8 @@ from app.services.llm_provider import (
     LLMProvider,
     LLMProviderError,
     LLMTimeoutError,
+    StreamOutputGuard,
+    iter_chat_stream_with_disconnect,
 )
 from app.services.pdf_service import (
     PDF_EXCERPTS_MAX_CHARS,
@@ -1044,6 +1046,7 @@ def _map_stream_error(exc: Exception) -> tuple[str, str]:
 def post_conversation_message_stream(
     conversation_id: str,
     payload: ChatMessageCreateRequest,
+    request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> StreamingResponse:
@@ -1189,7 +1192,11 @@ def post_conversation_message_stream(
             num_ctx=settings.ollama_num_ctx,
         )
 
-        chat_req = LLMChatRequest(messages=chat_messages, num_ctx=settings.ollama_num_ctx)
+        chat_req = LLMChatRequest(
+            messages=chat_messages,
+            num_ctx=settings.ollama_num_ctx,
+            max_tokens=settings.ai_max_output_tokens,
+        )
         topic_slug_for_prov = topic.slug if topic else None
         conv_id = conv.id
     except BaseException:
@@ -1198,10 +1205,24 @@ def post_conversation_message_stream(
 
     async def event_stream():
         chunks: list[str] = []
+        guard = StreamOutputGuard(max_chars=max(6000, settings.ai_max_output_tokens * 8))
         try:
-            for token in provider.chat_stream(chat_req):
-                chunks.append(token)
-                yield _sse_event({"type": "token", "text": token})
+            async for token in iter_chat_stream_with_disconnect(provider, chat_req, request):
+                safe_token, should_stop = guard.feed(token)
+                if safe_token:
+                    chunks.append(safe_token)
+                    yield _sse_event({"type": "token", "text": safe_token})
+                if should_stop:
+                    break
+
+            if request is not None and await request.is_disconnected():
+                log_ai_event(
+                    event="ai.tutor_stream_cancelled",
+                    status_code="cancelled",
+                    template_id=tmpl.template_id,
+                    template_version=tmpl.version,
+                )
+                return
 
             full_text = "".join(chunks).strip()
             if not full_text:

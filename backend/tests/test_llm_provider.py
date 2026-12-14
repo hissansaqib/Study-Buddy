@@ -283,7 +283,105 @@ class OllamaProviderTests(unittest.TestCase):
         self.assertEqual(tokens, ["Hello ", "world"])
         self.assertEqual(captured["stream_payload"]["stream"], True)
         self.assertEqual(captured["stream_payload"]["options"]["num_ctx"], 4096)
+        self.assertEqual(captured["stream_payload"]["options"]["num_predict"], 1024)
+        self.assertEqual(captured["stream_payload"]["options"]["repeat_penalty"], 1.1)
         self.assertTrue(stream_holder[0].closed)
+
+        # Streaming breaks immediately on done: true without reading trailing lines, and uses explicit max_tokens + stream timeout
+        stream_timeouts: list[float | None] = []
+        trailing_sentinel = [False]
+
+        class _DoneBreakResponse:
+            def __init__(self) -> None:
+                self._idx = 0
+                self.closed = False
+                self._lines = [
+                    json.dumps({"message": {"role": "assistant", "content": "Part 1"}, "done": False}).encode("utf-8") + b"\n",
+                    json.dumps({"message": {"role": "assistant", "content": ""}, "done": True}).encode("utf-8") + b"\n",
+                    json.dumps({"message": {"role": "assistant", "content": "SHOULD_NOT_READ"}, "done": False}).encode("utf-8") + b"\n",
+                ]
+
+            def __iter__(self):
+                return self
+
+            def __next__(self) -> bytes:
+                if self._idx >= len(self._lines):
+                    raise StopIteration
+                if self._idx == 2:
+                    trailing_sentinel[0] = True
+                line = self._lines[self._idx]
+                self._idx += 1
+                return line
+
+            def close(self) -> None:
+                self.closed = True
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> None:
+                self.closed = True
+
+        done_holder: list[_DoneBreakResponse] = []
+
+        def fake_done_urlopen(req, timeout=None):
+            stream_timeouts.append(timeout)
+            captured["override_payload"] = json.loads(req.data.decode("utf-8"))
+            r = _DoneBreakResponse()
+            done_holder.append(r)
+            return r
+
+        aborts: list[object] = []
+        done_tokens = list(
+            OllamaProvider(urlopen_fn=fake_done_urlopen, timeout_seconds=120.0).chat_stream(
+                LLMChatRequest(
+                    messages=[LLMChatMessage(role="user", content="Hi")],
+                    max_tokens=512,
+                    register_abort=aborts.append,
+                )
+            )
+        )
+        self.assertEqual(done_tokens, ["Part 1"])
+        self.assertFalse(trailing_sentinel[0])
+        self.assertEqual(captured["override_payload"]["options"]["num_predict"], 512)
+        self.assertLessEqual(stream_timeouts[0], 45.0)
+        self.assertEqual(len(aborts), 1)
+        self.assertTrue(done_holder[0].closed)
+
+        # StreamOutputGuard stops on blank lines, repeated lines, repeated blocks, and max_chars
+        from app.services.llm_provider import StreamOutputGuard
+
+        guard_blanks = StreamOutputGuard(max_chars=5000, max_consecutive_blank_lines=4)
+        stopped = False
+        for _ in range(10):
+            _, stop_now = guard_blanks.feed("\n")
+            if stop_now:
+                stopped = True
+                break
+        self.assertTrue(stopped)
+
+        guard_rep = StreamOutputGuard(max_chars=5000, max_repeated_lines=3)
+        stopped_rep = False
+        for _ in range(5):
+            _, stop_now = guard_rep.feed("int x = 0;\n")
+            if stop_now:
+                stopped_rep = True
+                break
+        self.assertTrue(stopped_rep)
+
+        guard_block = StreamOutputGuard(max_chars=5000)
+        block = "This is a degenerate repeated explanation sentence. "
+        _, s1 = guard_block.feed(block)
+        _, s2 = guard_block.feed(block)
+        _, s3 = guard_block.feed(block)
+        self.assertFalse(s1)
+        self.assertFalse(s2)
+        self.assertTrue(s3)
+
+        guard_cap = StreamOutputGuard(max_chars=10)
+        emitted, s_cap = guard_cap.feed("abcdefghijklmno")
+        self.assertEqual(emitted, "abcdefghij")
+        self.assertTrue(s_cap)
 
         # Mid-stream cancellation closes response cleanly
         seen = 0

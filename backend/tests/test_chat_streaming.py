@@ -308,9 +308,83 @@ class ChatStreamingTests(unittest.TestCase):
                 db.add(other_conv)
                 db.flush()
                 other_id = other_conv.id
+
             with self.assertRaises(HTTPException) as other_ctx:
                 remove_conversation(other_id, db=db)
             self.assertEqual(other_ctx.exception.status_code, 404)
+
+    def test_stream_client_disconnect_aborts_upstream_and_releases_admission(self) -> None:
+        import time
+
+        aborted = [False]
+
+        class _SlowAbortableProvider:
+            provider_name = "ollama"
+            default_model = "qwen2.5-coder:3b"
+
+            def chat_stream(self, request: LLMChatRequest):
+                def _abort() -> None:
+                    aborted[0] = True
+
+                if request.register_abort is not None:
+                    request.register_abort(_abort)
+                yield "First "
+                for _ in range(40):
+                    if aborted[0] or (request.cancel_check and request.cancel_check()):
+                        return
+                    time.sleep(0.05)
+                yield "Should never reach"
+
+        class _DisconnectingRequest:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def is_disconnected(self) -> bool:
+                self.calls += 1
+                return self.calls >= 3
+
+        provider = _SlowAbortableProvider()
+        with self.Session() as db:
+            conv = post_conversation(
+                ConversationCreateRequest(custom_topic_title="Disconnect Test", language_slug="cpp"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            req_obj = _DisconnectingRequest()
+            resp = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="explain cpp"),
+                request=req_obj,  # type: ignore[arg-type]
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            events = _collect_sse_events(resp)
+            self.assertTrue(aborted[0])
+            self.assertEqual(ai_admission.active_count, 0)
+            self.assertEqual([e["type"] for e in events], ["token"])
+
+    def test_stream_runaway_output_guard_stops_cleanly_and_emits_done(self) -> None:
+        block = "This sentence repeats endlessly without stopping in local 3b inference. "
+        provider = _MockStreamingProvider(chunks=[block, block, block, block, block])
+        with self.Session() as db:
+            conv = post_conversation(
+                ConversationCreateRequest(custom_topic_title="Loop Guard Test", language_slug="cpp"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            resp = post_conversation_message_stream(
+                conv.id,
+                ChatMessageCreateRequest(content="explain basics of cpp"),
+                db=db,
+                provider=provider,  # type: ignore[arg-type]
+            )
+            events = _collect_sse_events(resp)
+            types = [e["type"] for e in events]
+            self.assertEqual(types[-1], "done")
+            # Stopped at 3rd repeated block instead of streaming all 5
+            token_events = [e for e in events if e["type"] == "token"]
+            self.assertEqual(len(token_events), 3)
+            self.assertEqual(ai_admission.active_count, 0)
 
 
 if __name__ == "__main__":

@@ -929,6 +929,9 @@ async function consumeSseResponse(
       callbacks.onDone({});
     }
   } finally {
+    if (signal?.aborted) {
+      await reader.cancel().catch(() => {});
+    }
     reader.releaseLock();
   }
 }

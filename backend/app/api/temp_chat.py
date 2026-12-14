@@ -1,5 +1,5 @@
 import json
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +30,8 @@ from app.services.llm_provider import (
     LLMModelUnavailableError,
     LLMProvider,
     LLMTimeoutError,
+    StreamOutputGuard,
+    iter_chat_stream_with_disconnect,
 )
 from app.services.prompt_templates import prompt_registry
 from app.services.tutor_orchestrator import TutorOrchestrationError, run_tutor_generation
@@ -139,6 +141,7 @@ def _map_temp_stream_error(exc: Exception) -> tuple[str, str]:
 @router.post("/reply/stream")
 def temp_chat_reply_stream(
     payload: TempChatReplyRequest,
+    request: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> StreamingResponse:
@@ -191,16 +194,27 @@ def temp_chat_reply_stream(
         for turn in payload.history[-16:]:
             chat_messages.append(LLMChatMessage(role=turn.role, content=turn.content.strip()))
         chat_messages.append(LLMChatMessage(role="user", content=cleaned_msg))
-        chat_req = LLMChatRequest(messages=chat_messages)
+        chat_req = LLMChatRequest(
+            messages=chat_messages,
+            num_ctx=settings.ollama_num_ctx,
+            max_tokens=settings.ai_max_output_tokens,
+        )
     except BaseException:
         lease.release()
         raise
 
     async def event_stream():
         # Zero SQLite persistence and zero diagnostic logging for temporary chat.
+        guard = StreamOutputGuard(max_chars=max(6000, settings.ai_max_output_tokens * 8))
         try:
-            for token in provider.chat_stream(chat_req):
-                yield _sse_event({"type": "token", "text": token})
+            async for token in iter_chat_stream_with_disconnect(provider, chat_req, request):
+                safe_token, should_stop = guard.feed(token)
+                if safe_token:
+                    yield _sse_event({"type": "token", "text": safe_token})
+                if should_stop:
+                    break
+            if request is not None and await request.is_disconnected():
+                return
             yield _sse_event({"type": "done"})
         except Exception as exc:
             err_code, err_msg = _map_temp_stream_error(exc)

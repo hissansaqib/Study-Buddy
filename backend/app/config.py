@@ -14,7 +14,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5-coder:3b"
     ollama_timeout_seconds: float = 120.0
+    ollama_stream_read_timeout_seconds: float = Field(default=45.0, ge=5.0, le=120.0)
     ollama_num_ctx: int = 8192
+    ai_max_output_tokens: int = Field(default=1024, ge=128, le=4096)
     ai_max_concurrent: int = Field(default=1, ge=1, le=4)
     ai_interactive_wait_seconds: float = Field(default=4.0, ge=0.0, le=15.0)
     sandbox_runtime: str | None = None

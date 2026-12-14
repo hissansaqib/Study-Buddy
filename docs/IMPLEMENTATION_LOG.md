@@ -1664,3 +1664,26 @@ Chronological, append-only record of implementation tasks.
   - Scenario 5 (Resilient Quizzes + Analytics Sync): `cpp-for-loops` MCQ quiz (`2` items, zero `AI_INVALID_QUESTION`) raised C++ `assessment_avg` to `0.1% > 0%`; `8`-question C++ Grand Language Quiz generated `6` valid items with zero `AI_INVALID_QUESTION` errors.
   - Scenario 6 (SPA Routes): `/`, `/assessments`, `/chat-history`, `/analytics`, `/settings` all returned HTTP `200` with `<div id="root">`.
 - **Active DB Integrity**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified unchanged before and after (`937,984` bytes, SHA-256 `800F6328C8A19DCDAD146B2C0AACA0D47DB567087C9ECB28AA4471F3A7152615`); `%TEMP%\study_buddy_verify_final` deleted.
+
+---
+
+## Streaming Runaway Guard, Output Token Caps & Disconnect Abort (`tutor.py`, `temp_chat.py`, `llm_provider.py`, `client.ts`) (2026-12-14)
+
+### Root Cause
+1. `OllamaProvider._build_chat_request()` omitted `num_predict` and `repeat_penalty`, allowing local 3B CPU inference (`qwen2.5-coder:3b`) to run unbounded up to `num_ctx=8192` or enter trailing repetition/whitespace loops.
+2. `post_conversation_message_stream()` (`tutor.py`) and `temp_chat_reply_stream()` (`temp_chat.py`) iterated synchronous `provider.chat_stream()` directly inside `async def event_stream()` without `Request.is_disconnected()` polling or upstream socket abort.
+3. No runaway-output guardrail existed to cap consecutive blank lines, repeated lines/blocks, or maximum streamed characters.
+
+### Summary of Changes
+- **Config (`backend/app/config.py`)**: Added `ai_max_output_tokens` (`1024` default, `128..4096`) and `ollama_stream_read_timeout_seconds` (`45.0s` default, `5.0..120.0`).
+- **Provider & Async Disconnect Bridge (`backend/app/services/llm_provider.py`)**:
+  - Added `max_tokens`, `repeat_penalty`, `stop`, and `register_abort` to `LLMChatRequest`; streaming calls now send `num_predict=1024`, `repeat_penalty=1.1`, and per-chunk read timeout (`<= 45.0s`), break immediately on `done: true`, and close the underlying `urllib` response in `finally`.
+  - Added `StreamOutputGuard` (character ceiling, consecutive blank lines, repeated lines, and `>= 40`-char repeated block detection) and `iter_chat_stream_with_disconnect()` (worker thread + `asyncio.Queue` + `is_disconnected()` polling that aborts the upstream socket immediately on disconnect/Stop).
+- **Streaming Endpoints & Frontend Cancel (`backend/app/api/tutor.py`, `backend/app/api/temp_chat.py`, `frontend/src/api/client.ts`)**:
+  - Wired `iter_chat_stream_with_disconnect()` + `StreamOutputGuard` into both streaming endpoints with guaranteed `AIAdmissionController` lease release in `finally`.
+  - Updated `consumeSseResponse()` (`client.ts`) to cancel the `ReadableStream` reader in `finally` when aborted.
+
+### Verification
+- **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 280 tests in 615.763s — OK (skipped=1)` (`279` passed, `1` skipped Windows symlink privilege check), including new tests in `test_llm_provider.py` and `test_chat_streaming.py`.
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`68/68` passing) and `npm run build` (`tsc -b && vite build`, `365` modules, `12.95s`) passed cleanly.
+- **Live Ollama (`qwen2.5-coder:3b`) Check (`%TEMP%\study_buddy_stream_verify`)**: `"explain basics of cpp"` streamed cleanly (`60.12s`, `823` tokens, `3,365` chars), emitted `done`, persisted the assistant message, and Ollama CPU dropped immediately to idle (`OLLAMA_CPU_DELTA_2S=0`).
