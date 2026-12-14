@@ -46,7 +46,9 @@ import {
   validateMessageInput,
 } from "../tutorState.ts";
 import type { PendingPdfOpen } from "../workspaceState.ts";
+import { useSpeechToText } from "../useSpeechToText.ts";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
+import { MicDictateButton } from "./MicDictateButton.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface PdfWorkspacePageProps {
@@ -131,6 +133,35 @@ export function PdfWorkspacePage({
   const chatAbortRef = useRef<AbortController | null>(null);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const resizeTextarea = useCallback(() => {
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    }
+  }, []);
+
+  const handleSttTextChange = useCallback(
+    (nextText: string) => {
+      setInput(nextText);
+      if (inputError) setInputError(null);
+      requestAnimationFrame(() => resizeTextarea());
+    },
+    [inputError, resizeTextarea],
+  );
+
+  const stt = useSpeechToText({
+    apiBase,
+    text: input,
+    onTextChange: handleSttTextChange,
+    disabled: streaming || viewMode !== "split" || !activePdf?.conversation_id,
+    maxLength: 2000,
+  });
+  const abortSttRef = useRef(stt.abortListening);
+  abortSttRef.current = stt.abortListening;
+  const clearSttErrorRef = useRef(stt.clearError);
+  clearSttErrorRef.current = stt.clearError;
 
   const loadList = useCallback(
     async (query: string = search, silent = false) => {
@@ -298,6 +329,8 @@ export function PdfWorkspacePage({
   );
 
   useEffect(() => {
+    abortSttRef.current();
+    clearSttErrorRef.current();
     setRevisionOpen(false);
     setRevisionError(null);
     setRevisionData(null);
@@ -416,6 +449,8 @@ export function PdfWorkspacePage({
   };
 
   const handleOpenPdf = (doc: PdfDocumentSummary, mode: "read" | "split") => {
+    stt.abortListening();
+    stt.clearError();
     setActionError(null);
     setActivePdfError(null);
     setSummaryModalOpen(false);
@@ -426,6 +461,8 @@ export function PdfWorkspacePage({
   };
 
   const handleBackToLibrary = () => {
+    stt.abortListening();
+    stt.clearError();
     chatAbortRef.current?.abort();
     chatAbortRef.current = null;
     setStreaming(false);
@@ -467,12 +504,9 @@ export function PdfWorkspacePage({
 
   const handleTextareaChange = (val: string) => {
     setInput(val);
+    stt.syncExternalTextEdit(val);
     if (inputError) setInputError(null);
-    const el = textareaRef.current;
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    }
+    resizeTextarea();
   };
 
   const handleStopStream = () => {
@@ -484,6 +518,8 @@ export function PdfWorkspacePage({
 
   const sendText = async (rawText: string) => {
     if (streaming || !activePdf?.conversation_id) return;
+    stt.abortListening();
+    stt.clearError();
     const validationErr = validateMessageInput(rawText);
     if (validationErr) {
       setInputError(validationErr);
@@ -1240,7 +1276,13 @@ export function PdfWorkspacePage({
                     maxLength={2000}
                     disabled={streaming}
                   />
-                  <div className="pdf-chat-mic-slot" aria-hidden="true" />
+                  <div className="pdf-chat-mic-slot">
+                    <MicDictateButton
+                      status={stt.status}
+                      disabled={streaming}
+                      onToggle={stt.toggleListening}
+                    />
+                  </div>
                   {streaming ? (
                     <button
                       type="button"
@@ -1260,6 +1302,11 @@ export function PdfWorkspacePage({
                   )}
                 </div>
                 {inputError && <div className="tutor-composer-error">{inputError}</div>}
+                {stt.error && (
+                  <div className="tutor-composer-error" role="alert">
+                    {stt.error}
+                  </div>
+                )}
               </form>
             </>
           )}

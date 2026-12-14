@@ -22,6 +22,7 @@ class StoragePaths:
     code_dir: Path
     database_url: str
     pdfs_dir: Path
+    stt_models_dir: Path
 
 
 def resolve_storage_paths(env: dict[str, str] | None = None) -> StoragePaths:
@@ -52,6 +53,13 @@ def resolve_storage_paths(env: dict[str, str] | None = None) -> StoragePaths:
     raw_pdfs = src.get("STUDY_BUDDY_PDFS_DIR", "").strip()
     pdfs_dir = normalize_path(raw_pdfs) if raw_pdfs else (data_root / "pdfs")
 
+    raw_stt_models = src.get("STUDY_BUDDY_STT_MODELS_DIR", "").strip()
+    stt_models_dir = (
+        normalize_path(raw_stt_models)
+        if raw_stt_models
+        else (data_root / "models" / "whisper")
+    )
+
     raw_url = src.get("STUDY_BUDDY_DATABASE_URL", "").strip()
     database_url = raw_url if raw_url else f"sqlite:///{db_path.as_posix()}"
 
@@ -62,6 +70,7 @@ def resolve_storage_paths(env: dict[str, str] | None = None) -> StoragePaths:
         code_dir=code_dir,
         database_url=database_url,
         pdfs_dir=pdfs_dir,
+        stt_models_dir=stt_models_dir,
     )
 
 

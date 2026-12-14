@@ -23,6 +23,7 @@ class StoragePathsTests(unittest.TestCase):
             self.assertEqual(paths.generated_content_dir, expected_root / "generated-content")
             self.assertEqual(paths.code_dir, expected_root / "code")
             self.assertEqual(paths.pdfs_dir, expected_root / "pdfs")
+            self.assertEqual(paths.stt_models_dir, expected_root / "models" / "whisper")
             self.assertEqual(
                 paths.database_url,
                 f"sqlite:///{(expected_root / 'data' / 'study_buddy.db').as_posix()}",
@@ -35,6 +36,7 @@ class StoragePathsTests(unittest.TestCase):
             custom_gen = str(Path(tmp) / "gen")
             custom_code = str(Path(tmp) / "code")
             custom_pdfs = str(Path(tmp) / "pdfs")
+            custom_stt_models = str(Path(tmp) / "models" / "whisper-d")
             paths = resolve_storage_paths(
                 {
                     "STUDY_BUDDY_DATA_ROOT": custom_root,
@@ -42,6 +44,7 @@ class StoragePathsTests(unittest.TestCase):
                     "STUDY_BUDDY_GENERATED_CONTENT_DIR": custom_gen,
                     "STUDY_BUDDY_CODE_DIR": custom_code,
                     "STUDY_BUDDY_PDFS_DIR": custom_pdfs,
+                    "STUDY_BUDDY_STT_MODELS_DIR": custom_stt_models,
                     "STUDY_BUDDY_DATABASE_URL": "sqlite:///D:/override/test.db",
                 }
             )
@@ -50,6 +53,7 @@ class StoragePathsTests(unittest.TestCase):
             self.assertEqual(paths.generated_content_dir, Path(custom_gen).resolve())
             self.assertEqual(paths.code_dir, Path(custom_code).resolve())
             self.assertEqual(paths.pdfs_dir, Path(custom_pdfs).resolve())
+            self.assertEqual(paths.stt_models_dir, Path(custom_stt_models).resolve())
             self.assertEqual(paths.database_url, "sqlite:///D:/override/test.db")
 
     def test_missing_localappdata_raises_explicit_error(self) -> None:
@@ -68,6 +72,7 @@ class StoragePathsTests(unittest.TestCase):
             self.assertFalse(paths.generated_content_dir.exists())
             self.assertFalse(paths.code_dir.exists())
             self.assertFalse(paths.pdfs_dir.exists())
+            self.assertFalse(paths.stt_models_dir.exists())
 
     def test_alembic_and_app_use_same_default_url(self) -> None:
         from app.config import settings

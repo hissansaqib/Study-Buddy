@@ -29,7 +29,9 @@ import {
   validateMessageInput,
 } from "../tutorState.ts";
 import type { WorkspaceLanguage } from "../workspaceState.ts";
+import { useSpeechToText } from "../useSpeechToText.ts";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
+import { MicDictateButton } from "./MicDictateButton.tsx";
 import { StatusState } from "./StatusState.tsx";
 
 interface TutorPageProps {
@@ -104,6 +106,35 @@ export function TutorPage({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const skipNextLoadIdRef = useRef<string | null>(null);
 
+  const resizeTextarea = useCallback(() => {
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    }
+  }, []);
+
+  const handleSttTextChange = useCallback(
+    (nextText: string) => {
+      setInput(nextText);
+      if (inputError) setInputError(null);
+      requestAnimationFrame(() => resizeTextarea());
+    },
+    [inputError, resizeTextarea],
+  );
+
+  const stt = useSpeechToText({
+    apiBase,
+    text: input,
+    onTextChange: handleSttTextChange,
+    disabled: streaming,
+    maxLength: 2000,
+  });
+  const abortSttRef = useRef(stt.abortListening);
+  abortSttRef.current = stt.abortListening;
+  const clearSttErrorRef = useRef(stt.clearError);
+  clearSttErrorRef.current = stt.clearError;
+
   const loadConversation = useCallback(
     async (convId: string) => {
       setLoadingHistory(true);
@@ -126,6 +157,8 @@ export function TutorPage({
   );
 
   useEffect(() => {
+    abortSttRef.current();
+    clearSttErrorRef.current();
     setRevisionOpen(false);
     setRevisionError(null);
     setRevisionData(null);
@@ -165,15 +198,14 @@ export function TutorPage({
 
   const handleTextareaChange = (val: string) => {
     setInput(val);
+    stt.syncExternalTextEdit(val);
     if (inputError) setInputError(null);
-    const el = textareaRef.current;
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    }
+    resizeTextarea();
   };
 
   const handleNewChat = () => {
+    stt.abortListening();
+    stt.clearError();
     abortRef.current?.abort();
     abortRef.current = null;
     setStreaming(false);
@@ -201,6 +233,8 @@ export function TutorPage({
 
   const sendText = async (rawText: string) => {
     if (streaming) return;
+    stt.abortListening();
+    stt.clearError();
     const validationErr = validateMessageInput(rawText);
     if (validationErr) {
       setInputError(validationErr);
@@ -491,6 +525,11 @@ export function TutorPage({
             maxLength={2000}
             disabled={streaming}
           />
+          <MicDictateButton
+            status={stt.status}
+            disabled={streaming}
+            onToggle={stt.toggleListening}
+          />
           {streaming ? (
             <button
               type="button"
@@ -510,6 +549,11 @@ export function TutorPage({
           )}
         </div>
         {inputError && <div className="tutor-composer-error">{inputError}</div>}
+        {stt.error && (
+          <div className="tutor-composer-error" role="alert">
+            {stt.error}
+          </div>
+        )}
       </form>
 
       {revisionOpen && (

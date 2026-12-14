@@ -4312,3 +4312,57 @@ test("Chat History PDF badge, split-screen handoff routing, and zero browser sto
   assert.equal(raw.includes("pendingPdfOpen"), false);
   assert.equal(raw.includes("pdf-99"), false);
 });
+
+test("STT helpers build WebSocket URL, merge editable transcripts, downsample PCM16, and format mic errors", async () => {
+  const {
+    buildSttWebSocketUrl,
+    downsampleToPcm16,
+    formatMicrophoneError,
+    mergeDictatedTranscript,
+  } = await import("./sttHelpers.ts");
+
+  // 1. WebSocket URL mapping
+  assert.equal(buildSttWebSocketUrl("http://127.0.0.1:8000"), "ws://127.0.0.1:8000/api/stt/stream");
+  assert.equal(buildSttWebSocketUrl("http://localhost:8000/"), "ws://localhost:8000/api/stt/stream");
+  assert.equal(buildSttWebSocketUrl("https://study.local:8443/"), "wss://study.local:8443/api/stt/stream");
+  assert.equal(buildSttWebSocketUrl("ws://127.0.0.1:8000"), "ws://127.0.0.1:8000/api/stt/stream");
+
+  // 2. Transcript merge preserving prefix, whitespace, newlines, and partials
+  assert.equal(mergeDictatedTranscript("", ""), "");
+  assert.equal(mergeDictatedTranscript("Explain loops", ""), "Explain loops");
+  assert.equal(mergeDictatedTranscript("", "  how do pointers work  "), "how do pointers work");
+  assert.equal(mergeDictatedTranscript("Explain", "recursion"), "Explain recursion");
+  assert.equal(mergeDictatedTranscript("Explain ", "recursion"), "Explain recursion");
+  assert.equal(mergeDictatedTranscript("Line 1\n", "Line 2"), "Line 1\nLine 2");
+  assert.equal(mergeDictatedTranscript("First sentence.", "   "), "First sentence.");
+
+  // 3. Downsample Float32 -> 16kHz Int16 PCM
+  assert.deepEqual(downsampleToPcm16(new Float32Array(0), 48000), new Int16Array(0));
+
+  const passthrough = downsampleToPcm16(new Float32Array([0, 0.5, -0.5, 1.5, -1.5]), 16000, 16000);
+  assert.equal(passthrough.length, 5);
+  assert.equal(passthrough[0], 0);
+  assert.equal(passthrough[3], 32767);
+  assert.equal(passthrough[4], -32768);
+
+  // 48kHz -> 16kHz (3:1 downsampling: 480 samples -> 160 samples)
+  const input48k = new Float32Array(480);
+  for (let i = 0; i < input48k.length; i++) {
+    input48k[i] = 0.25;
+  }
+  const down48k = downsampleToPcm16(input48k, 48000, 16000);
+  assert.equal(down48k.length, 160);
+  assert.ok(Math.abs(down48k[0] - Math.round(0.25 * 32767)) <= 1);
+
+  // 44.1kHz -> 16kHz
+  const input44k = new Float32Array(441);
+  input44k.fill(-0.5);
+  const down44k = downsampleToPcm16(input44k, 44100, 16000);
+  assert.equal(down44k.length, 160);
+  assert.ok(Math.abs(down44k[0] - Math.round(-0.5 * 32768)) <= 1);
+
+  // 4. Mic error formatting
+  assert.ok(formatMicrophoneError({ name: "NotAllowedError" }).includes("permission denied"));
+  assert.ok(formatMicrophoneError({ name: "NotFoundError" }).includes("No microphone"));
+  assert.ok(formatMicrophoneError({ name: "NotReadableError" }).includes("in use"));
+});

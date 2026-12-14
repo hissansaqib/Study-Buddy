@@ -25,6 +25,7 @@ from app.api.temp_chat import router as temp_chat_router
 from app.api.assessments import router as assessments_router
 from app.api.challenges import router as challenges_router
 from app.api.pdfs import router as pdfs_router
+from app.api.stt import router as stt_router
 from app.services.pdf_service import recover_interrupted_pdf_summaries
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(assessments_router)
     app.include_router(challenges_router)
     app.include_router(pdfs_router)
+    app.include_router(stt_router)
     return app
 
 

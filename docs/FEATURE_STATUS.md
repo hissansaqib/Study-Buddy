@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
-**Current Phase:** `WS-07` Complete + PDF Study Library, Reader & 50/50 Split-Screen Implemented  
-**Last Updated:** `2026-12-14` (PDF Frontend Workspace)
+**Current Phase:** `WS-07` Complete + PDF Study Library & Local Speech-to-Text Implemented  
+**Last Updated:** `2026-12-14` (Local Speech-to-Text Voice Input)
 
 ## Phase 0 & Phase 1 Task Status
 
@@ -141,6 +141,7 @@
 | `WS-07` | Final Integration, Regression & Release Hardening | **PASS (MVP Release Baseline)** | Fixed sandbox `BaseException` cancellation cleanup, Coding Lab `language_slug`/`execution_result` attribution, & partial-image practical challenge handling; added `test_ws07_final_hardening.py` (`5/5`); polished `CodingLabPage`, `SettingsPage` (`id`/`name`/`htmlFor` + `<details>`), & `WorkspaceHomeView`; `221` backend (`220` passed, `1` skipped), `54/54` frontend, `tsc -b && vite build`, active DB backup/disposable restore, live Podman (Py/C++/Java) + Ollama coexistence, & live Chrome populated-data verification passed |
 | `PDF-BE` | Managed Local PDF Storage, FTS5 Chunk Indexing, Cooperative Background Summarization & Grounded PDF Chat | **Verified (Backend Complete)** | Added `pypdf==7.3.1` & `python-multipart==0.0.34`; extended `storage_paths.py` (`pdfs_dir`), `config.py` quotas, `backup_service.py`/`restore_service.py`, and `reset_learning_data.py`; added `PdfDocument`, `PdfChunk`, `pdf_chunks_fts` (FTS5), and `TopicConversation.pdf_document_id` via `0013_pdf_documents` (fail-closed downgrade); added `/api/pdfs/*`, lifespan restart recovery, cooperative per-segment summarization, `409` PDF chat delete guard, and bounded `[Page N]`-cited PDF chat; `243` backend tests (`242` passed, `1` skipped) |
 | `PDF-FE` | 7th Primary Tab (`PDFs`), Blob Reader Mode, 50/50 Split-Screen Study Mode & Chat History Handoff | **Implemented · Unit/Build & Live-API Verified** | Expanded `PRIMARY_NAV_ROUTES` to 7 tabs (`/pdfs`); added `pdfHelpers.ts`, `PdfWorkspacePage.tsx` (Library, Reader, 50/50 Split-Screen + `< 900px` `PDF`/`Chat` tabs, `URL.revokeObjectURL` lifecycle, `.pdf-chat-mic-slot`), typed `/api/pdfs/*` client + `fetchPdfBlobUrl`, and `ChatHistoryPage` `PDF` badge + split handoff; `62/62` frontend tests, `tsc -b && vite build`, & live disposable-DB/Ollama HTTP+SSE checks passed (Chrome DevTools blocked on `403`) |
+| `STT-LOCAL` | Real-Time Local Speech-to-Text (`faster-whisper` WebSocket + `AudioWorkletNode` Mic Button) | **Implemented · Unit/Build & Live-Smoke Verified** | Pinned `websockets==17.4`, `faster-whisper==1.2.1`, `numpy==2.5.5`; added `stt_enabled`/`stt_model_size` (`base.en`, `"tiny.en"` fallback) & `stt_models_dir` (`%LOCALAPPDATA%\StudyBuddy\models\whisper`); added `STTAdmissionLock(max_active=1)`, lazy `LocalWhisperSTTService` with RMS silence detection, `GET /api/stt/status` & `WS /api/stt/stream` (local `Origin`, `1.0s` partials, `1.1s` silence / `14s` ceiling / `stop` finals, single in-flight coalescing, zero logging/persistence); added `sttHelpers.ts`, `useSpeechToText.ts`, & `MicDictateButton.tsx` in `TutorPage` & `PdfWorkspacePage` only (`TempChatPage` excluded); `19/19` STT+storage tests (including live `base.en` smoke & `uvicorn` WS), `63/63` frontend tests, & `tsc -b && vite build` passed (interactive browser mic walkthrough not run in headless session) |
 
 ## Learning Modules (17 Consolidated Modules — WS-07 MVP Release Audit)
 | # | Module | Status | Notes |

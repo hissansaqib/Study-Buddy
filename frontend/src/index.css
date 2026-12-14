@@ -3285,3 +3285,99 @@ body {
   display: inline-flex;
   align-items: center;
 }
+
+.tutor-composer .tutor-composer-error {
+  max-width: 820px;
+  margin: 0.35rem auto 0;
+}
+
+.pdf-chat-composer .tutor-composer-error {
+  max-width: none;
+}
+
+.mic-dictate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mic-dictate-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-elevated);
+}
+
+.mic-dictate-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.mic-dictate-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mic-dictate-btn.is-loading {
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  background-color: var(--accent-soft);
+}
+
+.mic-dictate-btn.is-listening {
+  color: var(--status-error);
+  border-color: var(--status-error);
+  background-color: rgba(220, 38, 38, 0.1);
+}
+
+.mic-btn-label {
+  line-height: 1;
+}
+
+.mic-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--status-error);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+.mic-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: mic-spin 0.75s linear infinite;
+}
+
+@keyframes mic-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes mic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

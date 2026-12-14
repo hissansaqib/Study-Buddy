@@ -1,6 +1,6 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings
-from app.storage_paths import StoragePaths, resolve_storage_paths
+from app.storage_paths import StoragePaths, normalize_path, resolve_storage_paths
 
 
 class Settings(BaseSettings):
@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     pdf_total_quota_bytes: int = 200 * 1024 * 1024
     pdf_max_pages: int = 400
     pdf_max_extracted_chars: int = 1_500_000
+    stt_enabled: bool = True
+    stt_model_size: str = "base.en"
+    stt_models_dir: str | None = None
 
     @property
     def storage_paths(self) -> StoragePaths:
@@ -38,6 +41,12 @@ class Settings(BaseSettings):
     @property
     def resolved_db_path(self) -> Path:
         return self.storage_paths.db_path
+
+    @property
+    def resolved_stt_models_dir(self) -> Path:
+        if self.stt_models_dir and self.stt_models_dir.strip():
+            return normalize_path(self.stt_models_dir)
+        return self.storage_paths.stt_models_dir
 
     @property
     def sqlalchemy_database_url(self) -> str:

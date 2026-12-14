@@ -44,3 +44,9 @@ To clear student activity (assessments, chats, learning events, profile projecti
 
 ### Data & Database Location
 By default, active application data and the SQLite database reside in `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive). Override via `.env` (see `.env.example`).
+
+### Local Voice Input (Speech-to-Text)
+Study Buddy's permanent chats (AI Tutor and PDF Split-Screen Chat) support real-time offline voice dictation via `faster-whisper` over WebSocket (`/api/stt/stream`) with no cloud speech APIs:
+- **Enable/Disable:** `STUDY_BUDDY_STT_ENABLED=true` (default `true`)
+- **Model Size:** `STUDY_BUDDY_STT_MODEL_SIZE=base.en` (default `base.en`; set `"tiny.en"` as a lighter, lower-RAM/CPU fallback)
+- **Model Cache Directory:** Defaults to `%LOCALAPPDATA%\StudyBuddy\models\whisper` (outside OneDrive); override via `STUDY_BUDDY_STT_MODELS_DIR` (e.g., `D:\StudyBuddyModels\whisper`). Models load lazily on first dictation and cache locally for offline use.

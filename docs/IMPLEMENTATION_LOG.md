@@ -1432,3 +1432,30 @@ Chronological, append-only record of implementation tasks.
 - `npm run build` (`tsc -b && vite build`): succeeded cleanly (`332` modules).
 - Live disposable-DB HTTP/SSE verification (`STUDY_BUDDY_DATA_ROOT` in scratch, live `uvicorn`, `vite`, and `ollama serve` `qwen2.5-coder:3b`): verified `/pdfs` SPA route (`200`), PDF upload + page extraction, background summarization settling to `ready`, `/file` PDF byte serving, SSE PDF chat streaming + message persistence, Chat History `pdf_document_id` linkage + `409` delete guard, AI revision sheet generation, summary retry, and PDF deletion.
 - Note: Interactive Chrome DevTools browser inspection was blocked in this environment (`DevToolsActivePort` returned HTTP `403` because Chrome remote debugging approval was not active); automated UI DOM/layout verification in Chrome remains pending user approval of Chrome remote debugging or manual browser walkthrough.
+
+
+---
+
+## Local Speech-to-Text Voice Input (`faster-whisper` WebSocket + `AudioWorkletNode`) (2026-12-14)
+
+### Summary of Changes
+- **Backend Dependencies, Config & Storage Paths (`backend/requirements.txt`, `backend/app/config.py`, `backend/app/storage_paths.py`, `backend/tests/test_storage_paths.py`, `.env.example`, `README.md`)**:
+  - Verified CPython `3.12.10` in `%LOCALAPPDATA%\StudyBuddy\venv` and installed/pinned `websockets==17.4`, `faster-whisper==1.2.1`, and `numpy==2.5.5`.
+  - Added `stt_enabled` (`STUDY_BUDDY_STT_ENABLED=true`), `stt_model_size` (`STUDY_BUDDY_STT_MODEL_SIZE=base.en`, documenting `"tiny.en"` lighter fallback in `README.md`), and `stt_models_dir` (`STUDY_BUDDY_STT_MODELS_DIR`, defaulting to `%LOCALAPPDATA%\StudyBuddy\models\whisper` outside OneDrive).
+  - Updated `backend/tests/test_health_api.py` (`_mock_storage_paths`) and `backend/tests/test_storage_paths.py` for `stt_models_dir`.
+- **Lazy Whisper Service & Dedicated Lock (`backend/app/services/stt_service.py`)**:
+  - Added `STTAdmissionLock(max_active=1)` and `STTAdmissionLease` strictly separate from Ollama's `AIAdmissionController` so background PDF summarization never blocks voice input.
+  - Implemented thread-safe lazy-loaded `LocalWhisperSTTService` (`WhisperModel(..., device="cpu", compute_type="int8", download_root=...)` loaded only on first dictation request), clear offline missing-model error messaging, `compute_pcm16_rms()` built-in RMS silence detection (no `onnxruntime`/Silero VAD required), `get_status()`, and `transcribe_pcm16()` (`beam_size=1`, `vad_filter=False`) with zero logging or persistence of audio or transcripts.
+- **WebSocket & Status API (`backend/app/api/stt.py`, `backend/app/main.py`)**:
+  - Registered `GET /api/stt/status` and `WebSocket /api/stt/stream` once in `create_app()`.
+  - Enforced local `Origin` validation (`1008` close on non-local origin), `STTAdmissionLock` `stt_busy` rejection and `finally` cleanup/buffer wipe, `loading`/`ready` lifecycle, `<= 65536`-byte binary PCM frame cap, single in-flight `asyncio.to_thread` transcription with intermediate coalescing, `~1.0s` `partial` emissions, and `final` emission + buffer reset on `~1.1s` silence, `14s` hard utterance ceiling, or `{"type": "stop"}`.
+- **Frontend `AudioWorkletNode` Dictation & Permanent Chat Integration (`frontend/src/sttHelpers.ts`, `frontend/src/useSpeechToText.ts`, `frontend/src/components/MicDictateButton.tsx`, `frontend/src/components/TutorPage.tsx`, `frontend/src/components/PdfWorkspacePage.tsx`, `frontend/src/index.css`)**:
+  - Added pure helpers `buildSttWebSocketUrl()`, `mergeDictatedTranscript()`, `downsampleToPcm16()`, and `formatMicrophoneError()`.
+  - Implemented `useSpeechToText` using `getUserMedia` + offline Blob-bundled `AudioWorkletNode` (with `ScriptProcessorNode` fallback only if `AudioWorklet` is unavailable), streaming `~250ms` `16kHz` mono `Int16Array` frames, maintaining `committedPrefix` + `activePartial` while keeping the textarea editable, and tearing down tracks/`AudioContext`/WebSocket automatically on stop, message send (`Enter`/`Send`), route navigation, PDF switch, or unmount.
+  - Integrated `MicDictateButton` into `TutorPage.tsx` and `PdfWorkspacePage.tsx` (`.pdf-chat-mic-slot`) only; kept `TempChatPage.tsx` strictly free of mic dictation.
+
+### Verification
+- `backend/tests/test_storage_paths.py` + `backend/tests/test_stt_api.py`: `19/19` passing (`3.866s`, including live `base.en` smoke transcription and real `uvicorn` + `websockets` HTTP/WebSocket handshake).
+- Full backend suite (`python -m unittest discover -s tests -v`): `254` tests ran (`252` passed, `1` skipped Windows symlink privilege check, `1` pre-existing `test_tutor_persistence.test_02_conversations_messages_summaries_lectures_and_ownership` Windows sub-millisecond timestamp tiebreaker flake which passed `6/6` alongside `test_health_api`).
+- Frontend tests & production build: `npm test` (`63/63` passing in `frontend/src/shell.test.ts`); `npm run build` (`tsc -b && vite build`, `335` modules) succeeded cleanly.
+- Note: Interactive browser microphone capture (`getUserMedia` / `AudioWorkletNode`) was not executed in this headless session.
