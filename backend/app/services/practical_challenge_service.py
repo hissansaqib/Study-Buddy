@@ -283,6 +283,7 @@ def _generate_ai_challenge(
     language_slug: str,
     difficulty_level: str,
     llm_provider: LLMProvider | None,
+    focus_context: str | None = None,
 ) -> tuple[GeneratedChallengeCandidate, dict[str, Any]]:
     provider = llm_provider or OllamaProvider()
     tmpl = prompt_registry.get("assessment_challenge_generate", version=2)
@@ -302,6 +303,8 @@ def _generate_ai_challenge(
         difficulty_guidance=diff_guidance,
         language_rules=language_rules,
     )
+    if focus_context and focus_context.strip():
+        base_prompt = f"{base_prompt}\n\nTARGETED WEAKNESS FOCUS:\n{focus_context.strip()}"
 
     candidate: GeneratedChallengeCandidate | None = None
     last_resp = None
@@ -723,6 +726,7 @@ def create_challenge_session(
     req: ChallengeSessionCreateRequest,
     adapter: ExecutionAdapter | None = None,
     llm_provider: LLMProvider | None = None,
+    focus_context: str | None = None,
 ) -> ChallengeSessionDetailResponse:
     if req.challenge_slug:
         conversation: TopicConversation | None = None
@@ -905,6 +909,7 @@ def create_challenge_session(
             language_slug=language_slug,
             difficulty_level=resolved_difficulty,
             llm_provider=llm_provider,
+            focus_context=focus_context,
         )
         vis = [
             {

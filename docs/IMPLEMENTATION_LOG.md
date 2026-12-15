@@ -1793,3 +1793,23 @@ Chronological, append-only record of implementation tasks.
 - **Frontend Suite & Build (`frontend/`)**: `npm test` (`74/74` passing in `frontend/src/shell.test.ts`, including new `BrandLogo` helper tests) and `npm run build` (`tsc -b && vite build`, `366` modules, `6.17s`) passed cleanly.
 - **Bundle Check**: Confirmed `frontend/dist/favicon.png`, `frontend/dist/apple-touch-icon.png`, `frontend/dist/study-buddy-logo.webp`, and `frontend/dist/assets/study-buddy-logo-*.webp` exist in `frontend/dist/`.
 - **Scope Check**: Zero backend, database, Alembic, launcher script, or `project-reference/` files modified; no stray `.webp` in repo root.
+
+
+---
+
+## Weakness Lab Backend: Deterministic Diagnosis, Grounded SSE Coaching & Targeted Practice (`2026-12-15`)
+
+### Summary of Changes
+- **Weakness Lab Schemas & Diagnosis Service (`backend/app/schemas/weakness.py`, `backend/app/services/weakness_service.py`)**:
+  - Added deterministic `diagnose_weaknesses()` and `build_weakness_focus_context()` inspecting `SubtopicMasteryRecord`, `AssessmentSession`/`AssessmentItem`/`AssessmentAttempt`, and `LearningEvent` rows for the active student.
+  - Enforced strict touched-only filtering (zero untouched 0% subtopics in `weak_subtopics` or `available_filters`), mastered exclusion (`>= 75.0` with zero unresolved failures unless explicitly targeted with recorded misses), concrete gap classification (`coding_gap`, `mcq_gap`, `practice_gap`, `theory_gap`), evidence note extraction (without leaking internal DB UUIDs), and deterministic `severity_score` ranking.
+- **Prompt Template & Non-Breaking Service Hooks (`backend/app/services/prompt_templates.py`, `backend/app/services/assessment_service.py`, `backend/app/services/practical_challenge_service.py`)**:
+  - Registered `weakness_coaching_system` (`version=1`).
+  - Added optional `focus_context: str | None = None` and `target_subtopic_ids: list[str] | None = None` to `create_assessment_session()` (plus `focus_context` to `_generate_mixed_mcq_quiz()`, `_generate_grand_quiz()`, `_generate_ai_challenge()`, and `create_challenge_session()`) so all existing callers and tests remain unchanged.
+- **Weakness Lab API Router (`backend/app/api/weakness.py`, `backend/app/main.py`)**:
+  - Registered `/api/weakness` endpoints: `GET /api/weakness/diagnosis`, `POST /api/weakness/explain/stream` (SSE with `AIAdmissionController`, `iter_chat_stream_with_disconnect()`, `resolve_chat_max_output_tokens()`, `repeat_penalty=1.1`, `45s` timeout, `StreamOutputGuard`, and zero `tutor.subtopic.studied` mastery inflation), `POST /api/weakness/practice/mcq` (persists real `AssessmentSession` visible in `GET /api/assessments/sessions` and updating `/api/analytics/roadmap/{lang}`), and `POST /api/weakness/practice/coding` (targets highest-severity coding-applicable weak subtopic or returns `400 NO_CODING_WEAKNESS_IN_SCOPE`).
+
+### Verification
+- **Weakness Lab Suite (`tests/test_weakness_lab.py`)**: `Ran 6 tests in 21.310s — OK` (`6/6` passing).
+- **Full Backend Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 293 tests in 495.914s` — `291` passed, `1` skipped (Windows symlink privilege check in `test_backup.py`), `1` pre-existing date-collision failure in `test_ws05_practical_challenges.py` (`test_04_verified_execution_debugging_evidence_idempotency_and_language_separation`: `assertNotIn("-15", ...)` matched today's date `2026-12-15` in `submitted_at`).
+- **Migrations / Scope Check**: Zero Alembic migrations added (head remains `0015_conversation_tags_and_categories`); zero frontend, launcher script, or `project-reference/` files modified.

@@ -1214,6 +1214,7 @@ def _generate_mixed_mcq_quiz(
     question_count: int,
     llm_provider: LLMProvider | None,
     execution_adapter: ExecutionAdapter | None = None,
+    focus_context: str | None = None,
 ) -> list[tuple[GeneratedMixedMCQItem, dict[str, Any]]]:
     provider = llm_provider or OllamaProvider()
     tmpl = prompt_registry.get("assessment_mcq_mixed_batch", version=3)
@@ -1242,6 +1243,8 @@ def _generate_mixed_mcq_quiz(
             output_prediction_count=output_count,
             avoid_stems=avoid_stems,
         )
+        if focus_context and focus_context.strip():
+            prompt = f"{prompt}\n\nTARGETED WEAKNESS FOCUS:\n{focus_context.strip()}"
         if attempt_hint:
             prompt = f"{prompt}\n\n{attempt_hint}"
 
@@ -1375,6 +1378,7 @@ def _generate_grand_quiz(
     planned_slots: list[tuple[Topic, Subtopic, str | None]],
     llm_provider: LLMProvider | None,
     execution_adapter: ExecutionAdapter | None = None,
+    focus_context: str | None = None,
 ) -> list[tuple[GeneratedMixedMCQItem, dict[str, Any], Topic, Subtopic, str | None]]:
     provider = llm_provider or OllamaProvider()
     tmpl = prompt_registry.get("assessment_grand_quiz_batch", version=2)
@@ -1415,6 +1419,8 @@ def _generate_grand_quiz(
             subtopic_plan="\n".join(plan_lines),
             avoid_stems=avoid_stems,
         )
+        if focus_context and focus_context.strip():
+            prompt = f"{prompt}\n\nTARGETED WEAKNESS FOCUS:\n{focus_context.strip()}"
         if attempt_hint:
             prompt = f"{prompt}\n\n{attempt_hint}"
 
@@ -1607,6 +1613,8 @@ def create_assessment_session(
     req: AssessmentSessionCreateRequest,
     llm_provider: LLMProvider | None = None,
     execution_adapter: ExecutionAdapter | None = None,
+    focus_context: str | None = None,
+    target_subtopic_ids: list[str] | None = None,
 ) -> AssessmentSessionDetailResponse:
     topic: Topic | None = None
     subtopic: Subtopic | None = None
@@ -1627,7 +1635,221 @@ def create_assessment_session(
 
     built_items: list[AssessmentItem] = []
 
-    if effective_scope == "language_grand":
+    if target_subtopic_ids:
+        if req.mode != "mcq":
+            raise AssessmentValidationError("Targeted weakness quizzes only support mode='mcq'.")
+        if language_slug not in ("python", "cpp", "java"):
+            raise AssessmentValidationError("Select a language (python, cpp, or java).")
+        if not (2 <= effective_question_count <= 15):
+            raise AssessmentValidationError("Targeted quiz question_count must be between 2 and 15.")
+
+        sub_rows = {
+            s.id: s
+            for s in db.execute(
+                select(Subtopic).where(Subtopic.id.in_(target_subtopic_ids), Subtopic.is_active.is_(True))
+            ).scalars()
+        }
+        ordered_subs = [sub_rows[sid] for sid in target_subtopic_ids if sid in sub_rows]
+        if not ordered_subs:
+            raise AssessmentNotFoundError("No active target subtopics found.")
+
+        topic_ids_set = {s.topic_id for s in ordered_subs}
+        topic_rows = {
+            t.id: t
+            for t in db.execute(
+                select(Topic).where(Topic.id.in_(list(topic_ids_set)), Topic.is_active.is_(True))
+            ).scalars()
+        }
+        slots: list[tuple[Topic, Subtopic, str | None]] = []
+        for idx in range(effective_question_count):
+            sub_item = ordered_subs[idx % len(ordered_subs)]
+            top_item = topic_rows.get(sub_item.topic_id)
+            if top_item is not None:
+                slots.append((top_item, sub_item, sub_item.concept_id))
+        if not slots:
+            raise AssessmentNotFoundError("Parent topic for target subtopic not found.")
+
+        if len(ordered_subs) == 1:
+            subtopic = ordered_subs[0]
+            topic = topic_rows[subtopic.topic_id]
+            effective_scope = "subtopic"
+            resolved_topic_id = topic.id
+            resolved_subtopic_id = subtopic.id
+            resolved_concept_id = subtopic.concept_id
+            resolved_difficulty = _resolve_effective_difficulty(
+                db,
+                student_id=student_id,
+                mode="mcq",
+                language_slug=language_slug,
+                topic_id=resolved_topic_id,
+                subtopic_id=resolved_subtopic_id,
+                req=req,
+            )
+            target_label = f"{topic.title} — {subtopic.title}"
+            try:
+                mixed_items = _generate_mixed_mcq_quiz(
+                    topic_title=target_label,
+                    language_slug=language_slug,
+                    difficulty_level=resolved_difficulty,
+                    question_count=effective_question_count,
+                    llm_provider=llm_provider,
+                    execution_adapter=execution_adapter,
+                    focus_context=focus_context,
+                )
+                for idx, (cand, prov) in enumerate(mixed_items):
+                    item_type = "output_prediction" if cand.question_subtype == "output_prediction" else "mcq"
+                    item_prov = {
+                        **prov,
+                        "difficulty_level": resolved_difficulty,
+                        "subtopic_slug": subtopic.slug,
+                        "subtopic_title": subtopic.title,
+                    }
+                    built_items.append(
+                        AssessmentItem(
+                            item_index=idx,
+                            item_type=item_type,
+                            source_type="ai_generated",
+                            content_item_id=None,
+                            content_version_id=None,
+                            topic_id=resolved_topic_id,
+                            subtopic_id=resolved_subtopic_id,
+                            concept_id=resolved_concept_id,
+                            language_slug=language_slug,
+                            prompt_text=cand.stem,
+                            code_snippet=cand.code_snippet,
+                            options_json=json.dumps(cand.options),
+                            expected_answer_json=json.dumps({"correct_option_index": cand.correct_index}),
+                            explanation_text=cand.explanation,
+                            misconception_note=cand.misconception_note,
+                            provenance_json=json.dumps(item_prov),
+                        )
+                    )
+            except AssessmentUnavailableError:
+                canonical_rows = _fetch_canonical_questions(
+                    db,
+                    mode="mcq",
+                    topic_id=resolved_topic_id,
+                    concept_id=resolved_concept_id,
+                    language_slug=language_slug,
+                    limit=effective_question_count,
+                )
+                if not canonical_rows:
+                    raise
+                for idx, (c_item, c_ver, payload, item_lang) in enumerate(canonical_rows):
+                    built_items.append(
+                        AssessmentItem(
+                            item_index=idx,
+                            item_type="mcq",
+                            source_type="canonical",
+                            content_item_id=c_item.id,
+                            content_version_id=c_ver.id,
+                            topic_id=c_item.topic_id or resolved_topic_id,
+                            subtopic_id=c_item.subtopic_id or resolved_subtopic_id,
+                            concept_id=c_item.concept_id or resolved_concept_id,
+                            language_slug=item_lang or language_slug,
+                            prompt_text=str(payload["prompt"]),
+                            code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                            options_json=json.dumps(list(payload["options"])),
+                            expected_answer_json=json.dumps(
+                                {"correct_option_index": int(payload["correct_option_index"])}
+                            ),
+                            explanation_text=str(payload["explanation"]),
+                            misconception_note=str(payload["misconception_note"])
+                            if payload.get("misconception_note")
+                            else None,
+                            provenance_json=json.dumps(
+                                {"source": "canonical", "content_slug": c_item.slug, "difficulty_level": "beginner"}
+                            ),
+                        )
+                    )
+        else:
+            unique_topics = list(topic_rows.values())
+            effective_scope = "topic" if len(unique_topics) == 1 else "language_grand"
+            resolved_topic_id = unique_topics[0].id if len(unique_topics) == 1 else None
+            resolved_subtopic_id = None
+            resolved_concept_id = None
+            resolved_difficulty = _resolve_effective_difficulty(
+                db,
+                student_id=student_id,
+                mode="mcq",
+                language_slug=language_slug,
+                topic_id=resolved_topic_id,
+                subtopic_id=None,
+                req=req,
+            )
+            if custom_topic_title is None and effective_scope == "language_grand":
+                custom_topic_title = f"Weakness Lab — {LANGUAGE_NAMES[language_slug]}"
+            try:
+                grand_items = _generate_grand_quiz(
+                    language_slug=language_slug,
+                    difficulty_level=resolved_difficulty,
+                    planned_slots=slots,
+                    llm_provider=llm_provider,
+                    execution_adapter=execution_adapter,
+                    focus_context=focus_context,
+                )
+                for idx, (cand, prov, item_topic, item_sub, item_concept_id) in enumerate(grand_items):
+                    item_type = "output_prediction" if cand.question_subtype == "output_prediction" else "mcq"
+                    built_items.append(
+                        AssessmentItem(
+                            item_index=idx,
+                            item_type=item_type,
+                            source_type="ai_generated",
+                            content_item_id=None,
+                            content_version_id=None,
+                            topic_id=item_topic.id,
+                            subtopic_id=item_sub.id,
+                            concept_id=item_concept_id,
+                            language_slug=language_slug,
+                            prompt_text=cand.stem,
+                            code_snippet=cand.code_snippet,
+                            options_json=json.dumps(cand.options),
+                            expected_answer_json=json.dumps({"correct_option_index": cand.correct_index}),
+                            explanation_text=cand.explanation,
+                            misconception_note=cand.misconception_note,
+                            provenance_json=json.dumps(prov),
+                        )
+                    )
+            except AssessmentUnavailableError:
+                canonical_rows = _fetch_canonical_questions(
+                    db,
+                    mode="mcq",
+                    topic_id=resolved_topic_id,
+                    concept_id=None,
+                    language_slug=language_slug,
+                    limit=effective_question_count,
+                )
+                if not canonical_rows:
+                    raise
+                for idx, (c_item, c_ver, payload, item_lang) in enumerate(canonical_rows):
+                    built_items.append(
+                        AssessmentItem(
+                            item_index=idx,
+                            item_type="mcq",
+                            source_type="canonical",
+                            content_item_id=c_item.id,
+                            content_version_id=c_ver.id,
+                            topic_id=c_item.topic_id or resolved_topic_id,
+                            subtopic_id=c_item.subtopic_id,
+                            concept_id=c_item.concept_id,
+                            language_slug=item_lang or language_slug,
+                            prompt_text=str(payload["prompt"]),
+                            code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                            options_json=json.dumps(list(payload["options"])),
+                            expected_answer_json=json.dumps(
+                                {"correct_option_index": int(payload["correct_option_index"])}
+                            ),
+                            explanation_text=str(payload["explanation"]),
+                            misconception_note=str(payload["misconception_note"])
+                            if payload.get("misconception_note")
+                            else None,
+                            provenance_json=json.dumps(
+                                {"source": "canonical", "content_slug": c_item.slug, "difficulty_level": "beginner"}
+                            ),
+                        )
+                    )
+
+    elif effective_scope == "language_grand":
         if req.mode != "mcq":
             raise AssessmentValidationError("Grand Language Quiz only supports mode='mcq'.")
         if language_slug not in ("python", "cpp", "java"):
