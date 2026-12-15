@@ -134,6 +134,9 @@ select optgroup {
 }
 
 .workspace-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 1rem;
   font-weight: 700;
   color: var(--text-primary);
@@ -2258,6 +2261,9 @@ select optgroup {
 }
 
 .chat-turn-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--text-secondary);
@@ -3977,6 +3983,184 @@ select optgroup {
   color: var(--text-secondary);
   text-align: right;
   margin-top: 0.25rem;
+}
+
+/* ==========================================================================
+   Brand Logo, AI Thinking & Generation Waiting States
+   ========================================================================== */
+
+.brand-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--brand-size, 28px);
+  height: var(--brand-size, 28px);
+}
+
+.brand-logo--xs {
+  --brand-size: 20px;
+}
+
+.brand-logo--sm {
+  --brand-size: 28px;
+}
+
+.brand-logo--md {
+  --brand-size: 40px;
+}
+
+.brand-logo--lg {
+  --brand-size: 56px;
+}
+
+.brand-logo--xl {
+  --brand-size: 72px;
+}
+
+.brand-logo-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 22%;
+  overflow: hidden;
+  background-color: #090d16;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 2px 6px rgba(9, 13, 22, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-theme="light"] .brand-logo-frame {
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.12);
+}
+
+.brand-logo-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 26%;
+  background: conic-gradient(from 0deg, #3b82f6, #10b981, #f59e0b, #8b5cf6, #3b82f6);
+  opacity: 0.92;
+  animation: brandRingSpin 2.4s linear infinite;
+  pointer-events: none;
+}
+
+.brand-logo--xs .brand-logo-ring {
+  inset: -2px;
+}
+
+.brand-logo--animated {
+  animation: brandBreath 2s ease-in-out infinite;
+}
+
+@keyframes brandRingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes brandBreath {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.25));
+  }
+  50% {
+    transform: scale(1.03);
+    filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.35));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-ring,
+  .brand-logo--animated {
+    animation: none;
+  }
+}
+
+.tutor-empty-hero-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  border-radius: 28%;
+  background: radial-gradient(
+    circle,
+    rgba(59, 130, 246, 0.22) 0%,
+    rgba(16, 185, 129, 0.12) 48%,
+    transparent 72%
+  );
+}
+
+.tutor-empty-subtitle {
+  margin: -0.4rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.ai-thinking-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 0.2rem 0;
+}
+
+.ai-streaming-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.ai-wait-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  margin-top: 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-primary);
+}
+
+.ai-wait-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.ai-wait-card-text strong {
+  font-size: 0.88rem;
+}
+
+.ai-wait-card-text span {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.tutor-message-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .tutor-char-counter--over {

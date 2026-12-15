@@ -42,6 +42,7 @@ import {
 } from "../tutorState.ts";
 import type { PendingTutorTopic, WorkspaceLanguage } from "../workspaceState.ts";
 import { useSpeechToText } from "../useSpeechToText.ts";
+import { BrandLogo } from "./BrandLogo.tsx";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { MicDictateButton } from "./MicDictateButton.tsx";
 import { PrerequisiteModal } from "./PrerequisiteModal.tsx";
@@ -686,7 +687,13 @@ export function TutorPage({
 
           {!loadingHistory && !historyError && messages.length === 0 && (
             <div className="tutor-empty-state">
+              <div className="tutor-empty-hero-logo">
+                <BrandLogo size="xl" />
+              </div>
               <h3 className="tutor-empty-heading">What would you like to learn?</h3>
+              <p className="tutor-empty-subtitle">
+                Local AI programming tutor for Python, C++, and Java.
+              </p>
               <div className="tutor-starter-chips">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
@@ -709,14 +716,26 @@ export function TutorPage({
               aria-label={msg.role === "user" ? "Your message" : "AI Tutor reply"}
             >
               <div className="chat-turn-role">
-                {msg.role === "user" ? "You" : "Study Buddy"}
+                {msg.role === "assistant" && <BrandLogo size="xs" />}
+                <span>{msg.role === "user" ? "You" : "Study Buddy"}</span>
               </div>
               <div className="chat-turn-body">
                 {msg.role === "assistant" ? (
                   msg.content ? (
-                    <ChatMarkdown content={msg.content} />
+                    <>
+                      <ChatMarkdown content={msg.content} />
+                      {msg.streaming && (
+                        <div className="ai-streaming-status" role="status">
+                          <BrandLogo size="xs" animated />
+                          <span>Generating response...</span>
+                        </div>
+                      )}
+                    </>
                   ) : msg.streaming ? (
-                    <span className="muted">Thinking...</span>
+                    <span className="ai-thinking-indicator" role="status">
+                      <BrandLogo size="sm" animated />
+                      <span>Study Buddy is thinking...</span>
+                    </span>
                   ) : null
                 ) : (
                   <div className="chat-user-text">{msg.content}</div>

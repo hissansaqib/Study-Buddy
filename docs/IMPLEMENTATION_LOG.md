@@ -1776,3 +1776,20 @@ Chronological, append-only record of implementation tasks.
   - Scenario 3: `C++ Variables & Types` MCQ session generated `3` validated items with clean `expected_answer` and `explanation_text`.
   - Scenario 4: Podman submission on `challenge-cpp-cf-even-sum` passing `1/2` visible (`1/4` total) tests returned `status="failed"`, `partial_credit_percent=25`, and raised `cpp-control-flow` `coding_score` to `2.5 > 0`.
   - Active DB `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified byte-for-byte unchanged (`983040` bytes, SHA-256 `0419FE18C14EA6706179C0FC043B11F378FD3DF3754090BFE47379B904120150`) and `%TEMP%\study_buddy_bugfix_verify` deleted.
+
+---
+
+## Study Buddy Brand Logo, Favicon & Animated AI Thinking States (`2026-12-15`)
+
+### Summary of Changes
+- **Assets & HTML (`frontend/src/assets/study-buddy-logo.webp`, `frontend/public/{favicon.png,apple-touch-icon.png,study-buddy-logo.webp}`, `frontend/index.html`)**:
+  - Moved `study-buddy-logo.webp` out of the repository root into `frontend/src/assets/` and `frontend/public/`, generated crisp `64x64` `favicon.png` and `180x180` `apple-touch-icon.png`, and linked them in `frontend/index.html` with `<meta name="theme-color" content="#090D16" />`.
+- **Reusable `<BrandLogo />` (`frontend/src/brandLogoHelpers.ts`, `frontend/src/components/BrandLogo.tsx`, `frontend/src/index.css`)**:
+  - Added `<BrandLogo />` supporting `size` (`xs`/`sm`/`md`/`lg`/`xl`), `animated` (rotating conic gradient ring `#3B82F6 -> #10B981 -> #F59E0B -> #8B5CF6` + subtle breathing pulse with `@media (prefers-reduced-motion: reduce)` fallback; logo image itself stays upright/unrotated), and `decorative` accessibility defaults, framed inside a `#090D16` rounded squircle (`border-radius: 22%`) with crisp Dark/Light theme borders.
+- **UI Integration (`WorkspaceTopBar.tsx`, `TutorPage.tsx`, `PdfWorkspacePage.tsx`, `TempChatPage.tsx`, `AssessmentsPage.tsx`)**:
+  - Added `<BrandLogo size="sm" />` to the top-bar brand lockup, `<BrandLogo size="xl" />` with radial glow to the AI Tutor empty-chat hero, `<BrandLogo size="xs" />` beside `"Study Buddy"` assistant message labels, `<BrandLogo size="sm" animated />` / `<BrandLogo size="xs" animated />` for inline thinking/streaming states across AI Tutor, PDF Split Chat, and Temporary Chat, and `<BrandLogo size="md" animated />` in `.ai-wait-card` for Assessments generation and PDF upload/indexing.
+
+### Verification
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`74/74` passing in `frontend/src/shell.test.ts`, including new `BrandLogo` helper tests) and `npm run build` (`tsc -b && vite build`, `366` modules, `6.17s`) passed cleanly.
+- **Bundle Check**: Confirmed `frontend/dist/favicon.png`, `frontend/dist/apple-touch-icon.png`, `frontend/dist/study-buddy-logo.webp`, and `frontend/dist/assets/study-buddy-logo-*.webp` exist in `frontend/dist/`.
+- **Scope Check**: Zero backend, database, Alembic, launcher script, or `project-reference/` files modified; no stray `.webp` in repo root.

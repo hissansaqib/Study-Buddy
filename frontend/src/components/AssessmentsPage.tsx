@@ -53,6 +53,7 @@ import {
 } from "../assessmentHelpers.ts";
 import { useWorkspace } from "../workspaceContext.tsx";
 import type { CodingLanguage } from "../workspaceState.ts";
+import { BrandLogo } from "./BrandLogo.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
 import { StatusState } from "./StatusState.tsx";
 
@@ -1130,9 +1131,19 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
                 : "Start Assessment"}
           </button>
           {creating && (
-            <p className="assessment-generating-note" role="status">
-              {ASSESSMENT_GENERATING_NOTE}
-            </p>
+            <div className="ai-wait-card" role="status">
+              <BrandLogo size="md" animated />
+              <div className="ai-wait-card-text">
+                <strong>
+                  {scope === "language_grand"
+                    ? "Generating verified Grand Quiz..."
+                    : mode === "mcq"
+                      ? "Generating verified quiz questions..."
+                      : "Building your coding challenge..."}
+                </strong>
+                <span>{ASSESSMENT_GENERATING_NOTE}</span>
+              </div>
+            </div>
           )}
         </div>
       </section>

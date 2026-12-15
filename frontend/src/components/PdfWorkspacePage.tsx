@@ -50,6 +50,7 @@ import {
 } from "../tutorState.ts";
 import type { PendingPdfOpen } from "../workspaceState.ts";
 import { useSpeechToText } from "../useSpeechToText.ts";
+import { BrandLogo } from "./BrandLogo.tsx";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { MicDictateButton } from "./MicDictateButton.tsx";
 import { StatusState } from "./StatusState.tsx";
@@ -768,6 +769,15 @@ export function PdfWorkspacePage({
           <span className="muted pdf-upload-hint">
             Drag &amp; drop a `.pdf` file here (up to {maxFileLabel})
           </span>
+          {uploading && (
+            <div className="ai-wait-card" role="status">
+              <BrandLogo size="md" animated />
+              <div className="ai-wait-card-text">
+                <strong>Indexing PDF document...</strong>
+                <span>Extracting text and building local search index.</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {uploadError && (
@@ -1315,14 +1325,26 @@ export function PdfWorkspacePage({
                       aria-label={msg.role === "user" ? "Your message" : "AI Tutor reply"}
                     >
                       <div className="chat-turn-role">
-                        {msg.role === "user" ? "You" : "Study Buddy"}
+                        {msg.role === "assistant" && <BrandLogo size="xs" />}
+                        <span>{msg.role === "user" ? "You" : "Study Buddy"}</span>
                       </div>
                       <div className="chat-turn-body">
                         {msg.role === "assistant" ? (
                           msg.content ? (
-                            <ChatMarkdown content={msg.content} />
+                            <>
+                              <ChatMarkdown content={msg.content} />
+                              {msg.streaming && (
+                                <div className="ai-streaming-status" role="status">
+                                  <BrandLogo size="xs" animated />
+                                  <span>Generating response...</span>
+                                </div>
+                              )}
+                            </>
                           ) : msg.streaming ? (
-                            <span className="muted">Thinking...</span>
+                            <span className="ai-thinking-indicator" role="status">
+                              <BrandLogo size="sm" animated />
+                              <span>Study Buddy is thinking...</span>
+                            </span>
                           ) : null
                         ) : (
                           <div className="chat-user-text">{msg.content}</div>

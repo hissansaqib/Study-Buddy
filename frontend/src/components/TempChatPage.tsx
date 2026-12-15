@@ -18,6 +18,7 @@ import {
   validateMessageInput,
 } from "../tutorState.ts";
 import type { WorkspaceLanguage } from "../workspaceState.ts";
+import { BrandLogo } from "./BrandLogo.tsx";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { StatusState } from "./StatusState.tsx";
 
@@ -231,13 +232,17 @@ export function TempChatPage({
             messages.map((msg) => (
               <div key={msg.id} className={`tutor-message tutor-message-${msg.role}`}>
                 <div className="tutor-message-meta">
+                  {msg.role === "assistant" && <BrandLogo size="xs" />}
                   <strong>{msg.role === "user" ? "You" : "Study Buddy"}</strong>
                 </div>
                 {msg.role === "assistant" ? (
                   msg.content ? (
                     <ChatMarkdown content={msg.content} />
                   ) : msg.streaming ? (
-                    <span className="muted">Thinking...</span>
+                    <span className="ai-thinking-indicator" role="status">
+                      <BrandLogo size="sm" animated />
+                      <span>Study Buddy is thinking...</span>
+                    </span>
                   ) : null
                 ) : (
                   <div className="chat-user-text">{msg.content}</div>

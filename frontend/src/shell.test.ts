@@ -5675,3 +5675,31 @@ test("Chat History pills preserve multi-topic Turn 1 and Turn 2 tags with compac
   assert.deepEqual(display.hidden, ["do-while Loops"]);
 });
 
+test("BrandLogo helpers resolve sizes, animation classes, and decorative accessibility defaults", async () => {
+  const { BRAND_LOGO_SIZE_PX, getBrandLogoA11yProps, getBrandLogoClasses } = await import(
+    "./brandLogoHelpers.ts"
+  );
+
+  assert.deepEqual(BRAND_LOGO_SIZE_PX, {
+    xs: 20,
+    sm: 28,
+    md: 40,
+    lg: 56,
+    xl: 72,
+  });
+
+  assert.equal(getBrandLogoClasses(), "brand-logo brand-logo--sm");
+  assert.equal(
+    getBrandLogoClasses({ size: "xl", animated: true, className: "hero-logo" }),
+    "brand-logo brand-logo--xl brand-logo--animated hero-logo",
+  );
+  assert.equal(
+    getBrandLogoClasses({ size: "md", animated: false }),
+    "brand-logo brand-logo--md",
+  );
+
+  assert.deepEqual(getBrandLogoA11yProps(), { alt: "", "aria-hidden": "true" });
+  assert.deepEqual(getBrandLogoA11yProps(true), { alt: "", "aria-hidden": "true" });
+  assert.deepEqual(getBrandLogoA11yProps(false), { alt: "Study Buddy logo" });
+});
+

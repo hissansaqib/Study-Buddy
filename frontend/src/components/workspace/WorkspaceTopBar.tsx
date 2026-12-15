@@ -2,6 +2,7 @@ import type { MouseEvent, RefObject } from "react";
 import type { BackendState } from "../../healthState.ts";
 import { useWorkspace } from "../../workspaceContext.tsx";
 import type { WorkspaceLanguage } from "../../workspaceState.ts";
+import { BrandLogo } from "../BrandLogo.tsx";
 import { GlobalAiStatusPill } from "./GlobalAiStatusPill.tsx";
 
 interface WorkspaceTopBarProps {
@@ -56,7 +57,8 @@ export function WorkspaceTopBar({
         </button>
 
         <a href="/" className="workspace-brand" onClick={handleBrandClick}>
-          Study Buddy
+          <BrandLogo size="sm" />
+          <span>Study Buddy</span>
         </a>
 
         <span className="workspace-active-title">
