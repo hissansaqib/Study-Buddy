@@ -4,6 +4,7 @@ export type WorkspaceMode =
   | "chat-history"
   | "pdfs"
   | "assessments"
+  | "weakness-lab"
   | "coding-lab"
   | "code-library"
   | "analytics"
@@ -46,6 +47,13 @@ export const APP_ROUTES: AppRoute[] = [
     description: "MCQs, code-output prediction, and practical coding challenges.",
     group: "main",
     mode: "assessments",
+  },
+  {
+    path: "/weakness-lab",
+    label: "Weakness Lab",
+    description: "Diagnose touched weak areas, stream grounded coaching, and run targeted practice.",
+    group: "main",
+    mode: "weakness-lab",
   },
   {
     path: "/coding-lab",

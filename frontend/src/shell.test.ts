@@ -58,8 +58,8 @@ import {
 
 test("7-tab primary nav + settings routes are defined and legacy routes redirect cleanly", async () => {
   const { PRIMARY_NAV_ROUTES, resolveLegacyRedirect } = await import("./routes.ts");
-  assert.equal(APP_ROUTES.length, 8);
-  assert.equal(PRIMARY_NAV_ROUTES.length, 7);
+  assert.equal(APP_ROUTES.length, 9);
+  assert.equal(PRIMARY_NAV_ROUTES.length, 8);
   assert.deepEqual(
     PRIMARY_NAV_ROUTES.map((r) => [r.path, r.label]),
     [
@@ -67,6 +67,7 @@ test("7-tab primary nav + settings routes are defined and legacy routes redirect
       ["/chat-history", "Chat History"],
       ["/pdfs", "PDFs"],
       ["/assessments", "Assessments"],
+      ["/weakness-lab", "Weakness Lab"],
       ["/coding-lab", "Coding Lab"],
       ["/code-library", "Code Library"],
       ["/analytics", "Profile & Analytics"],
@@ -5703,3 +5704,188 @@ test("BrandLogo helpers resolve sizes, animation classes, and decorative accessi
   assert.deepEqual(getBrandLogoA11yProps(false), { alt: "Study Buddy logo" });
 });
 
+
+
+test("Weakness Lab route, pure helpers, and typed client builders", async () => {
+  const {
+    resolveWeaknessLanguage,
+    getWeaknessGapBadge,
+    formatWeaknessSeverity,
+    resolveWeaknessScopeFilters,
+    getWeaknessEmptyStateCopy,
+    hasCodingApplicableWeakness,
+  } = await import("./weaknessHelpers.ts");
+  const {
+    buildWeaknessDiagnosisPath,
+    fetchWeaknessDiagnosis,
+    streamWeaknessExplanation,
+    createWeaknessMcqPractice,
+    createWeaknessCodingPractice,
+  } = await import("./api/client.ts");
+
+  assert.equal(matchRoute("/weakness-lab")?.mode, "weakness-lab");
+  assert.equal(resolveWeaknessLanguage("cpp"), "cpp");
+  assert.equal(resolveWeaknessLanguage("language-neutral"), "python");
+
+  assert.equal(getWeaknessGapBadge("coding_gap").label, "Coding Gap");
+  assert.equal(getWeaknessGapBadge("mcq_gap").label, "Quiz Misses");
+  assert.equal(getWeaknessGapBadge("practice_gap").label, "Needs Practice");
+  assert.equal(getWeaknessGapBadge("theory_gap").label, "Theory Needed");
+
+  assert.equal(formatWeaknessSeverity(82.4).level, "high");
+  assert.equal(formatWeaknessSeverity(55).level, "medium");
+  assert.equal(formatWeaknessSeverity(20).level, "low");
+
+  const emptyNoActivity = getWeaknessEmptyStateCopy("no_activity_yet", "cpp");
+  assert.match(emptyNoActivity.title, /C\+\+20/);
+  const emptyStrong = getWeaknessEmptyStateCopy("all_touched_topics_strong", "python");
+  assert.match(emptyStrong.title, /Python 3\.12/);
+
+  const sampleFilters = {
+    topics: [
+      {
+        topic_id: "t1",
+        topic_slug: "cpp-loops",
+        topic_title: "Loops (C++)",
+        touched_subtopic_count: 2,
+        weak_subtopic_count: 1,
+        subtopics: [
+          {
+            subtopic_id: "s1",
+            subtopic_slug: "cpp-while-loops",
+            subtopic_title: "while Loops",
+            overall_mastery: 25,
+            is_weak: true,
+          },
+          {
+            subtopic_id: "s2",
+            subtopic_slug: "cpp-for-loops",
+            subtopic_title: "for Loops",
+            overall_mastery: 85,
+            is_weak: false,
+          },
+        ],
+      },
+    ],
+  };
+
+  const topicSel = resolveWeaknessScopeFilters(sampleFilters, "topic", null, null);
+  assert.equal(topicSel.topicSlug, "cpp-loops");
+  assert.equal(topicSel.subtopicSlug, null);
+
+  const subSel = resolveWeaknessScopeFilters(sampleFilters, "subtopic", null, "cpp-for-loops");
+  assert.equal(subSel.topicSlug, "cpp-loops");
+  assert.equal(subSel.subtopicSlug, "cpp-for-loops");
+
+  assert.equal(
+    hasCodingApplicableWeakness([
+      {
+        subtopic_id: "s1",
+        subtopic_slug: "x",
+        subtopic_title: "X",
+        topic_id: "t1",
+        topic_slug: "t",
+        topic_title: "T",
+        overall_mastery: 20,
+        theory_score: 10,
+        mcq_score: 0,
+        coding_score: 0,
+        coding_applicable: true,
+        gap_types: ["coding_gap"],
+        severity_score: 80,
+        evidence_notes: [],
+        recommended_difficulty: "beginner",
+      },
+    ]),
+    true,
+  );
+  assert.equal(hasCodingApplicableWeakness([]), false);
+
+  assert.equal(
+    buildWeaknessDiagnosisPath({
+      language_slug: "cpp",
+      scope: "subtopic",
+      subtopic_slug: "cpp-while-loops",
+    }),
+    "/api/weakness/diagnosis?language_slug=cpp&scope=subtopic&subtopic_slug=cpp-while-loops",
+  );
+
+  const calls: Array<{ url: string; method: string; body?: string }> = [];
+  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? init.body : undefined,
+    });
+    if (url.includes("/api/weakness/diagnosis")) {
+      return new Response(
+        JSON.stringify({
+          language_slug: "cpp",
+          scope: "language",
+          topic_slug: null,
+          subtopic_slug: null,
+          has_sufficient_data: false,
+          touched_subtopic_count: 0,
+          empty_reason: "no_activity_yet",
+          empty_message: "None yet",
+          recommended_practice_mode: "mcq",
+          weak_subtopics: [],
+          available_filters: { topics: [] },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("/api/weakness/explain/stream")) {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: {"type":"token","text":"Fix boundary"}\n\n'));
+          controller.enqueue(new TextEncoder().encode('data: {"type":"done","done_reason":"stop"}\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const diag = await fetchWeaknessDiagnosis("http://127.0.0.1:8000", { language_slug: "cpp" }, mockFetch);
+  assert.equal(diag.has_sufficient_data, false);
+
+  let streamed = "";
+  let doneCalled = false;
+  await streamWeaknessExplanation(
+    "http://127.0.0.1:8000",
+    { language_slug: "cpp", scope: "language" },
+    {
+      onToken: (t) => {
+        streamed += t;
+      },
+      onDone: () => {
+        doneCalled = true;
+      },
+      onError: () => {},
+    },
+    undefined,
+    mockFetch,
+  );
+  assert.equal(streamed, "Fix boundary");
+  assert.equal(doneCalled, true);
+
+  await createWeaknessMcqPractice(
+    "http://127.0.0.1:8000",
+    { language_slug: "cpp", scope: "language", question_count: 4 },
+    mockFetch,
+  );
+  await createWeaknessCodingPractice(
+    "http://127.0.0.1:8000",
+    { language_slug: "cpp", scope: "topic", topic_slug: "cpp-loops" },
+    mockFetch,
+  );
+  assert.equal(calls.length, 4);
+  assert.ok(calls[2].url.endsWith("/api/weakness/practice/mcq"));
+  assert.ok(calls[3].url.endsWith("/api/weakness/practice/coding"));
+});

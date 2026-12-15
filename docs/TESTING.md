@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-15` (`287` backend tests [`286` passed, `1` skipped], `73/73` frontend tests, `tsc -b && vite build` & disposable `%TEMP%` live verification)
+**Last Updated:** `2026-12-15` (`293` backend tests [`292` passed, `1` skipped], `75/75` frontend tests, `tsc -b && vite build` & disposable `%TEMP%\study_buddy_weakness_verify` live verification)
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`

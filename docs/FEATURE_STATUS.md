@@ -1,7 +1,7 @@
 # Study Buddy — Feature Status
 
 **Current Phase:** `WS-07` + PDF Study Workspace, Local STT, LaTeX/Admission Polish, `0015` Multi-Tag Classifier & Frontend Polish Complete  
-**Last Updated:** `2026-12-15` (Accuracy Fixes: Podman MCQ Verification, Typo-Tolerant Multi-Tagging, Personalized Prereq Rewriting & Partial Test Credit)
+**Last Updated:** `2026-12-15` (Weakness Lab: Touched-Only Diagnosis, Grounded SSE Coaching, Sequential Targeted MCQ & Coding Fix Practice)
 
 ## Phase 0 & Phase 1 Task Status
 

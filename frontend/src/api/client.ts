@@ -2959,3 +2959,181 @@ export async function deletePdf(
     fetchFn,
   );
 }
+
+
+// --- Weakness Lab ---
+
+export type WeaknessLanguageSlug = "python" | "cpp" | "java";
+export type WeaknessScope = "language" | "topic" | "subtopic";
+export type WeaknessGapType = "coding_gap" | "mcq_gap" | "practice_gap" | "theory_gap";
+export type WeaknessPracticeMode = "mcq" | "coding";
+export type WeaknessEmptyReason = "no_activity_yet" | "all_touched_topics_strong";
+
+export interface WeakSubtopicItem {
+  subtopic_id: string;
+  subtopic_slug: string;
+  subtopic_title: string;
+  topic_id: string;
+  topic_slug: string;
+  topic_title: string;
+  overall_mastery: number;
+  theory_score: number;
+  mcq_score: number;
+  coding_score: number;
+  coding_applicable: boolean;
+  gap_types: WeaknessGapType[];
+  severity_score: number;
+  evidence_notes: string[];
+  recommended_difficulty: DifficultyLevel;
+}
+
+export interface WeaknessFilterSubtopicItem {
+  subtopic_id: string;
+  subtopic_slug: string;
+  subtopic_title: string;
+  overall_mastery: number;
+  is_weak: boolean;
+}
+
+export interface WeaknessFilterTopicItem {
+  topic_id: string;
+  topic_slug: string;
+  topic_title: string;
+  touched_subtopic_count: number;
+  weak_subtopic_count: number;
+  subtopics: WeaknessFilterSubtopicItem[];
+}
+
+export interface WeaknessAvailableFilters {
+  topics: WeaknessFilterTopicItem[];
+}
+
+export interface WeaknessDiagnosisResponse {
+  language_slug: WeaknessLanguageSlug;
+  scope: WeaknessScope;
+  topic_slug: string | null;
+  subtopic_slug: string | null;
+  has_sufficient_data: boolean;
+  touched_subtopic_count: number;
+  empty_reason: WeaknessEmptyReason | null;
+  empty_message: string | null;
+  recommended_practice_mode: WeaknessPracticeMode;
+  weak_subtopics: WeakSubtopicItem[];
+  available_filters: WeaknessAvailableFilters;
+}
+
+export interface WeaknessExplainRequest {
+  language_slug: WeaknessLanguageSlug;
+  scope?: WeaknessScope;
+  topic_slug?: string | null;
+  subtopic_slug?: string | null;
+  focus_subtopic_ids?: string[] | null;
+}
+
+export interface WeaknessPracticeMCQRequest {
+  language_slug: WeaknessLanguageSlug;
+  scope?: WeaknessScope;
+  topic_slug?: string | null;
+  subtopic_slug?: string | null;
+  question_count?: number;
+  difficulty?: DifficultyLevel | null;
+}
+
+export interface WeaknessPracticeMCQResponse {
+  session: AssessmentSessionSummaryResponse;
+  items: AssessmentItemPublicResponse[];
+  feedback: AssessmentFeedbackResponse | null;
+  targeted_subtopic_titles: string[];
+  weakness_focus_summary: string;
+}
+
+export interface WeaknessPracticeCodingRequest {
+  language_slug: WeaknessLanguageSlug;
+  scope?: WeaknessScope;
+  topic_slug?: string | null;
+  subtopic_slug?: string | null;
+  difficulty?: DifficultyLevel | null;
+}
+
+export function buildWeaknessDiagnosisPath(params: {
+  language_slug: WeaknessLanguageSlug;
+  scope?: WeaknessScope;
+  topic_slug?: string | null;
+  subtopic_slug?: string | null;
+}): string {
+  const sp = new URLSearchParams();
+  sp.set("language_slug", params.language_slug);
+  sp.set("scope", params.scope ?? "language");
+  if (params.topic_slug) {
+    sp.set("topic_slug", params.topic_slug);
+  }
+  if (params.subtopic_slug) {
+    sp.set("subtopic_slug", params.subtopic_slug);
+  }
+  return `/api/weakness/diagnosis?${sp.toString()}`;
+}
+
+export async function fetchWeaknessDiagnosis(
+  apiBase: string = DEFAULT_API_BASE,
+  params: {
+    language_slug: WeaknessLanguageSlug;
+    scope?: WeaknessScope;
+    topic_slug?: string | null;
+    subtopic_slug?: string | null;
+  },
+  fetchFn: typeof fetch = fetch,
+): Promise<WeaknessDiagnosisResponse> {
+  return apiRequest<WeaknessDiagnosisResponse>(
+    buildWeaknessDiagnosisPath(params),
+    { method: "GET" },
+    apiBase,
+    fetchFn,
+  );
+}
+
+export async function streamWeaknessExplanation(
+  apiBase: string = DEFAULT_API_BASE,
+  payload: WeaknessExplainRequest,
+  callbacks: SseStreamCallbacks,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): Promise<void> {
+  return consumeSseResponse(
+    "/api/weakness/explain/stream",
+    payload,
+    callbacks,
+    apiBase,
+    signal,
+    fetchFn,
+  );
+}
+
+export async function createWeaknessMcqPractice(
+  apiBase: string = DEFAULT_API_BASE,
+  payload: WeaknessPracticeMCQRequest,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs: number = ASSESSMENT_CREATE_TIMEOUT_MS,
+): Promise<WeaknessPracticeMCQResponse> {
+  return apiRequest<WeaknessPracticeMCQResponse>(
+    "/api/weakness/practice/mcq",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+    timeoutMs,
+  );
+}
+
+export async function createWeaknessCodingPractice(
+  apiBase: string = DEFAULT_API_BASE,
+  payload: WeaknessPracticeCodingRequest,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs: number = ASSESSMENT_CREATE_TIMEOUT_MS,
+): Promise<ChallengeSessionDetailResponse> {
+  return apiRequest<ChallengeSessionDetailResponse>(
+    "/api/weakness/practice/coding",
+    { method: "POST", body: JSON.stringify(payload) },
+    apiBase,
+    fetchFn,
+    timeoutMs,
+  );
+}

@@ -4187,3 +4187,388 @@ select optgroup {
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+
+/* --- Weakness Lab --- */
+
+.weakness-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  max-width: 1080px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.weakness-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.weakness-title {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.weakness-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  max-width: 64ch;
+}
+
+.weakness-scope-bar {
+  display: inline-flex;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-secondary);
+}
+
+.weakness-scope-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.weakness-scope-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.weakness-scope-btn-active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.weakness-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.weakness-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  min-width: 240px;
+}
+
+.weakness-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 2.25rem 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+}
+
+.weakness-empty-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.weakness-empty-card p {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+.weakness-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.weakness-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.weakness-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 0.9rem;
+}
+
+.weakness-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.weakness-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.weakness-card-topic {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.weakness-card-title {
+  margin: 0.15rem 0 0;
+  font-size: 1rem;
+}
+
+.weakness-severity {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.weakness-severity-high {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--status-error);
+}
+
+.weakness-severity-medium {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.weakness-severity-low {
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--accent);
+}
+
+.weakness-mastery-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.weakness-gap-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.weakness-gap-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+}
+
+.weakness-gap-coding {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--status-error);
+}
+
+.weakness-gap-mcq {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+}
+
+.weakness-gap-practice {
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--accent);
+}
+
+.weakness-gap-theory {
+  background: rgba(139, 92, 246, 0.14);
+  color: #8b5cf6;
+}
+
+.weakness-evidence-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.83rem;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.weakness-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.weakness-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.weakness-panel-header h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.weakness-panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.weakness-panel-meta {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.weakness-error-banner {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--status-error);
+  font-size: 0.88rem;
+}
+
+.weakness-quiz-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.weakness-quiz-score-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: rgba(59, 130, 246, 0.1);
+  font-size: 0.9rem;
+}
+
+.weakness-quiz-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.weakness-quiz-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.weakness-quiz-stem {
+  margin: 0;
+  font-weight: 600;
+}
+
+.weakness-code-snippet {
+  margin: 0;
+  padding: 0.65rem;
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  overflow-x: auto;
+  font-size: 0.84rem;
+}
+
+.weakness-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.weakness-option-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.weakness-option-correct {
+  border-color: var(--status-ok, #10b981);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.weakness-option-wrong {
+  border-color: var(--status-error);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.weakness-answer-feedback {
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+.weakness-answer-feedback p {
+  margin: 0.25rem 0 0;
+}
+
+.weakness-feedback-ok {
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.weakness-feedback-err {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.weakness-coding-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.weakness-coding-instructions {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.weakness-editor-wrap {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  min-height: 220px;
+}
+
+.weakness-coding-actions {
+  display: flex;
+  gap: 0.6rem;
+}

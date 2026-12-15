@@ -224,8 +224,10 @@ class WS05PracticalChallengesTests(unittest.TestCase):
             self.assertEqual(fail_res.attempt.visible_passed, 2)
             self.assertEqual(fail_res.attempt.hidden_passed, 0)
             self.assertEqual(fail_res.attempt.hidden_total, 2)
-            self.assertNotIn("-15", fail_res.model_dump_json())
-            self.assertNotIn('"-40"', fail_res.model_dump_json())
+            serialized_no_ts = json.dumps(fail_res.model_dump(mode="json", exclude={"attempt": {"submitted_at"}}))
+            self.assertNotIn('"-15"', serialized_no_ts)
+            self.assertNotIn("-15\\n", serialized_no_ts)
+            self.assertNotIn('"-40"', serialized_no_ts)
 
             # 2. Passing retry -> emits coding.execution.attempted (passed) + coding.debugging.attempted (passed)
             pass_res = submit_challenge_solution(

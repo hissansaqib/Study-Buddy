@@ -1813,3 +1813,29 @@ Chronological, append-only record of implementation tasks.
 - **Weakness Lab Suite (`tests/test_weakness_lab.py`)**: `Ran 6 tests in 21.310s — OK` (`6/6` passing).
 - **Full Backend Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 293 tests in 495.914s` — `291` passed, `1` skipped (Windows symlink privilege check in `test_backup.py`), `1` pre-existing date-collision failure in `test_ws05_practical_challenges.py` (`test_04_verified_execution_debugging_evidence_idempotency_and_language_separation`: `assertNotIn("-15", ...)` matched today's date `2026-12-15` in `submitted_at`).
 - **Migrations / Scope Check**: Zero Alembic migrations added (head remains `0015_conversation_tags_and_categories`); zero frontend, launcher script, or `project-reference/` files modified.
+
+
+---
+
+## Weakness Lab Frontend, Date-Collision Test Fix & Live Verification (`2026-12-15`)
+
+### Summary of Changes
+- **Typed API Client & Pure Helpers (`frontend/src/api/client.ts`, `frontend/src/weaknessHelpers.ts`)**:
+  - Added `buildWeaknessDiagnosisPath()`, `fetchWeaknessDiagnosis()`, `streamWeaknessExplanation()` (reusing `consumeSseResponse()` + `AbortController`), `createWeaknessMcqPractice()`, and `createWeaknessCodingPractice()`.
+  - Added pure helpers (`resolveWeaknessLanguage`, `formatWeaknessLanguageLabel`, `getWeaknessGapBadge`, `formatWeaknessSeverity`, `resolveWeaknessScopeFilters`, `getWeaknessEmptyStateCopy`, `hasCodingApplicableWeakness`).
+- **Route & Sidebar Tab (`frontend/src/routes.ts`, `frontend/src/App.tsx`)**:
+  - Added `/weakness-lab` (**Weakness Lab**) right below `/assessments` in `APP_ROUTES` (`9` total routes, `8` primary nav tabs) and wired `<WeaknessLabPage />` synced with `selectedLanguage`.
+- **Weakness Lab Workspace (`frontend/src/components/WeaknessLabPage.tsx`, `frontend/src/index.css`)**:
+  - Implemented scope switcher (`Entire Language` | `Topic` | `Subtopic`) with touched-only dropdowns from `available_filters`, honest empty states (`no_activity_yet`, `all_touched_topics_strong`), instant weakness evidence cards (`Theory / MCQ / Code`, gap badges, severity, `evidence_notes`), strictly sequential `Explain & Build Quiz` (streams coaching first, then builds 4-question quiz only after `onDone` without abort/error), `Explain Only`, `Targeted Quiz (MCQ)`, `Targeted Coding Fix`, in-tab MCQ runner synced to `/assessments` with live diagnosis refresh, and in-tab `CodeMirrorEditor` + Podman submission runner with partial test-pass credit callout.
+- **Test Fix (`backend/tests/test_ws05_practical_challenges.py`)**:
+  - Updated `test_04_verified_execution_debugging_evidence_idempotency_and_language_separation` to exclude `attempt.submitted_at` and check quoted/newline hidden-input markers (`'"-15"'`, `"-15\\n"`) so hidden test-input leakage remains verified without colliding with calendar day `-15` or random UUID hex segments.
+
+### Verification
+- **Backend Full Suite (`python -m unittest discover -s tests -v` in `backend/`)**: `Ran 293 tests in 586.445s — OK (skipped=1)` (`292` passed, `1` skipped Windows symlink privilege check in `test_backup.py`).
+- **Frontend Suite & Build (`frontend/`)**: `npm test` (`75/75` passing in `frontend/src/shell.test.ts`) and `npm run build` (`tsc -b && vite build`, `370` modules, `7.00s`) passed cleanly.
+- **Disposable Live Verification (`%TEMP%\study_buddy_weakness_verify`, FastAPI + Ollama `qwen2.5-coder:3b`)**:
+  - Untouched C++ returned `has_sufficient_data=False`, `empty_reason="no_activity_yet"`, `topics_count=0`.
+  - Missed MCQ on `cpp-for-loops` surfaced `lang_weak=1`, `topic_weak=1`, `sub_weak=1`, `top_gaps=coding_gap,mcq_gap,theory_gap`.
+  - `POST /api/weakness/explain/stream` returned HTTP 200 SSE (`has_token=True`, `has_done=True`, `18,109` bytes).
+  - `POST /api/weakness/practice/mcq` persisted a real `AssessmentSession` and answering it updated `/api/analytics/roadmap/cpp` (`mcq_attempts=3`, `mcq_score=7.5`).
+  - Active DB `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified byte-for-byte unchanged (`983040` bytes, SHA-256 `E0E284752957D3DC05B35EC7DFD35B66B9DBB8D0BB8B35F3EB159E8E8AC5E9BB`) and `%TEMP%\study_buddy_weakness_verify` deleted.

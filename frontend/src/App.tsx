@@ -9,6 +9,7 @@ import { CodingLabPage } from "./components/CodingLabPage.tsx";
 import { CodeLibraryPage, type CodingLabHandoff } from "./components/CodeLibraryPage.tsx";
 import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
 import { AssessmentsPage } from "./components/AssessmentsPage.tsx";
+import { WeaknessLabPage } from "./components/WeaknessLabPage.tsx";
 import { WorkspaceShell } from "./components/workspace/WorkspaceShell.tsx";
 import { WorkspaceProvider, useWorkspace } from "./workspaceContext.tsx";
 import {
@@ -161,6 +162,13 @@ function AppWorkspaceContent({
           <AssessmentsPage
             apiBase={API_BASE}
             defaultDifficulty={settings?.preferred_difficulty ?? "beginner"}
+          />
+        ) : activeRoute.path === "/weakness-lab" ? (
+          <WeaknessLabPage
+            apiBase={API_BASE}
+            theme={theme}
+            workspaceLanguage={selectedLanguage}
+            onNavigate={navigate}
           />
         ) : activeRoute.path === "/coding-lab" ? (
           <CodingLabPage
