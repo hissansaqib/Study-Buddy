@@ -103,10 +103,59 @@ class AssessmentUnavailableError(RuntimeError):
         self.message = message
 
 
+_CODE_REFERENCE_PATTERN = re.compile(
+    r"(?:"
+    r"following[\s\w+#.-]{0,40}\bcode\b|"
+    r"\bcode\s+snippet\b|"
+    r"\bthis\s+code\b|"
+    r"\bgiven\s+code\b|"
+    r"\bbelow[\s\w+#.-]{0,20}\bcode\b|"
+    r"\bprogram\s+below\b|"
+    r"\bfollowing[\s\w+#.-]{0,40}\bprogram\b|"
+    r"\bfollowing[\s\w+#.-]{0,40}\bsnippet\b|"
+    r"\boutput\s+of\s+the\s+following\b|"
+    r"\bwhat\s+(?:does|will)\s+(?:this|the\s+following)\s+(?:code|snippet|program|function|loop)\b"
+    r")",
+    re.IGNORECASE,
+)
+_FENCED_CODE_BLOCK_PATTERN = re.compile(r"```[^\n]*\n([\s\S]*?)```")
+
+
+def stem_references_code(stem: str) -> bool:
+    return bool(_CODE_REFERENCE_PATTERN.search(stem or ""))
+
+
+def has_valid_fenced_code(text: str) -> bool:
+    for match in _FENCED_CODE_BLOCK_PATTERN.finditer(text or ""):
+        if match.group(1).strip():
+            return True
+    return False
+
+
+def has_non_empty_code(stem: str, code_snippet: str | None) -> bool:
+    if (code_snippet or "").strip():
+        return True
+    return has_valid_fenced_code(stem)
+
+
+def validate_mcq_code_requirement(
+    *,
+    stem: str,
+    code_snippet: str | None,
+    question_type: str | None = None,
+) -> None:
+    if question_type in {"output_prediction", "debugging"} or stem_references_code(stem):
+        if not has_non_empty_code(stem, code_snippet):
+            raise ValueError(
+                "MCQ referencing code or using output_prediction/debugging must include a non-empty code_snippet or fenced code block."
+            )
+
+
 class GeneratedMCQCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     stem: str = Field(min_length=5, max_length=1000)
+    code_snippet: str | None = Field(default=None, max_length=2000)
     options: list[str] = Field(min_length=4, max_length=4)
     correct_option_index: int = Field(ge=0, le=3)
     explanation: str = Field(min_length=5, max_length=2000)
@@ -129,6 +178,16 @@ class GeneratedMCQCandidate(BaseModel):
         if len(set(opt.casefold() for opt in cleaned)) != 4:
             raise ValueError("All 4 options must be distinct.")
         return cleaned
+
+    @model_validator(mode="after")
+    def _validate_code_presence(self) -> "GeneratedMCQCandidate":
+        self.code_snippet = (self.code_snippet or "").strip() or None
+        validate_mcq_code_requirement(
+            stem=self.stem,
+            code_snippet=self.code_snippet,
+            question_type=None,
+        )
+        return self
 
 
 _NON_DETERMINISTIC_SNIPPET_MARKERS = (
@@ -197,12 +256,18 @@ class GeneratedMixedMCQItem(BaseModel):
 
     @model_validator(mode="after")
     def _validate_subtype_fields(self) -> "GeneratedMixedMCQItem":
-        if self.question_subtype == "output_prediction":
-            snippet = (self.code_snippet or "").strip()
-            if not snippet:
-                raise ValueError("output_prediction items must include a non-empty code_snippet.")
+        snippet = (self.code_snippet or "").strip() or None
+        validate_mcq_code_requirement(
+            stem=self.stem,
+            code_snippet=snippet,
+            question_type=self.question_subtype,
+        )
+        if self.question_subtype == "output_prediction" or stem_references_code(self.stem):
+            code_to_check = snippet or ""
+            for match in _FENCED_CODE_BLOCK_PATTERN.finditer(self.stem):
+                code_to_check = f"{code_to_check}\n{match.group(1)}"
             for marker in _NON_DETERMINISTIC_SNIPPET_MARKERS:
-                if marker in snippet:
+                if marker in code_to_check:
                     raise ValueError(f"code_snippet must be deterministic (found '{marker}').")
             self.code_snippet = snippet
         else:
@@ -508,6 +573,7 @@ def _fetch_canonical_questions(
             try:
                 GeneratedMCQCandidate(
                     stem=str(payload.get("prompt", "")),
+                    code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
                     options=list(payload.get("options", [])),
                     correct_option_index=int(payload.get("correct_option_index", -1)),
                     explanation=str(payload.get("explanation", "")),
@@ -932,11 +998,15 @@ def _salvage_mixed_mcq_items(raw_text: str) -> list[GeneratedMixedMCQItem]:
         item.pop("answer", None)
 
         raw_sub = str(item.get("question_subtype") or "").strip().lower()
-        has_snippet = bool(str(item.get("code_snippet") or "").strip())
-        if raw_sub in ("output_prediction", "output", "code_output", "tracing"):
+        stem_str = str(item.get("stem") or "")
+        has_snippet = has_non_empty_code(stem_str, item.get("code_snippet"))
+        if raw_sub in ("output_prediction", "output", "code_output", "tracing", "debugging", "debug"):
             item["question_subtype"] = "output_prediction"
         elif raw_sub in ("conceptual", "mcq", "concept", "theory"):
-            item["question_subtype"] = "conceptual"
+            if stem_references_code(stem_str) and has_snippet:
+                item["question_subtype"] = "output_prediction"
+            else:
+                item["question_subtype"] = "conceptual"
         else:
             item["question_subtype"] = "output_prediction" if has_snippet else "conceptual"
 
@@ -1349,7 +1419,10 @@ def _generate_mixed_mcq_quiz(
             _run_batch(
                 conceptual_count,
                 output_count,
-                attempt_hint="IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3.",
+                attempt_hint=(
+                    "IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3. "
+                    "Every output_prediction or code-referencing question MUST include a non-empty code_snippet."
+                ),
             )
 
     # Retry up to 2 micro-batches for any remaining shortfall
@@ -1557,7 +1630,10 @@ def _generate_grand_quiz(
                 batch_indices,
                 conceptual_count,
                 output_count,
-                attempt_hint="IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3.",
+                attempt_hint=(
+                    "IMPORTANT: Return ONLY valid JSON matching the schema with distinct options and integer correct_index 0-3. "
+                    "Every output_prediction or code-referencing question MUST include a non-empty code_snippet."
+                ),
             )
 
     # Retry up to 2 micro-batches for any remaining shortfall
@@ -1933,6 +2009,15 @@ def create_assessment_session(
                     if payload.get("question_kind") != "mcq":
                         continue
                     stem = str(payload.get("prompt", ""))
+                    raw_snippet = str(payload["code_snippet"]) if payload.get("code_snippet") else None
+                    try:
+                        validate_mcq_code_requirement(
+                            stem=stem,
+                            code_snippet=raw_snippet,
+                            question_type=str(payload.get("question_kind") or ""),
+                        )
+                    except ValueError:
+                        continue
                     if _question_dedup_key(stem) in seen_grand_keys:
                         continue
                     seen_grand_keys.add(_question_dedup_key(stem))
@@ -1948,7 +2033,7 @@ def create_assessment_session(
                             concept_id=c_item.concept_id,
                             language_slug=language_slug,
                             prompt_text=stem,
-                            code_snippet=str(payload["code_snippet"]) if payload.get("code_snippet") else None,
+                            code_snippet=raw_snippet,
                             options_json=json.dumps(list(payload["options"])),
                             expected_answer_json=json.dumps(
                                 {"correct_option_index": int(payload["correct_option_index"])}
@@ -2384,7 +2469,7 @@ def create_assessment_session(
                         concept_id=resolved_concept_id,
                         language_slug=language_slug,
                         prompt_text=candidate.stem,
-                        code_snippet=None,
+                        code_snippet=candidate.code_snippet,
                         options_json=json.dumps(candidate.options),
                         expected_answer_json=json.dumps(
                             {"correct_option_index": candidate.correct_option_index}

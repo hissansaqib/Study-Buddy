@@ -6054,3 +6054,36 @@ test("TutorStreamState preserves partial tokens when manually stopped", async ()
   assert.equal(merged[1].content, "RAII ties resource lifetime");
   assert.equal(merged[1].streaming, false);
 });
+
+test("shouldRenderSeparateCodeSnippet avoids blanks and duplicates embedded in prompt", async () => {
+  const { shouldRenderSeparateCodeSnippet } = await import("./assessmentHelpers.ts");
+  assert.equal(shouldRenderSeparateCodeSnippet("What is the output?", null), false);
+  assert.equal(shouldRenderSeparateCodeSnippet("What is the output?", "   "), false);
+  assert.equal(
+    shouldRenderSeparateCodeSnippet("What is the output of the following C++ code snippet?", "int x = 10;\ncout << x;"),
+    true,
+  );
+  assert.equal(
+    shouldRenderSeparateCodeSnippet(
+      "What is the output?\n```cpp\nint x = 10;\ncout << x;\n```",
+      "int x = 10;\ncout << x;",
+    ),
+    false,
+  );
+});
+
+test("formatCodeSnippetAsMarkdown fences raw snippets with language tag without double-fencing", async () => {
+  const { formatCodeSnippetAsMarkdown } = await import("./assessmentHelpers.ts");
+  assert.equal(
+    formatCodeSnippetAsMarkdown("int x = 10;\ncout << x;", "cpp"),
+    "```cpp\nint x = 10;\ncout << x;\n```",
+  );
+  assert.equal(
+    formatCodeSnippetAsMarkdown("```cpp\nint x = 10;\n```", "cpp"),
+    "```cpp\nint x = 10;\n```",
+  );
+  assert.equal(
+    formatCodeSnippetAsMarkdown("print(42)", null),
+    "```\nprint(42)\n```",
+  );
+});

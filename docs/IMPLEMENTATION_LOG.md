@@ -1882,3 +1882,25 @@ Chronological, append-only record of implementation tasks.
 - **Targeted Backend Suite**: `python -m unittest tests.test_curriculum_catalog tests.test_curriculum_seed tests.test_prerequisite_popup tests.test_curriculum_classification_and_resilience tests.test_chat_streaming -v` — `Ran 26 tests in 60.280s — OK`.
 - **Frontend Suite & Build**: `npm test` (`79/79` passing) and `npm run build` (`tsc -b && vite build`, `372` modules, `6.88s`) passed cleanly.
 - **Active DB & Exclusions**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` SHA-256 verified unchanged (`983,040` bytes, `87774257CE4CB9A2C642111E8F6E8D4BBB84E605C91F8937F65143CE72C1FB1A`); zero Alembic migrations (`0015_conversation_tags_and_categories`); `start_study_buddy.ps1`, `stop_study_buddy.ps1`, and `project-reference/` untouched.
+
+---
+
+## Surgical Fix: MCQ Code-Snippet Hard Gate & Markdown Rendering (`2026-12-15`)
+
+### Root Cause
+- `GeneratedMixedMCQItem._validate_subtype_fields` in `backend/app/services/assessment_service.py` wiped `code_snippet = None` whenever `question_subtype == "conceptual"` and never checked whether the question stem referenced a code snippet, while `GeneratedMCQCandidate` lacked `code_snippet` support and persisted `code_snippet=None`.
+- Both `frontend/src/components/AssessmentsPage.tsx` and `frontend/src/components/WeaknessLabPage.tsx` rendered `prompt_text` as raw plain text (`<h3>` / `<p>`) rather than `<ChatMarkdown>`, and did not deduplicate `code_snippet` against fenced code already embedded in `prompt_text`.
+
+### Summary of Changes
+- **Backend Hard Gate (`backend/app/services/assessment_service.py`)**:
+  - Added `stem_references_code`, `has_valid_fenced_code`, `has_non_empty_code`, and `validate_mcq_code_requirement` rejecting any MCQ with `question_type in {"output_prediction", "debugging"}` or code-referencing stems (`following ... code`, `code snippet`, `this code`, `given code`, `below ... code`, `program below`, `following ... program/snippet`, `output of the following`, etc.) that lacks a non-empty `code_snippet` or fenced code block.
+  - Updated `GeneratedMCQCandidate`, `GeneratedMixedMCQItem._validate_subtype_fields`, `_salvage_mixed_mcq_items`, `_fetch_canonical_questions`, Grand Quiz canonical top-up, and `_generate_ai_mcq` persistence so valid `code_snippet` values are preserved and phantom code-reference MCQs are rejected immediately.
+- **Frontend Rendering (`frontend/src/assessmentHelpers.ts`, `frontend/src/components/AssessmentsPage.tsx`, `frontend/src/components/WeaknessLabPage.tsx`, `frontend/src/index.css`)**:
+  - Added `shouldRenderSeparateCodeSnippet` and `formatCodeSnippetAsMarkdown` helpers; updated both `AssessmentsPage.tsx` and `WeaknessLabPage.tsx` to render `prompt_text` via `<ChatMarkdown>` and render non-duplicate `code_snippet` in a language-tagged `<ChatMarkdown>` code block.
+- **Tests (`backend/tests/test_dynamic_assessments.py`, `frontend/src/shell.test.ts`)**:
+  - Added `test_05_reject_phantom_code_snippet_mcq` and `test_06_output_prediction_mcq_preserves_and_serializes_code_snippet` in `test_dynamic_assessments.py`, plus 2 unit tests in `frontend/src/shell.test.ts`.
+
+### Verification
+- **Targeted Backend Suite**: `python -m unittest tests.test_dynamic_assessments tests.test_ws04_assessments tests.test_weakness_lab -v` — `Ran 16 tests in 37.599s — OK`.
+- **Frontend Suite & Build**: `npm test` (`81/81` passing) and `npm run build` (`tsc -b && vite build`, `372` modules, `8.76s`) passed cleanly.
+- **Active DB & Migrations**: Zero DB migrations added; `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` untouched.

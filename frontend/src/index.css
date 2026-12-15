@@ -1567,6 +1567,27 @@ select optgroup {
   gap: 0.85rem;
 }
 
+.assessment-question-stem {
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.assessment-question-stem .chat-markdown p {
+  margin: 0 0 0.5rem;
+}
+
+.assessment-question-stem .chat-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.assessment-question-stem .chat-code-block,
+.assessment-code-block-wrap .chat-code-block,
+.weakness-quiz-stem .chat-code-block,
+.weakness-code-snippet-wrap .chat-code-block {
+  font-weight: 400;
+}
+
 .assessment-options {
   display: flex;
   flex-direction: column;
@@ -4494,6 +4515,14 @@ select optgroup {
 .weakness-quiz-stem {
   margin: 0;
   font-weight: 600;
+}
+
+.weakness-quiz-stem .chat-markdown p {
+  margin: 0 0 0.4rem;
+}
+
+.weakness-quiz-stem .chat-markdown p:last-child {
+  margin-bottom: 0;
 }
 
 .weakness-code-snippet {

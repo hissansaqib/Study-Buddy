@@ -80,6 +80,32 @@ export function getQuestionSubtype(item: AssessmentItemPublicResponse): "concept
   return "conceptual";
 }
 
+export function shouldRenderSeparateCodeSnippet(
+  promptText: string,
+  codeSnippet: string | null | undefined,
+): boolean {
+  const trimmed = (codeSnippet ?? "").trim();
+  if (!trimmed) return false;
+  const normPrompt = promptText.replace(/\s+/g, " ").trim();
+  const normSnippet = trimmed.replace(/\s+/g, " ").trim();
+  return !normPrompt.includes(normSnippet);
+}
+
+export function formatCodeSnippetAsMarkdown(
+  codeSnippet: string,
+  languageSlug?: string | null,
+): string {
+  const trimmed = codeSnippet.trim();
+  if (/^```[\s\S]*```$/.test(trimmed)) {
+    return trimmed;
+  }
+  const langTag =
+    languageSlug === "cpp" || languageSlug === "java" || languageSlug === "python"
+      ? languageSlug
+      : "";
+  return `\`\`\`${langTag}\n${trimmed}\n\`\`\``;
+}
+
 export function isOptionBasedItem(item: AssessmentItemPublicResponse | undefined): boolean {
   if (!item) return false;
   return Array.isArray(item.options) && item.options.length === 4;

@@ -30,6 +30,7 @@ import {
   formatAdaptiveTierBadge,
   formatAssessmentModeLabel,
   formatAssessmentScore,
+  formatCodeSnippetAsMarkdown,
   formatCustomTopicOptionLabel,
   formatDifficultyLabel,
   formatLanguageFullLabel,
@@ -46,6 +47,7 @@ import {
   isCustomTopicOptionValue,
   isOptionBasedItem,
   resolveAssessmentPrefill,
+  shouldRenderSeparateCodeSnippet,
   type AssessmentLauncherMode,
   type GrandQuizQuestionCount,
   type LauncherScope,
@@ -54,6 +56,7 @@ import {
 import { useWorkspace } from "../workspaceContext.tsx";
 import type { CodingLanguage } from "../workspaceState.ts";
 import { BrandLogo } from "./BrandLogo.tsx";
+import { ChatMarkdown } from "./ChatMarkdown.tsx";
 import { CodeMirrorEditor } from "./CodeMirrorEditor.tsx";
 import { StatusState } from "./StatusState.tsx";
 
@@ -733,12 +736,19 @@ export function AssessmentsPage({ apiBase, defaultDifficulty = "beginner" }: Ass
           </div>
 
           <div className="assessment-question-body">
-            <h3>{currentItem.prompt_text}</h3>
+            <div className="assessment-question-stem">
+              <ChatMarkdown content={currentItem.prompt_text} />
+            </div>
 
-            {currentItem.code_snippet && (
-              <pre className="assessment-code-block">
-                <code>{currentItem.code_snippet}</code>
-              </pre>
+            {shouldRenderSeparateCodeSnippet(currentItem.prompt_text, currentItem.code_snippet) && (
+              <div className="assessment-code-block-wrap">
+                <ChatMarkdown
+                  content={formatCodeSnippetAsMarkdown(
+                    currentItem.code_snippet!,
+                    currentItem.language_slug ?? activeMcq.session.language_slug,
+                  )}
+                />
+              </div>
             )}
 
             {optionBased && currentItem.options && (

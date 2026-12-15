@@ -5,6 +5,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
@@ -16,6 +17,9 @@ from app.schemas.assessment import AssessmentSessionCreateRequest, AssessmentSub
 from app.schemas.challenge import ChallengeSessionCreateRequest, ChallengeSubmitRequest
 from app.services.assessment_service import (
     AssessmentUnavailableError,
+    GeneratedMCQCandidate,
+    GeneratedMixedMCQItem,
+    _salvage_mixed_mcq_items,
     create_assessment_session,
     submit_assessment_answer,
 )
@@ -382,6 +386,99 @@ class DynamicAssessmentsTests(unittest.TestCase):
                     adapter=_PassingBatchSandbox(),
                     llm_provider=_QueuedLLMProvider([LLMConnectionError("offline")]),
                 )
+
+    def test_05_reject_phantom_code_snippet_mcq(self) -> None:
+        phantom_stem = "What is the output of the following C++ code snippet?"
+        options = ["10", "20", "30", "40"]
+
+        # 1) GeneratedMixedMCQItem rejects phantom code-reference stem with empty/None code_snippet
+        for subtype in ("conceptual", "output_prediction"):
+            with self.assertRaises(ValidationError):
+                GeneratedMixedMCQItem(
+                    question_subtype=subtype,
+                    stem=phantom_stem,
+                    code_snippet=None,
+                    options=options,
+                    correct_index=1,
+                    correct_option_label="B",
+                    correct_option_text="20",
+                    explanation="Option B is 20.",
+                )
+
+        # 2) GeneratedMCQCandidate rejects phantom code-reference stem with no code_snippet / fenced code
+        with self.assertRaises(ValidationError):
+            GeneratedMCQCandidate(
+                stem=phantom_stem,
+                code_snippet="",
+                options=options,
+                correct_option_index=0,
+                explanation="Option A is 10.",
+            )
+
+        # 3) _salvage_mixed_mcq_items discards phantom item (even if labeled debugging/conceptual) and keeps valid item
+        raw_payload = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "debugging",
+                        "stem": phantom_stem,
+                        "code_snippet": "   ",
+                        "options": options,
+                        "correct_index": 0,
+                        "explanation": "Outputs 10.",
+                    },
+                    {
+                        "question_subtype": "conceptual",
+                        "stem": "Which C++ keyword defines a constant expression evaluated at compile time?",
+                        "code_snippet": None,
+                        "options": ["constexpr", "mutable", "volatile", "extern"],
+                        "correct_index": 0,
+                        "explanation": "constexpr evaluates at compile time.",
+                    },
+                ]
+            }
+        )
+        salvaged = _salvage_mixed_mcq_items(raw_payload)
+        self.assertEqual(len(salvaged), 1)
+        self.assertEqual(salvaged[0].question_subtype, "conceptual")
+        self.assertNotIn("following C++ code snippet", salvaged[0].stem)
+
+    def test_06_output_prediction_mcq_preserves_and_serializes_code_snippet(self) -> None:
+        cpp_snippet = "int x = 10;\nstd::cout << x * 2;"
+        llm_payload = json.dumps(
+            {
+                "questions": [
+                    {
+                        "question_subtype": "output_prediction",
+                        "stem": "What is the output of the following C++ code snippet?",
+                        "code_snippet": cpp_snippet,
+                        "options": ["10", "20", "30", "40"],
+                        "correct_index": 1,
+                        "correct_option_label": "B",
+                        "correct_option_text": "20",
+                        "explanation": "10 * 2 outputs 20.",
+                    }
+                ]
+            }
+        )
+        with self.Session() as db:
+            detail = create_assessment_session(
+                db,
+                student_id=self.student_id,
+                req=AssessmentSessionCreateRequest(
+                    mode="mcq",
+                    topic_text="C++ Operators",
+                    language_slug="cpp",
+                    question_count=5,
+                ),
+                llm_provider=_QueuedLLMProvider([llm_payload]),
+                execution_adapter=_UnavailableSandbox(),
+            )
+            self.assertGreaterEqual(len(detail.items), 1)
+            serialized = detail.model_dump(mode="json")
+            first = serialized["items"][0]
+            self.assertEqual(first["question_subtype"], "output_prediction")
+            self.assertEqual(first["code_snippet"], cpp_snippet)
 
 
 if __name__ == "__main__":

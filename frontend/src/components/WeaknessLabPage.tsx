@@ -17,8 +17,10 @@ import {
   type WeaknessScope,
 } from "../api/client.ts";
 import {
+  formatCodeSnippetAsMarkdown,
   formatPartialTestCreditBanner,
   generateAssessmentIdempotencyKey,
+  shouldRenderSeparateCodeSnippet,
 } from "../assessmentHelpers.ts";
 import type { Theme } from "../theme.ts";
 import {
@@ -701,11 +703,18 @@ export function WeaknessLabPage({
                           <span className="badge">{item.subtopic_title}</span>
                         )}
                       </div>
-                      <p className="weakness-quiz-stem">{item.prompt_text}</p>
-                      {item.code_snippet && (
-                        <pre className="weakness-code-snippet">
-                          <code>{item.code_snippet}</code>
-                        </pre>
+                      <div className="weakness-quiz-stem">
+                        <ChatMarkdown content={item.prompt_text} />
+                      </div>
+                      {shouldRenderSeparateCodeSnippet(item.prompt_text, item.code_snippet) && (
+                        <div className="weakness-code-snippet-wrap">
+                          <ChatMarkdown
+                            content={formatCodeSnippetAsMarkdown(
+                              item.code_snippet!,
+                              item.language_slug ?? activeLanguage,
+                            )}
+                          />
+                        </div>
                       )}
                       {item.options && (
                         <div className="weakness-options-list">
