@@ -1904,3 +1904,18 @@ Chronological, append-only record of implementation tasks.
 - **Targeted Backend Suite**: `python -m unittest tests.test_dynamic_assessments tests.test_ws04_assessments tests.test_weakness_lab -v` — `Ran 16 tests in 37.599s — OK`.
 - **Frontend Suite & Build**: `npm test` (`81/81` passing) and `npm run build` (`tsc -b && vite build`, `372` modules, `8.76s`) passed cleanly.
 - **Active DB & Migrations**: Zero DB migrations added; `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` untouched.
+
+
+---
+
+## Final GitHub Submission Preparation (`2026-12-15`)
+
+### Summary of Changes
+- **Repository Hygiene & Root Artifacts**:
+  - Hardened `.gitignore` (`node_modules/`, `*.sqlite*`, `.env.*` with `!.env.example`, `data/`, `backups/`, `*.log`, `*.bak`, `.vscode/`, `.idea/`).
+  - Added root `requirements.txt` (`-r backend/requirements.txt`) after auditing all third-party imports in `backend/` and `eval/` against `backend/requirements.txt`.
+  - Added MIT `LICENSE` (`2026` — Muhammad Hissan Saqib, Muhammad Rayan Zulfiqar, Muhammad Ahmad Nawaz).
+  - Replaced `README.md` with complete submission documentation (overview, demo video link, problem statement, 7 core feature pillars, Mermaid system architecture, prerequisites & Podman/Ollama setup, installation/launch instructions, verified test counts & measured `eval/results/results.md` numbers, limitations, project structure, team contributions, and credits).
+  - Included reproducible `eval/` harness and `eval/results/` snapshot.
+- **Database & Immutability**:
+  - `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` untouched (`1,351,680` bytes, SHA-256 `8BF342051CC09CC584DB722229FFC8C16AA19F4E4980DEA1D548C1D2D5C01979`); `project-reference/` untouched.

@@ -1,0 +1,193 @@
+{
+  "metadata": {
+    "git_commit": "30f3be3a15e205bb8cf2242359bcec83de59a199",
+    "date_utc": "2026-12-15T12:38:54Z",
+    "local_timestamp": "2026-12-15T17:38:54+05:00",
+    "model": {
+      "model_name": "qwen2.5-coder:3b",
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      },
+      "size_bytes": 1929912626,
+      "model_info_architecture": "qwen2"
+    },
+    "ollama_version": "ollama version is 0.40.22",
+    "ollama_options": {
+      "baseline": {
+        "temperature": 0,
+        "seed": 42,
+        "top_k": 1,
+        "repeat_penalty": 1.1
+      },
+      "study_buddy_service_defaults": {
+        "assessment_mcq_mixed_batch": {
+          "temperature": 0.2,
+          "response_format": "json_schema(GeneratedMixedMCQBatch)",
+          "seed": null
+        },
+        "practical_syntax_logic_review": {
+          "temperature": 0.1,
+          "response_format": "json",
+          "seed": null
+        },
+        "tutor_chat_stream": {
+          "temperature": 0.4,
+          "num_ctx": 8192,
+          "num_predict": "adaptive(768..3072)",
+          "seed": null
+        }
+      }
+    },
+    "machine": {
+      "os": "Windows-11-10.0.26300-SP0",
+      "cpu_model": "13th Gen Intel(R) Core(TM) i7-13620H",
+      "cpu_logical_cores": 16,
+      "total_ram_gb": 15.7,
+      "python_version": "3.12.10",
+      "podman_version": "podman version 5.8.10"
+    }
+  },
+  "active_db_verification": {
+    "before": {
+      "exists": true,
+      "path": "C:\\Users\\HISSAN\\AppData\\Local\\StudyBuddy\\data\\study_buddy.db",
+      "sha256": "053A87DD82DE4DD46CCC2DD82F6615A663797801FA9D0E98EC6BBA9653D265E3",
+      "size_bytes": 1069056
+    },
+    "after": {
+      "exists": true,
+      "path": "C:\\Users\\HISSAN\\AppData\\Local\\StudyBuddy\\data\\study_buddy.db",
+      "sha256": "053A87DD82DE4DD46CCC2DD82F6615A663797801FA9D0E98EC6BBA9653D265E3",
+      "size_bytes": 1069056
+    },
+    "unchanged": true
+  },
+  "experiments": {
+    "A": {
+      "status": "skipped"
+    },
+    "B": {
+      "status": "skipped"
+    },
+    "C": {
+      "status": "skipped"
+    },
+    "D": {
+      "status": "completed",
+      "N": 40,
+      "baseline": {
+        "exact_set_accuracy": {
+          "successes": 13,
+          "total": 40,
+          "pct": 32.5,
+          "ci_95_low": 20.08,
+          "ci_95_high": 47.98
+        },
+        "micro_f1": 0.466
+      },
+      "study_buddy": {
+        "exact_set_accuracy": {
+          "successes": 27,
+          "total": 40,
+          "pct": 67.5,
+          "ci_95_low": 52.02,
+          "ci_95_high": 79.92
+        },
+        "micro_f1": 0.7792
+      },
+      "subsets": {
+        "clean": {
+          "N": 20,
+          "baseline": {
+            "successes": 10,
+            "total": 20,
+            "pct": 50.0,
+            "ci_95_low": 29.93,
+            "ci_95_high": 70.07
+          },
+          "study_buddy": {
+            "successes": 16,
+            "total": 20,
+            "pct": 80.0,
+            "ci_95_low": 58.4,
+            "ci_95_high": 91.93
+          }
+        },
+        "typo": {
+          "N": 10,
+          "baseline": {
+            "successes": 3,
+            "total": 10,
+            "pct": 30.0,
+            "ci_95_low": 10.78,
+            "ci_95_high": 60.32
+          },
+          "study_buddy": {
+            "successes": 8,
+            "total": 10,
+            "pct": 80.0,
+            "ci_95_low": 49.02,
+            "ci_95_high": 94.33
+          }
+        },
+        "multi_turn": {
+          "N": 10,
+          "baseline": {
+            "successes": 0,
+            "total": 10,
+            "pct": 0.0,
+            "ci_95_low": 0.0,
+            "ci_95_high": 27.75
+          },
+          "study_buddy": {
+            "successes": 3,
+            "total": 10,
+            "pct": 30.0,
+            "ci_95_low": 10.78,
+            "ci_95_high": 60.32
+          }
+        }
+      },
+      "failure_notes": [
+        "D_C01 (clean): 'Explain Python list slicing and indexing' -> got ['py-lists-mutability'], expected ['py-strings-slicing']",
+        "D_C04 (clean): 'How does file handling with context managers work in Python?' -> got ['py-custom-context-managers', 'py-file-io-with-context'], expected ['py-file-io-with-context']",
+        "D_C13 (clean): 'How does std::vector work in C++?' -> got ['cpp-sequence-containers', 'cpp-std-vector-dynamic'], expected ['cpp-std-vector-dynamic']",
+        "D_C20 (clean): 'How does try-with-resources work in Java?' -> got ['java-try-catch-finally-multicatch', 'java-try-with-resources-nio'], expected ['java-try-with-resources-nio']",
+        "D_T01 (typo): 'explain vairables in python' -> got ['py-interpreter-execution-model'], expected ['py-variables-dynamic-typing']",
+        "D_T03 (typo): 'teach me recurson in python' -> got [], expected ['py-recursion-call-stack']",
+        "D_M01 (multi_turn): 'Can you give me a short example of that?' -> got [], expected ['cpp-pointer-syntax-nullptr']",
+        "D_M03 (multi_turn): 'Why is it faster than concatenating in a loop?' -> got [], expected ['java-stringbuilder-manipulation']",
+        "D_M05 (multi_turn): 'Show me how to add an if filter to it.' -> got [], expected ['py-list-dict-set-comprehensions']",
+        "D_M06 (multi_turn): 'How do they scale compared to platform threads?' -> got ['java-threads-runnable-executor'], expected ['java-virtual-threads-completablefuture']",
+        "D_M07 (multi_turn): 'What is the runtime cost of that dispatch?' -> got [], expected ['cpp-virtual-override-vtables']",
+        "D_M08 (multi_turn): 'Why does it pause state between calls?' -> got [], expected ['py-iterators-generators-yield']",
+        "D_M09 (multi_turn): 'Which ones require a throws declaration?' -> got ['java-throw-throws-custom'], expected ['java-checked-vs-unchecked']"
+      ]
+    },
+    "E": {
+      "status": "completed",
+      "N": 6,
+      "study_buddy": {
+        "profile_match_rate": {
+          "successes": 6,
+          "total": 6,
+          "pct": 100.0,
+          "ci_95_low": 60.97,
+          "ci_95_high": 100.0
+        }
+      },
+      "failure_notes": []
+    },
+    "F": {
+      "status": "skipped"
+    }
+  }
+}

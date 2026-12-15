@@ -1,0 +1,47 @@
+experiment_id,item_id,language,input,baseline_output,study_buddy_output,ground_truth,baseline_pass,study_buddy_pass,latency_s,notes
+D,D_C01,python,Explain Python list slicing and indexing,"java-list-arraylist-linkedlist,py-lists-mutability,py-strings-slicing",py-lists-mutability,py-strings-slicing,False,False,0.0056,subset=clean;conf=high
+D,D_C02,python,How do Python dictionaries and hash lookups work?,py-dictionaries-hash-lookups,py-dictionaries-hash-lookups,py-dictionaries-hash-lookups,True,True,0.004,subset=clean;conf=high
+D,D_C03,python,Explain try except else finally in Python,py-try-except-else-finally,py-try-except-else-finally,py-try-except-else-finally,True,True,0.0043,subset=clean;conf=high
+D,D_C04,python,How does file handling with context managers work in Python?,py-file-io-with-context,"py-custom-context-managers,py-file-io-with-context",py-file-io-with-context,True,False,0.0038,subset=clean;conf=high
+D,D_C05,python,Explain Python decorators and functools.wraps,py-decorators-functools-wraps,py-decorators-functools-wraps,py-decorators-functools-wraps,True,True,0.0036,subset=clean;conf=high
+D,D_C06,python,How do asyncio coroutines work in Python?,py-asyncio-coroutines,py-asyncio-coroutines,py-asyncio-coroutines,True,True,0.0037,subset=clean;conf=high
+D,D_C07,python,Explain shallow vs deep copy in Python,cpp-pass-by-value-vs-reference,py-shallow-vs-deep-copy,py-shallow-vs-deep-copy,False,True,0.0041,subset=clean;conf=medium
+D,D_C08,cpp,Explain pointer syntax and nullptr in C++,"cpp-fundamental-types-sizeof,cpp-pointer-syntax-nullptr,java-primitives-wrappers-casting,py-primitive-types-casting",cpp-pointer-syntax-nullptr,cpp-pointer-syntax-nullptr,False,True,0.0036,subset=clean;conf=high
+D,D_C09,cpp,How does pass by value vs pass by reference work in C++?,"cpp-pass-by-value-vs-reference,java-pass-by-value-references",cpp-pass-by-value-vs-reference,cpp-pass-by-value-vs-reference,False,True,0.0034,subset=clean;conf=high
+D,D_C10,cpp,"Explain virtual functions, override, and vtables in C++",cpp-virtual-override-vtables,cpp-virtual-override-vtables,cpp-virtual-override-vtables,True,True,0.0036,subset=clean;conf=high
+D,D_C11,cpp,How do C++ smart pointers like unique_ptr work?,"cpp-fundamental-types-sizeof,java-primitives-wrappers-casting,py-primitive-types-casting",cpp-smart-pointers,cpp-smart-pointers,False,True,0.0042,subset=clean;conf=high
+D,D_C12,cpp,Explain C++ file streams and fstream,cpp-file-streams,cpp-file-streams,cpp-file-streams,True,True,0.0036,subset=clean;conf=high
+D,D_C13,cpp,How does std::vector work in C++?,"cpp-sequence-containers,cpp-std-vector-dynamic","cpp-sequence-containers,cpp-std-vector-dynamic",cpp-std-vector-dynamic,False,False,0.0034,subset=clean;conf=high
+D,D_C14,cpp,Explain C++ function templates,cpp-function-templates,cpp-function-templates,cpp-function-templates,True,True,0.0042,subset=clean;conf=high
+D,D_C15,java,Explain Java String immutability and the string pool,"java-string-immutability-pool,py-primitive-types-casting,py-strings-slicing",java-string-immutability-pool,java-string-immutability-pool,False,True,0.0048,subset=clean;conf=high
+D,D_C16,java,How do Java abstract classes and interfaces differ?,"java-abstract-vs-interfaces,py-primitive-types-casting",java-abstract-vs-interfaces,java-abstract-vs-interfaces,False,True,0.0045,subset=clean;conf=high
+D,D_C17,java,Explain ArrayList and LinkedList in Java,java-list-arraylist-linkedlist,java-list-arraylist-linkedlist,java-list-arraylist-linkedlist,True,True,0.0041,subset=clean;conf=high
+D,D_C18,java,How does Java HashMap and TreeMap work?,java-map-hashmap-treemap,java-map-hashmap-treemap,java-map-hashmap-treemap,True,True,0.0034,subset=clean;conf=high
+D,D_C19,java,Explain Java stream pipelines,"py-primitive-types-casting,py-strings-slicing",java-stream-pipelines,java-stream-pipelines,False,True,0.0041,subset=clean;conf=high
+D,D_C20,java,How does try-with-resources work in Java?,"java-try-catch-finally-multicatch,java-try-with-resources-nio,py-try-except-else-finally","java-try-catch-finally-multicatch,java-try-with-resources-nio",java-try-with-resources-nio,False,False,0.0041,subset=clean;conf=high
+D,D_T01,python,explain vairables in python,,py-interpreter-execution-model,py-variables-dynamic-typing,False,False,0.0037,subset=typo;conf=medium
+D,D_T02,cpp,how do poynters and nullptr work in cpp,cpp-pointer-syntax-nullptr,cpp-pointer-syntax-nullptr,cpp-pointer-syntax-nullptr,True,True,0.0043,subset=typo;conf=medium
+D,D_T03,python,teach me recurson in python,,,py-recursion-call-stack,False,False,0.0046,subset=typo;conf=low
+D,D_T04,cpp,file handlign with fstream in cpp,"cpp-file-streams,py-primitive-types-casting,py-strings-slicing",cpp-file-streams,cpp-file-streams,False,True,0.0036,subset=typo;conf=high
+D,D_T05,cpp,funtion tempaltes in cpp,,cpp-function-templates,cpp-function-templates,False,True,0.0034,subset=typo;conf=medium
+D,D_T06,java,java hashamp and treemap,java-map-hashmap-treemap,java-map-hashmap-treemap,java-map-hashmap-treemap,True,True,0.0034,subset=typo;conf=high
+D,D_T07,python,python decoratrs and functools,,py-decorators-functools-wraps,py-decorators-functools-wraps,False,True,0.004,subset=typo;conf=medium
+D,D_T08,java,java constructrs and this chaining,"cpp-struct-vs-class-access,cpp-variables-const-constexpr-casting,py-primitive-types-casting,py-strings-slicing",java-constructors-this-chaining,java-constructors-this-chaining,False,True,0.0035,subset=typo;conf=medium
+D,D_T09,python,python dictinoaries and hash lookups,py-dictionaries-hash-lookups,py-dictionaries-hash-lookups,py-dictionaries-hash-lookups,True,True,0.0035,subset=typo;conf=high
+D,D_T10,cpp,cpp smrat pointers unique_ptr,"cpp-fundamental-types-sizeof,java-primitives-wrappers-casting,py-primitive-types-casting",cpp-smart-pointers,cpp-smart-pointers,False,True,0.0035,subset=typo;conf=high
+D,D_M01,cpp,Can you give me a short example of that?,,,cpp-pointer-syntax-nullptr,False,False,0.0033,subset=multi_turn;conf=low
+D,D_M02,python,What happens when the base case is missing?,"cpp-recursion-stack-frames,cpp-switch-case-fallthrough,java-recursion-call-stack,py-match-case,py-recursion-call-stack",py-recursion-call-stack,py-recursion-call-stack,False,True,0.0039,subset=multi_turn;conf=high
+D,D_M03,java,Why is it faster than concatenating in a loop?,,,java-stringbuilder-manipulation,False,False,0.0034,subset=multi_turn;conf=low
+D,D_M04,cpp,When should I use std::move on a local variable?,"cpp-move-semantics,java-variables-final-var",cpp-move-semantics,cpp-move-semantics,False,True,0.0036,subset=multi_turn;conf=high
+D,D_M05,python,Show me how to add an if filter to it.,java-stream-pipelines,,py-list-dict-set-comprehensions,False,False,0.0032,subset=multi_turn;conf=low
+D,D_M06,java,How do they scale compared to platform threads?,"cpp-for-loops,java-for-loops,java-threads-runnable-executor,py-for-loops-range",java-threads-runnable-executor,java-virtual-threads-completablefuture,False,False,0.0059,subset=multi_turn;conf=high
+D,D_M07,cpp,What is the runtime cost of that dispatch?,,,cpp-virtual-override-vtables,False,False,0.0045,subset=multi_turn;conf=low
+D,D_M08,python,Why does it pause state between calls?,,,py-iterators-generators-yield,False,False,0.0035,subset=multi_turn;conf=low
+D,D_M09,java,Which ones require a throws declaration?,java-throw-throws-custom,java-throw-throws-custom,java-checked-vs-unchecked,False,False,0.0036,subset=multi_turn;conf=high
+D,D_M10,python,Can I use starred unpacking on the left side?,"py-enumerate-zip-iterables,py-tuples-unpacking",py-tuples-unpacking,py-tuples-unpacking,False,True,0.004,subset=multi_turn;conf=medium
+E,E_01,python,untouched,n/a,data=False;empty=no_activity_yet;mode=mcq;gaps=[];severities=[];filters=[],data=False;empty=no_activity_yet;mode=mcq;gaps=[],,True,0.0109,touched_only_ok=True;severity_desc=True
+E,E_02,python,mastered,n/a,data=False;empty=all_touched_topics_strong;mode=mcq;gaps=[];severities=[];filters=['py-for-loops-range'],data=False;empty=all_touched_topics_strong;mode=mcq;gaps=[],,True,0.0104,touched_only_ok=True;severity_desc=True
+E,E_03,python,coding_gap,n/a,data=True;empty=None;mode=coding;gaps=['coding_gap'];severities=[65.0];filters=['py-for-loops-range'],data=True;empty=None;mode=coding;gaps=['coding_gap'],,True,0.0066,touched_only_ok=True;severity_desc=True
+E,E_04,python,mcq_gap,n/a,data=True;empty=None;mode=mcq;gaps=['mcq_gap'];severities=[48.8];filters=['py-for-loops-range'],data=True;empty=None;mode=mcq;gaps=['mcq_gap'],,True,0.0079,touched_only_ok=True;severity_desc=True
+E,E_05,python,theory_gap,n/a,data=True;empty=None;mode=mcq;gaps=['theory_gap'];severities=[35.2];filters=['py-for-loops-range'],data=True;empty=None;mode=mcq;gaps=['theory_gap'],,True,0.0084,touched_only_ok=True;severity_desc=True
+E,E_06,python,mixed,n/a,"data=True;empty=None;mode=coding;gaps=['coding_gap', 'mcq_gap'];severities=[65.0, 48.8];filters=['py-for-loops-range', 'py-strings-slicing']","data=True;empty=None;mode=coding;gaps=['coding_gap', 'mcq_gap']",,True,0.0089,touched_only_ok=True;severity_desc=True
