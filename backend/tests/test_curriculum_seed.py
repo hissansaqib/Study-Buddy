@@ -63,7 +63,7 @@ class CurriculumSeedTests(unittest.TestCase):
             self.assertEqual(db.execute(select(func.count(Concept.id))).scalar_one(), 11)
             self.assertEqual(db.execute(select(func.count(TopicConcept.id))).scalar_one(), 37)
             self.assertEqual(db.execute(select(func.count(LearningObjective.id))).scalar_one(), 3)
-            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 52)
+            self.assertEqual(db.execute(select(func.count(TopicPrerequisite.id))).scalar_one(), 56)
             self.assertEqual(db.execute(select(func.count(ContentItem.id))).scalar_one(), 36)
             self.assertEqual(db.execute(select(func.count(ContentVersion.id))).scalar_one(), 36)
 

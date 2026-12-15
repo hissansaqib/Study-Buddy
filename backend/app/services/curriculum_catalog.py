@@ -447,7 +447,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
             PrerequisiteSpec("python-functions", "mandatory"),
             PrerequisiteSpec("python-data-structures", "mandatory"),
         ),
-        keywords=("try", "except", "finally", "raise", "with open", "modules", "venv", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
+        keywords=("try", "except", "finally", "raise", "with open", "modules", "venv", "exceptions", "exception handling", "file io", "file i/o", "error handling", "file handling", "file-handling", "filehandling", "reading files", "writing files", "file operations"),
         subtopics=(
             SubtopicSpec(
                 "py-try-except-else-finally",
@@ -471,7 +471,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-error-handling-and-io",
-                keywords=("open()", "with open", "context manager", "pathlib", "file read", "file write"),
+                keywords=("open()", "with open", "context manager", "pathlib", "file read", "file write", "file handling", "file-handling", "filehandling", "file io", "file i/o", "reading files", "writing files"),
             ),
             SubtopicSpec(
                 "py-modules-packages-venvs",
@@ -1134,8 +1134,12 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         stage="intermediate",
         sort_order=9,
         concept_slugs=("concept-error-handling-and-io",),
-        prerequisites=(PrerequisiteSpec("cpp-oop-basics", "mandatory"),),
-        keywords=("template", "typename", "try", "catch", "throw", "ifstream", "ofstream", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
+        prerequisites=(
+            PrerequisiteSpec("cpp-functions", "mandatory"),
+            PrerequisiteSpec("cpp-arrays-strings", "mandatory"),
+            PrerequisiteSpec("cpp-oop-basics", "mandatory"),
+        ),
+        keywords=("template", "typename", "try", "catch", "throw", "ifstream", "ofstream", "exceptions", "exception handling", "file io", "file i/o", "error handling", "file handling", "file-handling", "filehandling", "file streams", "fstream", "reading files", "writing files", "file operations"),
         subtopics=(
             SubtopicSpec(
                 "cpp-function-templates",
@@ -1167,7 +1171,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-error-handling-and-io",
-                keywords=("std::ifstream", "std::ofstream", "fstream"),
+                keywords=("std::ifstream", "std::ofstream", "fstream", "file handling", "file-handling", "filehandling", "file io", "file i/o", "file streams", "ifstream", "ofstream", "reading files", "writing files"),
             ),
         ),
     ),
@@ -1720,8 +1724,12 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
         stage="intermediate",
         sort_order=8,
         concept_slugs=("concept-error-handling-and-io",),
-        prerequisites=(PrerequisiteSpec("java-oop-basics", "mandatory"),),
-        keywords=("checked exception", "RuntimeException", "try-with-resources", "AutoCloseable", "java.nio.file", "exceptions", "exception handling", "file io", "file i/o", "error handling"),
+        prerequisites=(
+            PrerequisiteSpec("java-methods-and-classes", "mandatory"),
+            PrerequisiteSpec("java-arrays-strings", "mandatory"),
+            PrerequisiteSpec("java-oop-basics", "mandatory"),
+        ),
+        keywords=("checked exception", "RuntimeException", "try-with-resources", "AutoCloseable", "java.nio.file", "exceptions", "exception handling", "file io", "file i/o", "error handling", "file handling", "file-handling", "filehandling", "reading files", "writing files", "file operations", "BufferedReader", "FileReader", "FileWriter"),
         subtopics=(
             SubtopicSpec(
                 "java-checked-vs-unchecked",
@@ -1753,7 +1761,7 @@ CURRICULUM_TOPICS: tuple[TopicSpec, ...] = (
                 30,
                 40,
                 concept_slug="concept-error-handling-and-io",
-                keywords=("try-with-resources", "AutoCloseable", "Files.readString", "Path"),
+                keywords=("try-with-resources", "AutoCloseable", "Files.readString", "Path", "file handling", "file-handling", "filehandling", "file io", "file i/o", "reading files", "writing files", "BufferedReader", "FileReader", "FileWriter"),
             ),
         ),
     ),

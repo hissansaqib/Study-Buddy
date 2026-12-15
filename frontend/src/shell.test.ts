@@ -5889,3 +5889,168 @@ test("Weakness Lab route, pure helpers, and typed client builders", async () => 
   assert.ok(calls[2].url.endsWith("/api/weakness/practice/mcq"));
   assert.ok(calls[3].url.endsWith("/api/weakness/practice/coding"));
 });
+
+test("TutorStreamState preserves active stream tokens across simulated tab switch unmount/remount", async () => {
+  const {
+    createInitialTutorStreamMap,
+    getActiveStreamConversationId,
+    getStreamForConversation,
+    mergeMessagesWithStream,
+    tutorStreamReducer,
+  } = await import("./tutorStreamState.ts");
+
+  let streamMap = createInitialTutorStreamMap();
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_START",
+    conversationId: "conv-a",
+    mode: "send",
+    pendingUserMessage: { id: "u-temp-1", content: "file handling in cpp" },
+    assistantMessageId: "a-temp-1",
+    initialContent: "",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_TOKEN",
+    conversationId: "conv-a",
+    chunk: "Hello ",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_TOKEN",
+    conversationId: "conv-a",
+    chunk: "world",
+  });
+
+  // Simulate TutorPage unmounting (navigating to /chat-history or /analytics) and remounting on /
+  // Backend has persisted the user message at stream start, but not yet the assistant message.
+  const persistedOnRemount = [
+    { id: "db-u-1", role: "user" as const, content: "file handling in cpp" },
+  ];
+  const streamForA = getStreamForConversation(streamMap, "conv-a");
+  assert.ok(streamForA !== null);
+  assert.equal(streamForA.isStreaming, true);
+  assert.equal(streamForA.streamingContent, "Hello world");
+  assert.equal(getActiveStreamConversationId(streamMap), "conv-a");
+
+  const mergedWhileStreaming = mergeMessagesWithStream(persistedOnRemount, streamForA);
+  assert.equal(mergedWhileStreaming.length, 2);
+  assert.equal(mergedWhileStreaming[0].id, "db-u-1");
+  assert.equal(mergedWhileStreaming[1].id, "a-temp-1");
+  assert.equal(mergedWhileStreaming[1].content, "Hello world");
+  assert.equal(mergedWhileStreaming[1].streaming, true);
+});
+
+test("TutorStreamState handles background completion while on another tab and avoids duplicates on remount", async () => {
+  const {
+    createInitialTutorStreamMap,
+    getActiveStreamConversationId,
+    getStreamForConversation,
+    mergeMessagesWithStream,
+    tutorStreamReducer,
+  } = await import("./tutorStreamState.ts");
+
+  let streamMap = createInitialTutorStreamMap();
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_START",
+    conversationId: "conv-a",
+    mode: "send",
+    pendingUserMessage: { id: "u-temp-1", content: "Explain fstream" },
+    assistantMessageId: "a-temp-1",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_TOKEN",
+    conversationId: "conv-a",
+    chunk: "Use std::ifstream and std::ofstream.",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_DONE",
+    conversationId: "conv-a",
+    finalMessageId: "asst-real-1",
+    truncated: true,
+    completedAt: 1700000000000,
+  });
+
+  assert.equal(getActiveStreamConversationId(streamMap), null);
+  const doneEntry = getStreamForConversation(streamMap, "conv-a");
+  assert.ok(doneEntry !== null);
+  assert.equal(doneEntry.isStreaming, false);
+  assert.equal(doneEntry.truncatedMessageId, "asst-real-1");
+
+  // Simulate remounting TutorPage after DB load already includes asst-real-1
+  const persistedAfterDone = [
+    { id: "db-u-1", role: "user" as const, content: "Explain fstream" },
+    { id: "asst-real-1", role: "assistant" as const, content: "Use std::ifstream and std::ofstream." },
+  ];
+  const merged = mergeMessagesWithStream(persistedAfterDone, doneEntry);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[1].id, "asst-real-1");
+  assert.equal(merged[1].streaming, undefined);
+});
+
+test("TutorStreamState strictly isolates streams by conversationId and prevents token bleed", async () => {
+  const {
+    createInitialTutorStreamMap,
+    getStreamForConversation,
+    mergeMessagesWithStream,
+    tutorStreamReducer,
+  } = await import("./tutorStreamState.ts");
+
+  let streamMap = createInitialTutorStreamMap();
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_START",
+    conversationId: "conv-a",
+    mode: "send",
+    pendingUserMessage: { id: "u-temp-1", content: "Question A" },
+    assistantMessageId: "a-temp-1",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_TOKEN",
+    conversationId: "conv-a",
+    chunk: "Secret tokens for A",
+  });
+
+  assert.equal(getStreamForConversation(streamMap, "conv-b"), null);
+  assert.equal(getStreamForConversation(streamMap, null), null);
+  assert.equal(getStreamForConversation(streamMap, undefined), null);
+
+  const convBMessages = [{ id: "b-1", role: "user" as const, content: "Question B" }];
+  const mergedB = mergeMessagesWithStream(convBMessages, getStreamForConversation(streamMap, "conv-b"));
+  assert.deepEqual(mergedB, convBMessages);
+});
+
+test("TutorStreamState preserves partial tokens when manually stopped", async () => {
+  const {
+    createInitialTutorStreamMap,
+    getActiveStreamConversationId,
+    getStreamForConversation,
+    mergeMessagesWithStream,
+    tutorStreamReducer,
+  } = await import("./tutorStreamState.ts");
+
+  let streamMap = createInitialTutorStreamMap();
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_START",
+    conversationId: "conv-a",
+    mode: "send",
+    pendingUserMessage: { id: "u-temp-1", content: "Explain RAII" },
+    assistantMessageId: "a-temp-1",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_TOKEN",
+    conversationId: "conv-a",
+    chunk: "RAII ties resource lifetime",
+  });
+  streamMap = tutorStreamReducer(streamMap, {
+    type: "STREAM_STOP",
+    conversationId: "conv-a",
+  });
+
+  assert.equal(getActiveStreamConversationId(streamMap), null);
+  const stoppedEntry = getStreamForConversation(streamMap, "conv-a");
+  assert.ok(stoppedEntry !== null);
+  assert.equal(stoppedEntry.isStreaming, false);
+  assert.equal(stoppedEntry.stopped, true);
+
+  const merged = mergeMessagesWithStream([], stoppedEntry);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[1].content, "RAII ties resource lifetime");
+  assert.equal(merged[1].streaming, false);
+});

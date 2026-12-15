@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-15` (`298` backend tests [`297` passed, `1` skipped], `75/75` frontend tests, `tsc -b && vite build`, live Podman C++ smoke & Podman-WSL self-healing socket recovery verified)
+**Last Updated:** `2026-12-15` (`26/26` targeted backend tests for curriculum/prerequisites/streaming, `79/79` frontend tests, `tsc -b && vite build` verified; prior full backend baseline `298` tests [`297` passed, `1` skipped])
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`
@@ -381,3 +381,8 @@ Confirmed working by the Project Owner (manual verification, not automated brows
   5. **Resilient Quizzes + Analytics Sync:** Generated and completed a `cpp-for-loops` MCQ quiz (`2` valid items, zero `AI_INVALID_QUESTION` failures, raising `cpp` `assessment_avg` to `0.1% > 0%`) and an `8`-question `cpp` Grand Language Quiz (`6` valid items, zero `AI_INVALID_QUESTION` failures).
   6. **SPA Route Smoke Check:** `/`, `/assessments`, `/chat-history`, `/analytics`, and `/settings` all returned HTTP `200` with `<div id="root">`.
 - **Active DB Integrity:** Pre- and post-verification read-only snapshot of `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` confirmed byte-for-byte unchanged (`937,984` bytes, SHA-256 `800F6328C8A19DCDAD146B2C0AACA0D47DB567087C9ECB28AA4471F3A7152615`).
+
+### File Handling Prerequisites & Persistent Tutor Stream Manager (`2026-12-15`)
+- **Targeted Backend Suite (`tests.test_curriculum_catalog`, `tests.test_curriculum_seed`, `tests.test_prerequisite_popup`, `tests.test_curriculum_classification_and_resilience`, `tests.test_chat_streaming`):** `Ran 26 tests in 60.280s — OK` (`26/26` passing). Verifies `56` acyclic prerequisite edges (`cpp-templates-exceptions` → `cpp-functions`, `cpp-arrays-strings`, `cpp-oop-basics`; `java-exceptions-io` → `java-methods-and-classes`, `java-arrays-strings`, `java-oop-basics`), `"file handling in cpp"` / `"file handling in python"` / `"file handling in java"` prerequisite popup detection, and `teach_brief` prompt rewriting.
+- **Frontend Suite & Build:** `npm test` (`79/79` passing in `frontend/src/shell.test.ts`, including 4 new `TutorStreamState` tests for tab-switch stream preservation, background `done` completion without duplicates, strict `conversationId` isolation, and manual stop) and `npm run build` (`tsc -b && vite build`, `372` modules, `6.88s`) passed cleanly.
+- **Active DB Integrity:** `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified byte-for-byte unchanged (`983,040` bytes, SHA-256 `87774257CE4CB9A2C642111E8F6E8D4BBB84E605C91F8937F65143CE72C1FB1A`).

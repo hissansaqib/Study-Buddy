@@ -457,6 +457,90 @@ class PrerequisitePopupTests(unittest.TestCase):
             )
             self.assertGreaterEqual(len(studied_stl), 1)
 
+    def test_05_file_handling_in_cpp_python_java_detects_missing_prerequisites(self) -> None:
+        with self.Session() as db:
+            # 1. "file handling in cpp" on fresh student profile resolves to cpp-templates-exceptions
+            cpp_check = post_check_prerequisites(
+                PrerequisiteCheckRequest(
+                    message="file handling in cpp",
+                    language_slug=None,
+                    conversation_id=None,
+                ),
+                db=db,
+            )
+            self.assertTrue(cpp_check.should_prompt)
+            self.assertIsNotNone(cpp_check.target_topic)
+            assert cpp_check.target_topic is not None
+            self.assertEqual(cpp_check.target_topic.slug, "cpp-templates-exceptions")
+            self.assertEqual(cpp_check.target_topic.language_slug, "cpp")
+            self.assertEqual(
+                [m.slug for m in cpp_check.missing_prerequisites],
+                ["cpp-functions", "cpp-arrays-strings", "cpp-oop-basics"],
+            )
+
+            # 2. "file handling in python" resolves to python-error-handling
+            py_check = post_check_prerequisites(
+                PrerequisiteCheckRequest(
+                    message="file handling in python",
+                    language_slug=None,
+                    conversation_id=None,
+                ),
+                db=db,
+            )
+            self.assertTrue(py_check.should_prompt)
+            self.assertIsNotNone(py_check.target_topic)
+            assert py_check.target_topic is not None
+            self.assertEqual(py_check.target_topic.slug, "python-error-handling")
+            self.assertEqual(py_check.target_topic.language_slug, "python")
+            self.assertEqual(
+                [m.slug for m in py_check.missing_prerequisites],
+                ["python-functions", "python-data-structures"],
+            )
+
+            # 3. "file handling in java" resolves to java-exceptions-io
+            java_check = post_check_prerequisites(
+                PrerequisiteCheckRequest(
+                    message="file handling in java",
+                    language_slug=None,
+                    conversation_id=None,
+                ),
+                db=db,
+            )
+            self.assertTrue(java_check.should_prompt)
+            self.assertIsNotNone(java_check.target_topic)
+            assert java_check.target_topic is not None
+            self.assertEqual(java_check.target_topic.slug, "java-exceptions-io")
+            self.assertEqual(java_check.target_topic.language_slug, "java")
+            self.assertEqual(
+                [m.slug for m in java_check.missing_prerequisites],
+                ["java-methods-and-classes", "java-arrays-strings", "java-oop-basics"],
+            )
+
+            # 4. Creating a new conversation for "file handling in cpp" and resolving with teach_brief
+            conv = post_conversation(
+                ConversationCreateRequest(prompt="file handling in cpp"),
+                db=db,
+            )
+            self.assertEqual(conv.topic_slug, "cpp-templates-exceptions")
+            self.assertEqual(conv.language_slug, "cpp")
+            resolved = post_resolve_prerequisites(
+                PrerequisiteResolveRequest(
+                    conversation_id=conv.id,
+                    target_topic_slug="cpp-templates-exceptions",
+                    prerequisite_topic_slugs=[m.slug for m in cpp_check.missing_prerequisites],
+                    action="teach_brief",
+                    original_message="file handling in cpp",
+                ),
+                db=db,
+            )
+            self.assertIsNotNone(resolved.rewritten_prompt)
+            self.assertIsNotNone(resolved.prompt_instruction)
+            assert resolved.rewritten_prompt is not None
+            assert resolved.prompt_instruction is not None
+            self.assertIn("Functions & Recursion (C++)", resolved.rewritten_prompt)
+            self.assertIn("Arrays, Strings & Vector (C++)", resolved.rewritten_prompt)
+            self.assertIn("OOP Basics (C++)", resolved.rewritten_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

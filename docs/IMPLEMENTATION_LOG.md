@@ -1860,3 +1860,25 @@ Chronological, append-only record of implementation tasks.
 - **Live Read-Only Podman Check**: `podman info` returned `crun`; trivial C++ `ContainerExecutionAdapter().execute(...)` returned `status="passed"`, `exit_code=0`, `stdout="podman-ok\n"`, with zero stray containers in `podman ps -a`.
 - **Full Backend Suite**: `python -m unittest discover -s tests -v` in `backend/` ran `298` tests in `561.146s` — `OK` (`297` passed, `1` skipped Windows symlink privilege check in `test_backup.py`).
 - **Active DB & Exclusions**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` SHA-256 verified unchanged (`E0E284752957D3DC05B35EC7DFD35B66B9DBB8D0BB8B35F3EB159E8E8AC5E9BB`); zero Alembic migrations (`0015_conversation_tags_and_categories`); `stop_study_buddy.ps1` and `project-reference/` untouched.
+
+---
+
+## C++/Python/Java File Handling Prerequisites & Persistent App-Level AI Tutor Stream Manager (`2026-12-15`)
+
+### Summary of Changes
+- **Curriculum Catalog Prerequisites & Keywords (`backend/app/services/curriculum_catalog.py`)**:
+  - Updated `cpp-templates-exceptions` prerequisites to `("cpp-functions", "cpp-arrays-strings", "cpp-oop-basics")` (`mandatory`, acyclic) and `java-exceptions-io` prerequisites to `("java-methods-and-classes", "java-arrays-strings", "java-oop-basics")` (`mandatory`, acyclic), matching `python-error-handling` (`"python-functions"`, `"python-data-structures"`).
+  - Added `"file handling"`, `"file-handling"`, `"filehandling"`, `"reading files"`, `"writing files"`, `"file operations"` (plus `"file streams"` / `"fstream"` for C++ and `"BufferedReader"` / `"FileReader"` / `"FileWriter"` for Java) to both topic and File I/O subtopic keywords across Python, C++, and Java.
+- **Persistent App-Level Tutor Stream Manager (`frontend/src/tutorStreamState.ts`, `frontend/src/context/TutorStreamContext.tsx`, `frontend/src/App.tsx`, `frontend/src/components/TutorPage.tsx`)**:
+  - Created pure conversation-scoped stream state & reducer (`tutorStreamReducer`, `getStreamForConversation`, `getActiveStreamConversationId`, `mergeMessagesWithStream`) in `frontend/src/tutorStreamState.ts`.
+  - Created `TutorStreamProvider` (`frontend/src/context/TutorStreamContext.tsx`) mounted in `App.tsx` above `<WorkspaceShell>` and all route conditionals, keeping `AbortController` and SSE reading alive across sidebar tab switches, handling `event: done` in the background (`onStreamComplete` → `bumpConversationRefresh()`), and aborting cleanly on **Stop** or `beforeunload`.
+  - Refactored `TutorPage.tsx` to attach to `useTutorStream()` scoped strictly by `currentConvId`, removing the component-unmount abort effect and preventing token bleed across `+ New Chat` or conversation switches.
+- **Tests (`backend/tests/test_curriculum_seed.py`, `backend/tests/test_prerequisite_popup.py`, `frontend/src/shell.test.ts`)**:
+  - Updated `test_curriculum_seed.py` expected `TopicPrerequisite` count (`52` → `56`).
+  - Added `test_05_file_handling_in_cpp_python_java_detects_missing_prerequisites` in `test_prerequisite_popup.py`.
+  - Added 4 `TutorStreamState` unit tests in `frontend/src/shell.test.ts`.
+
+### Verification
+- **Targeted Backend Suite**: `python -m unittest tests.test_curriculum_catalog tests.test_curriculum_seed tests.test_prerequisite_popup tests.test_curriculum_classification_and_resilience tests.test_chat_streaming -v` — `Ran 26 tests in 60.280s — OK`.
+- **Frontend Suite & Build**: `npm test` (`79/79` passing) and `npm run build` (`tsc -b && vite build`, `372` modules, `6.88s`) passed cleanly.
+- **Active DB & Exclusions**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` SHA-256 verified unchanged (`983,040` bytes, `87774257CE4CB9A2C642111E8F6E8D4BBB84E605C91F8937F65143CE72C1FB1A`); zero Alembic migrations (`0015_conversation_tags_and_categories`); `start_study_buddy.ps1`, `stop_study_buddy.ps1`, and `project-reference/` untouched.

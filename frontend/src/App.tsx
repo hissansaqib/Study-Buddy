@@ -11,6 +11,7 @@ import { AnalyticsPage } from "./components/AnalyticsPage.tsx";
 import { AssessmentsPage } from "./components/AssessmentsPage.tsx";
 import { WeaknessLabPage } from "./components/WeaknessLabPage.tsx";
 import { WorkspaceShell } from "./components/workspace/WorkspaceShell.tsx";
+import { TutorStreamProvider } from "./context/TutorStreamContext.tsx";
 import { WorkspaceProvider, useWorkspace } from "./workspaceContext.tsx";
 import {
   ensureLocalStudentAndSettings,
@@ -98,13 +99,17 @@ function AppWorkspaceContent({
   };
 
   return (
-    <WorkspaceShell
+    <TutorStreamProvider
       apiBase={API_BASE}
-      theme={theme}
-      onToggleTheme={onToggleTheme}
-      backend={backend}
-      onRetryBackend={onRetryInit}
+      onStreamComplete={() => bumpConversationRefresh()}
     >
+      <WorkspaceShell
+        apiBase={API_BASE}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        backend={backend}
+        onRetryBackend={onRetryInit}
+      >
       {activeRoute ? (
         activeRoute.path === "/" ? (
           <TutorPage
@@ -225,7 +230,8 @@ function AppWorkspaceContent({
           onAction={() => navigate("/")}
         />
       )}
-    </WorkspaceShell>
+      </WorkspaceShell>
+    </TutorStreamProvider>
   );
 }
 
