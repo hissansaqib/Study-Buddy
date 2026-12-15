@@ -649,7 +649,10 @@ def list_practical_challenges(
     adapter: ExecutionAdapter | None = None,
 ) -> PracticalChallengeListResponse:
     active_adapter = adapter or ContainerExecutionAdapter()
-    sandbox = active_adapter.check_status()
+    if isinstance(active_adapter, ContainerExecutionAdapter):
+        sandbox = active_adapter.check_status(attempt_recovery=True)
+    else:
+        sandbox = active_adapter.check_status()
 
     rows = _load_canonical_challenges(db, topic_slug=topic_slug, language_slug=language_slug)
     # Latest session status per content_item_id for this student
@@ -1093,7 +1096,10 @@ def get_challenge_session_detail(
 ) -> ChallengeSessionDetailResponse:
     session_row, item_row = _load_owned_challenge_session(db, student_id=student_id, session_id=session_id)
     active_adapter = adapter or ContainerExecutionAdapter()
-    sandbox = active_adapter.check_status()
+    if isinstance(active_adapter, ContainerExecutionAdapter):
+        sandbox = active_adapter.check_status(attempt_recovery=True)
+    else:
+        sandbox = active_adapter.check_status()
 
     prov = _parse_json_dict(item_row.provenance_json)
     expected = _parse_json_dict(item_row.expected_answer_json)
@@ -1194,7 +1200,10 @@ def submit_challenge_solution(
         raise ChallengeConflictError(f"Challenge session is '{session_row.status}'.")
 
     active_adapter = adapter or ContainerExecutionAdapter()
-    sandbox = active_adapter.check_status()
+    if isinstance(active_adapter, ContainerExecutionAdapter):
+        sandbox = active_adapter.check_status(attempt_recovery=True)
+    else:
+        sandbox = active_adapter.check_status()
     expected = _parse_json_dict(item_row.expected_answer_json)
     vis, hid = _extract_test_cases(expected)
     now = utc_now()

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -29,10 +30,33 @@ CONTAINER_LABEL = "study_buddy.exec=true"
 RUNTIME_PROBE_TIMEOUT_SECONDS = 5.0
 WINDOWS_PODMAN_FALLBACK = Path(r"C:\Program Files\RedHat\Podman\podman.exe")
 
+STATUS_CACHE_TTL_SECONDS = 15.0
+PODMAN_RECOVERY_COOLDOWN_SECONDS = 60.0
+PODMAN_STOP_TIMEOUT_SECONDS = 12.0
+PODMAN_WSL_TERMINATE_TIMEOUT_SECONDS = 8.0
+PODMAN_START_TIMEOUT_SECONDS = 25.0
+PODMAN_VERIFY_TIMEOUT_SECONDS = 8.0
+PODMAN_SOCKET_UNREACHABLE_MESSAGE = (
+    "Podman VM socket is unreachable. Run 'podman machine stop' then "
+    "'podman machine start' in PowerShell and click Refresh."
+)
+PODMAN_SOCKET_ERROR_MARKERS: tuple[str, ...] = (
+    "unable to connect to podman socket",
+    "actively refused",
+    "cannot connect to podman",
+    "connection refused",
+)
+
 SUPPORTED_EXECUTION_LANGUAGES: tuple[str, ...] = ("python", "cpp", "java")
 
 # Module-level sequential execution gate (1 container execution at a time on 15.70 GiB host).
 _EXECUTION_SEMAPHORE = threading.Semaphore(1)
+_STATUS_CACHE_LOCK = threading.Lock()
+_STATUS_CACHE: dict[str, tuple[float, "SandboxStatus"]] = {}
+_BG_PROBE_LOCK = threading.Lock()
+_BG_PROBE_RUNNING = False
+_RECOVERY_LOCK = threading.Lock()
+_LAST_RECOVERY_ATTEMPT_AT: float | None = None
 
 ExecutionStatus = Literal[
     "passed",
@@ -102,6 +126,198 @@ def _truncate_output(text: str | bytes | None) -> str:
     return text[:MAX_OUTPUT_CHARS]
 
 
+def is_podman_socket_error(text: str | None) -> bool:
+    if not text:
+        return False
+    lowered = text.lower()
+    return any(marker in lowered for marker in PODMAN_SOCKET_ERROR_MARKERS)
+
+
+def _is_podman_runtime(runtime: str | None) -> bool:
+    if not runtime:
+        return False
+    return "podman" in Path(runtime).name.lower()
+
+
+def _detect_podman_cli() -> str | None:
+    podman_path = shutil.which("podman")
+    if podman_path:
+        return podman_path
+    if WINDOWS_PODMAN_FALLBACK.exists():
+        return str(WINDOWS_PODMAN_FALLBACK)
+    return None
+
+
+def invalidate_sandbox_status_cache(runtime: str | None = None) -> None:
+    with _STATUS_CACHE_LOCK:
+        if runtime is None:
+            _STATUS_CACHE.clear()
+        else:
+            _STATUS_CACHE.pop(runtime, None)
+
+
+def reset_podman_runtime_state() -> None:
+    """Clear cached sandbox status and recovery cooldown (for deterministic unit tests)."""
+    global _LAST_RECOVERY_ATTEMPT_AT
+    invalidate_sandbox_status_cache()
+    with _RECOVERY_LOCK:
+        _LAST_RECOVERY_ATTEMPT_AT = None
+
+
+def get_cached_sandbox_status(runtime: str | None = None) -> SandboxStatus | None:
+    now = time.monotonic()
+    with _STATUS_CACHE_LOCK:
+        if runtime is not None:
+            entry = _STATUS_CACHE.get(runtime)
+            if entry is None:
+                return None
+            cached_at, status = entry
+            if (now - cached_at) <= STATUS_CACHE_TTL_SECONDS and status.available:
+                return status
+            _STATUS_CACHE.pop(runtime, None)
+            return None
+
+        target = _detect_podman_cli()
+        if target and target in _STATUS_CACHE:
+            cached_at, status = _STATUS_CACHE[target]
+            if (now - cached_at) <= STATUS_CACHE_TTL_SECONDS and status.available:
+                return status
+            _STATUS_CACHE.pop(target, None)
+
+        for key in list(_STATUS_CACHE.keys()):
+            cached_at, status = _STATUS_CACHE[key]
+            if (now - cached_at) <= STATUS_CACHE_TTL_SECONDS and status.available:
+                return status
+            _STATUS_CACHE.pop(key, None)
+        return None
+
+
+def trigger_background_sandbox_probe() -> None:
+    """Refresh sandbox status cache asynchronously without blocking fast health polls."""
+    global _BG_PROBE_RUNNING
+    with _BG_PROBE_LOCK:
+        if _BG_PROBE_RUNNING:
+            return
+        _BG_PROBE_RUNNING = True
+
+    def _run_probe() -> None:
+        global _BG_PROBE_RUNNING
+        try:
+            ContainerExecutionAdapter().check_status(force_refresh=True, attempt_recovery=False)
+        except Exception:
+            pass
+        finally:
+            with _BG_PROBE_LOCK:
+                _BG_PROBE_RUNNING = False
+
+    thread = threading.Thread(target=_run_probe, daemon=True, name="sb-sandbox-probe")
+    thread.start()
+
+
+def _detect_default_podman_machine_name(podman_exe: str) -> str:
+    try:
+        proc = subprocess.run(
+            [podman_exe, "machine", "list", "--format", "{{.Name}}"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            shell=False,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+            default_line = next((line for line in lines if line.endswith("*")), lines[0] if lines else "")
+            candidate = default_line.rstrip("*").strip()
+            if candidate:
+                return candidate
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "podman-machine-default"
+
+
+def recover_podman_machine(runtime: str | None = None) -> bool:
+    """Thread-safe, cooldown-guarded Windows Podman-WSL socket recovery."""
+    global _LAST_RECOVERY_ATTEMPT_AT
+    if sys.platform != "win32":
+        return False
+
+    podman_exe = runtime or _detect_podman_cli()
+    if not _is_podman_runtime(podman_exe):
+        return False
+    assert podman_exe is not None
+
+    with _RECOVERY_LOCK:
+        now = time.monotonic()
+        if (
+            _LAST_RECOVERY_ATTEMPT_AT is not None
+            and (now - _LAST_RECOVERY_ATTEMPT_AT) < PODMAN_RECOVERY_COOLDOWN_SECONDS
+        ):
+            return False
+        _LAST_RECOVERY_ATTEMPT_AT = now
+        invalidate_sandbox_status_cache()
+
+        stop_failed = False
+        try:
+            stop_proc = subprocess.run(
+                [podman_exe, "machine", "stop"],
+                capture_output=True,
+                text=True,
+                timeout=PODMAN_STOP_TIMEOUT_SECONDS,
+                shell=False,
+            )
+            stop_failed = stop_proc.returncode != 0
+        except (OSError, subprocess.TimeoutExpired):
+            stop_failed = True
+
+        if stop_failed:
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/IM", "gvproxy.exe"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5.0,
+                    shell=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+            machine_name = _detect_default_podman_machine_name(podman_exe)
+            try:
+                subprocess.run(
+                    ["wsl", "--terminate", machine_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=PODMAN_WSL_TERMINATE_TIMEOUT_SECONDS,
+                    shell=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+        try:
+            start_proc = subprocess.run(
+                [podman_exe, "machine", "start"],
+                capture_output=True,
+                text=True,
+                timeout=PODMAN_START_TIMEOUT_SECONDS,
+                shell=False,
+            )
+            if start_proc.returncode != 0:
+                return False
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+        try:
+            verify_proc = subprocess.run(
+                [podman_exe, "info", "--format", "{{.Host.OCIRuntime.Name}}"],
+                capture_output=True,
+                text=True,
+                timeout=PODMAN_VERIFY_TIMEOUT_SECONDS,
+                shell=False,
+            )
+            return verify_proc.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+
 class ContainerExecutionAdapter:
     """Out-of-process container execution adapter (Podman preferred, Docker alternative)."""
 
@@ -156,7 +372,7 @@ class ContainerExecutionAdapter:
             "non_root_user": NON_ROOT_USER,
         }
 
-    def _probe_runtime_ready(self, runtime: str) -> tuple[bool, str]:
+    def _probe_runtime_ready(self, runtime: str) -> tuple[bool, str, bool]:
         try:
             proc = subprocess.run(
                 [runtime, "info", "--format", "{{.Host.OCIRuntime.Name}}"],
@@ -165,17 +381,30 @@ class ContainerExecutionAdapter:
                 timeout=RUNTIME_PROBE_TIMEOUT_SECONDS,
                 shell=False,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except subprocess.TimeoutExpired:
+            if _is_podman_runtime(runtime):
+                return (False, PODMAN_SOCKET_UNREACHABLE_MESSAGE, True)
+            return (
+                False,
+                "Podman VM is unreachable (TimeoutExpired). Run 'podman machine start' (or use start_study_buddy.ps1) to enable code execution.",
+                False,
+            )
+        except OSError as exc:
             return (
                 False,
                 f"Podman VM is unreachable ({type(exc).__name__}). Run 'podman machine start' (or use start_study_buddy.ps1) to enable code execution.",
+                False,
             )
         if proc.returncode != 0:
+            combined_output = f"{proc.stderr or ''}\n{proc.stdout or ''}"
+            if _is_podman_runtime(runtime) and is_podman_socket_error(combined_output):
+                return (False, PODMAN_SOCKET_UNREACHABLE_MESSAGE, True)
             return (
                 False,
                 "Podman VM is stopped. Run 'podman machine start' (or use start_study_buddy.ps1) to enable code execution.",
+                False,
             )
-        return True, "ok"
+        return True, "ok", False
 
     def _probe_image_exists(self, runtime: str, image: str) -> bool:
         try:
@@ -190,7 +419,15 @@ class ContainerExecutionAdapter:
         except (OSError, subprocess.TimeoutExpired):
             return False
 
-    def check_status(self) -> SandboxStatus:
+    def is_available(self, *, force_refresh: bool = False) -> bool:
+        return self.check_status(force_refresh=force_refresh).available
+
+    def check_status(
+        self,
+        *,
+        force_refresh: bool = False,
+        attempt_recovery: bool = False,
+    ) -> SandboxStatus:
         runtime = self._detect_runtime()
         limits = self._limits_summary()
         if runtime is None:
@@ -204,7 +441,20 @@ class ContainerExecutionAdapter:
                 missing_languages=SUPPORTED_EXECUTION_LANGUAGES,
             )
 
-        ready, reason = self._probe_runtime_ready(runtime)
+        if not force_refresh:
+            cached = get_cached_sandbox_status(runtime)
+            if cached is not None:
+                return cached
+
+        ready, reason, is_socket_err = self._probe_runtime_ready(runtime)
+        if not ready:
+            invalidate_sandbox_status_cache(runtime)
+            if attempt_recovery and is_socket_err and _is_podman_runtime(runtime):
+                if recover_podman_machine(runtime):
+                    ready, reason, _ = self._probe_runtime_ready(runtime)
+                if not ready:
+                    reason = PODMAN_SOCKET_UNREACHABLE_MESSAGE
+
         if not ready:
             return SandboxStatus(
                 available=False,
@@ -225,6 +475,7 @@ class ContainerExecutionAdapter:
             lang for lang in SUPPORTED_EXECUTION_LANGUAGES if lang not in available_langs
         )
         if not available_langs:
+            invalidate_sandbox_status_cache(runtime)
             return SandboxStatus(
                 available=False,
                 runtime=runtime,
@@ -236,7 +487,7 @@ class ContainerExecutionAdapter:
             )
 
         if missing_langs:
-            return SandboxStatus(
+            status = SandboxStatus(
                 available=True,
                 runtime=runtime,
                 reason=(
@@ -248,8 +499,11 @@ class ContainerExecutionAdapter:
                 status_reason="partial_images",
                 missing_languages=missing_langs,
             )
+            with _STATUS_CACHE_LOCK:
+                _STATUS_CACHE[runtime] = (time.monotonic(), status)
+            return status
 
-        return SandboxStatus(
+        status = SandboxStatus(
             available=True,
             runtime=runtime,
             reason=f"Hardened container runtime '{runtime}' ready ({', '.join(available_langs)}).",
@@ -258,6 +512,9 @@ class ContainerExecutionAdapter:
             status_reason="ready",
             missing_languages=(),
         )
+        with _STATUS_CACHE_LOCK:
+            _STATUS_CACHE[runtime] = (time.monotonic(), status)
+        return status
 
     def _new_container_name(self) -> str:
         return f"sb_exec_{uuid.uuid4().hex[:12]}"
@@ -368,7 +625,16 @@ class ContainerExecutionAdapter:
                     for _ in stdins
                 ]
 
-            ready, reason = self._probe_runtime_ready(runtime)
+            recovery_attempted = False
+            ready, reason, is_socket_err = self._probe_runtime_ready(runtime)
+            if not ready:
+                invalidate_sandbox_status_cache(runtime)
+                if is_socket_err and _is_podman_runtime(runtime):
+                    recovery_attempted = True
+                    if recover_podman_machine(runtime):
+                        ready, reason, _ = self._probe_runtime_ready(runtime)
+                    if not ready:
+                        reason = PODMAN_SOCKET_UNREACHABLE_MESSAGE
             if not ready:
                 return [
                     ExecutionResult(
@@ -384,6 +650,7 @@ class ContainerExecutionAdapter:
 
             image = self._image_for_language(language_slug)
             if not self._probe_image_exists(runtime, image):
+                invalidate_sandbox_status_cache(runtime)
                 return [
                     ExecutionResult(
                         status="sandbox_unavailable",
@@ -395,6 +662,58 @@ class ContainerExecutionAdapter:
                     )
                     for _ in stdins
                 ]
+
+            results = self._execute_batch_once(
+                runtime,
+                image,
+                language_slug,
+                code,
+                stdins,
+                run_timeout_seconds=run_timeout_seconds,
+            )
+
+            hit_socket_err = any(
+                r.status == "sandbox_unavailable"
+                and (is_podman_socket_error(r.stderr) or r.error_message == PODMAN_SOCKET_UNREACHABLE_MESSAGE)
+                for r in results
+            )
+            if hit_socket_err and not recovery_attempted and _is_podman_runtime(runtime):
+                invalidate_sandbox_status_cache(runtime)
+                if recover_podman_machine(runtime):
+                    results = self._execute_batch_once(
+                        runtime,
+                        image,
+                        language_slug,
+                        code,
+                        stdins,
+                        run_timeout_seconds=run_timeout_seconds,
+                    )
+                else:
+                    return [
+                        ExecutionResult(
+                            status="sandbox_unavailable",
+                            stdout="",
+                            stderr="",
+                            exit_code=None,
+                            duration_ms=r.duration_ms,
+                            error_message=PODMAN_SOCKET_UNREACHABLE_MESSAGE,
+                        )
+                        for r in results
+                    ]
+
+            return results
+
+    def _execute_batch_once(
+        self,
+        runtime: str,
+        image: str,
+        language_slug: str,
+        code: str,
+        stdins: list[str],
+        *,
+        run_timeout_seconds: float | None = None,
+    ) -> list[ExecutionResult]:
+        if True:
 
             temp_kwargs: dict[str, object] = {"prefix": "sb_exec_"}
             if settings.sandbox_temp_root:
@@ -683,6 +1002,15 @@ class ContainerExecutionAdapter:
                 stderr=stderr,
                 exit_code=0,
                 duration_ms=elapsed,
+            )
+        if _is_podman_runtime(runtime) and is_podman_socket_error(stderr):
+            return ExecutionResult(
+                status="sandbox_unavailable",
+                stdout=stdout,
+                stderr=stderr,
+                exit_code=None,
+                duration_ms=elapsed,
+                error_message=PODMAN_SOCKET_UNREACHABLE_MESSAGE,
             )
         return ExecutionResult(
             status="compile_error" if stage == "compile" else "runtime_error",

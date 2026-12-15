@@ -10,9 +10,11 @@ from app.services.execution_adapter import (
     MAX_CODE_BYTES,
     MAX_OUTPUT_CHARS,
     MAX_STDIN_BYTES,
+    PODMAN_SOCKET_UNREACHABLE_MESSAGE,
     ContainerExecutionAdapter,
     ExecutionRequest,
     ExecutionValidationError,
+    reset_podman_runtime_state,
 )
 
 
@@ -41,6 +43,12 @@ def _ok_probe_run(cmd, **kwargs):
 
 
 class ExecutionAdapterTests(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_podman_runtime_state()
+
+    def tearDown(self) -> None:
+        reset_podman_runtime_state()
+
     def test_unavailable_sandbox_fails_closed(self) -> None:
         adapter = ContainerExecutionAdapter(runtime_override="")
         status = adapter.check_status()
@@ -217,3 +225,180 @@ class ExecutionAdapterTests(unittest.TestCase):
                 t.join()
 
         self.assertEqual(max_active, 1)
+
+    def test_dead_socket_triggers_single_recovery_and_retries_to_pass(self) -> None:
+        adapter = ContainerExecutionAdapter(runtime_override="podman")
+
+        # Subtest A: podman info fails with dead socket; machine stop times out -> gvproxy + wsl --terminate -> start -> pass
+        recovered = False
+        run_cmds: list[list[str]] = []
+
+        def _probe_then_recover(cmd, **kwargs):
+            nonlocal recovered
+            run_cmds.append(cmd)
+            if cmd[:2] == ["podman", "info"]:
+                if not recovered:
+                    return MagicMock(
+                        returncode=125,
+                        stdout="",
+                        stderr=(
+                            "Error: unable to connect to Podman socket: dial tcp 127.0.0.1:52910: "
+                            "connectex: No connection could be made because the target machine actively refused it."
+                        ),
+                    )
+                return MagicMock(returncode=0, stdout="crun\n", stderr="")
+            if cmd[:3] == ["podman", "machine", "stop"]:
+                raise subprocess.TimeoutExpired(cmd=cmd, timeout=12.0)
+            if cmd[:3] == ["podman", "machine", "list"]:
+                return MagicMock(returncode=0, stdout="podman-machine-default*\n", stderr="")
+            if cmd[:2] == ["taskkill", "/F"]:
+                return MagicMock(returncode=0, stdout="", stderr="")
+            if cmd[:2] == ["wsl", "--terminate"]:
+                return MagicMock(returncode=0, stdout="", stderr="")
+            if cmd[:3] == ["podman", "machine", "start"]:
+                recovered = True
+                return MagicMock(returncode=0, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with (
+            patch("app.services.execution_adapter.sys.platform", "win32"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_probe_then_recover),
+            patch(
+                "app.services.execution_adapter.subprocess.Popen",
+                return_value=_fake_popen(0, stdout_bytes=b"42\n"),
+            ),
+        ):
+            res = adapter.execute(ExecutionRequest(language_slug="python", code="print(42)"))
+
+        self.assertEqual(res.status, "passed")
+        self.assertEqual(res.exit_code, 0)
+        self.assertEqual(res.stdout, "42\n")
+        self.assertEqual(sum(1 for c in run_cmds if c[:3] == ["podman", "machine", "start"]), 1)
+        self.assertTrue(any(c[:3] == ["taskkill", "/F", "/IM"] for c in run_cmds))
+        self.assertTrue(any(c == ["wsl", "--terminate", "podman-machine-default"] for c in run_cmds))
+
+        # Subtest B: podman info succeeds, then podman run hits dead socket -> single recovery -> retry succeeds
+        reset_podman_runtime_state()
+        popen_calls = 0
+        run_cmds_b: list[list[str]] = []
+
+        def _run_side_effect_b(cmd, **kwargs):
+            run_cmds_b.append(cmd)
+            if cmd[:2] == ["podman", "info"]:
+                return MagicMock(returncode=0, stdout="crun\n", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        def _popen_side_effect_b(cmd, **kwargs):
+            nonlocal popen_calls
+            popen_calls += 1
+            if popen_calls == 1:
+                return _fake_popen(
+                    125,
+                    stderr_bytes=b"Cannot connect to Podman. unable to connect to Podman socket",
+                )
+            return _fake_popen(0, stdout_bytes=b"recovered\n")
+
+        with (
+            patch("app.services.execution_adapter.sys.platform", "win32"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_run_side_effect_b),
+            patch("app.services.execution_adapter.subprocess.Popen", side_effect=_popen_side_effect_b),
+        ):
+            res_b = adapter.execute(ExecutionRequest(language_slug="python", code="print('recovered')"))
+
+        self.assertEqual(res_b.status, "passed")
+        self.assertEqual(res_b.exit_code, 0)
+        self.assertEqual(popen_calls, 2)
+        self.assertEqual(sum(1 for c in run_cmds_b if c[:3] == ["podman", "machine", "start"]), 1)
+
+    def test_student_compile_and_runtime_errors_do_not_trigger_recovery(self) -> None:
+        adapter = ContainerExecutionAdapter(runtime_override="podman")
+        run_cmds: list[list[str]] = []
+
+        def _ok_run(cmd, **kwargs):
+            run_cmds.append(cmd)
+            return _ok_probe_run(cmd, **kwargs)
+
+        with (
+            patch("app.services.execution_adapter.sys.platform", "win32"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_ok_run),
+            patch(
+                "app.services.execution_adapter.subprocess.Popen",
+                return_value=_fake_popen(1, stderr_bytes=b"ZeroDivisionError: division by zero\n"),
+            ),
+        ):
+            py_res = adapter.execute(ExecutionRequest(language_slug="python", code="print(1/0)"))
+
+        self.assertEqual(py_res.status, "runtime_error")
+        self.assertEqual(py_res.exit_code, 1)
+        self.assertFalse(any("machine" in c for c in run_cmds))
+
+        with (
+            patch("app.services.execution_adapter.sys.platform", "win32"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_ok_run),
+            patch(
+                "app.services.execution_adapter.subprocess.Popen",
+                return_value=_fake_popen(1, stderr_bytes=b"error: expected ';' before '}' token\n"),
+            ),
+        ):
+            cpp_res = adapter.execute(ExecutionRequest(language_slug="cpp", code="int main(){return 0}"))
+
+        self.assertEqual(cpp_res.status, "compile_error")
+        self.assertEqual(cpp_res.exit_code, 1)
+        self.assertFalse(any("machine" in c for c in run_cmds))
+
+    def test_recovery_cooldown_prevents_restart_storms_and_returns_actionable_message(self) -> None:
+        adapter = ContainerExecutionAdapter(runtime_override="podman")
+        run_cmds: list[list[str]] = []
+
+        def _failing_recovery(cmd, **kwargs):
+            run_cmds.append(cmd)
+            if cmd[:2] == ["podman", "info"]:
+                return MagicMock(
+                    returncode=125,
+                    stdout="",
+                    stderr="unable to connect to Podman socket: connection refused",
+                )
+            if cmd[:3] == ["podman", "machine", "start"]:
+                return MagicMock(returncode=1, stdout="", stderr="WSL failed")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with (
+            patch("app.services.execution_adapter.sys.platform", "win32"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_failing_recovery),
+        ):
+            first = adapter.execute(ExecutionRequest(language_slug="python", code="print(1)"))
+            second = adapter.execute(ExecutionRequest(language_slug="python", code="print(2)"))
+
+        self.assertEqual(first.status, "sandbox_unavailable")
+        self.assertEqual(first.error_message, PODMAN_SOCKET_UNREACHABLE_MESSAGE)
+        self.assertEqual(second.status, "sandbox_unavailable")
+        self.assertEqual(second.error_message, PODMAN_SOCKET_UNREACHABLE_MESSAGE)
+        # Cooldown prevents repeated machine start calls on immediate second attempt
+        self.assertEqual(sum(1 for c in run_cmds if c[:3] == ["podman", "machine", "start"]), 1)
+
+    def test_non_sticky_availability_transitions_false_to_true_immediately_and_caches_true_briefly(self) -> None:
+        adapter = ContainerExecutionAdapter(runtime_override="podman")
+        vm_up = False
+        info_calls = 0
+
+        def _toggle_run(cmd, **kwargs):
+            nonlocal info_calls
+            if cmd[:2] == ["podman", "info"]:
+                info_calls += 1
+                if not vm_up:
+                    return MagicMock(returncode=125, stdout="", stderr="unable to connect to Podman socket")
+                return MagicMock(returncode=0, stdout="crun\n", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("app.services.execution_adapter.subprocess.run", side_effect=_toggle_run):
+            self.assertFalse(adapter.is_available())
+            vm_up = True
+            # Never caches False: next call immediately observes True
+            self.assertTrue(adapter.is_available())
+            calls_after_recovery = info_calls
+            # Subsequent check within TTL uses brief True cache without re-probing
+            self.assertTrue(adapter.is_available())
+            self.assertEqual(info_calls, calls_after_recovery)
+            # Explicit force_refresh bypasses True cache
+            self.assertTrue(adapter.is_available(force_refresh=True))
+            self.assertEqual(info_calls, calls_after_recovery + 1)

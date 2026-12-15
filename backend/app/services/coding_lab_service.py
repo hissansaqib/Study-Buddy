@@ -24,9 +24,20 @@ class SandboxUnavailableError(RuntimeError):
     """Raised when no hardened execution sandbox is available on the host."""
 
 
-def get_coding_lab_status(adapter: ExecutionAdapter | None = None) -> CodingLabStatusResponse:
+def get_coding_lab_status(
+    adapter: ExecutionAdapter | None = None,
+    *,
+    force_refresh: bool = False,
+    attempt_recovery: bool = False,
+) -> CodingLabStatusResponse:
     active_adapter = adapter or ContainerExecutionAdapter()
-    s = active_adapter.check_status()
+    if isinstance(active_adapter, ContainerExecutionAdapter):
+        s = active_adapter.check_status(
+            force_refresh=force_refresh,
+            attempt_recovery=attempt_recovery,
+        )
+    else:
+        s = active_adapter.check_status()
     status_reason = getattr(s, "status_reason", "ready" if s.available else "unavailable")
     missing_languages = list(getattr(s, "missing_languages", ()))
     return CodingLabStatusResponse(

@@ -1,6 +1,6 @@
 # Study Buddy — Testing and Quality Checks
 
-**Last Updated:** `2026-12-15` (`293` backend tests [`292` passed, `1` skipped], `75/75` frontend tests, `tsc -b && vite build` & disposable `%TEMP%\study_buddy_weakness_verify` live verification)
+**Last Updated:** `2026-12-15` (`298` backend tests [`297` passed, `1` skipped], `75/75` frontend tests, `tsc -b && vite build`, live Podman C++ smoke & Podman-WSL self-healing socket recovery verified)
 
 ## Frontend Commands (from `frontend/`)
 - **Install dependencies:** `npm install`

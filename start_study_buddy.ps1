@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     One-click local launcher for Study Buddy (Ollama + Podman + Alembic + FastAPI + Vite).
 #>
@@ -68,7 +68,61 @@ if ($ollamaUp) {
     Write-Warning "Ollama is not reachable at $OllamaUrl. AI Tutor will fall back to deterministic responses where supported."
 }
 
-# 3. Check / start Podman VM
+function Invoke-BoundedCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [int]$TimeoutSeconds = 10
+    )
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $escapedArgs = @($Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') {
+            '"' + ($_ -replace '"', '\"') + '"'
+        } else {
+            $_
+        }
+    })
+    $psi.Arguments = ($escapedArgs -join " ")
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        [void]$proc.Start()
+        $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
+
+        $finished = $proc.WaitForExit($TimeoutSeconds * 1000)
+        if (-not $finished) {
+            try { $proc.Kill() } catch { }
+            try { $proc.WaitForExit(2000) } catch { }
+            return @{
+                TimedOut = $true
+                ExitCode = -1
+                StdOut   = ""
+                StdErr   = "Command timed out after ${TimeoutSeconds}s."
+            }
+        }
+
+        [void]$stdoutTask.Wait(2000)
+        [void]$stderrTask.Wait(2000)
+        return @{
+            TimedOut = $false
+            ExitCode = $proc.ExitCode
+            StdOut   = $stdoutTask.Result
+            StdErr   = $stderrTask.Result
+        }
+    } finally {
+        $proc.Dispose()
+    }
+}
+
+# 3. Check / start Podman VM (socket-verified with self-healing recovery)
 Write-Host "[2/5] Checking Podman sandbox VM..."
 $podmanExe = $null
 $podmanCmd = Get-Command "podman" -ErrorAction SilentlyContinue
@@ -79,17 +133,41 @@ if ($podmanCmd) {
 }
 
 if ($podmanExe) {
-    $machineLines = & $podmanExe machine list --format "{{.Name}} {{.Running}}" 2>$null
-    $defaultLine = $machineLines | Where-Object { $_ -match "^podman-machine-default\s+" } | Select-Object -First 1
-    if ($defaultLine -and $defaultLine -match "\btrue\b") {
-        Write-Host "      podman-machine-default is running." -ForegroundColor Green
+    $infoRes = Invoke-BoundedCommand -FilePath $podmanExe -Arguments @("info", "--format", "{{.Host.OCIRuntime.Name}}") -TimeoutSeconds 10
+    if (-not $infoRes.TimedOut -and $infoRes.ExitCode -eq 0) {
+        Write-Host "      Podman sandbox VM is ready (socket verified)." -ForegroundColor Green
     } else {
-        Write-Host "      Starting podman-machine-default..."
-        & $podmanExe machine start
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "      podman-machine-default started." -ForegroundColor Green
+        Write-Host "      Podman socket unreachable; attempting self-healing VM recovery..." -ForegroundColor Yellow
+
+        $machineName = "podman-machine-default"
+        $listRes = Invoke-BoundedCommand -FilePath $podmanExe -Arguments @("machine", "list", "--format", "{{.Name}}") -TimeoutSeconds 8
+        if (-not $listRes.TimedOut -and $listRes.ExitCode -eq 0 -and $listRes.StdOut) {
+            $lines = @($listRes.StdOut -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+            $defaultLine = $lines | Where-Object { $_.EndsWith("*") } | Select-Object -First 1
+            if (-not $defaultLine) {
+                $defaultLine = $lines | Select-Object -First 1
+            }
+            if ($defaultLine) {
+                $candidate = $defaultLine.TrimEnd("*").Trim()
+                if ($candidate) { $machineName = $candidate }
+            }
+        }
+
+        Write-Host "      Stopping '$machineName'..."
+        $stopRes = Invoke-BoundedCommand -FilePath $podmanExe -Arguments @("machine", "stop") -TimeoutSeconds 15
+        if ($stopRes.TimedOut -or $stopRes.ExitCode -ne 0) {
+            Write-Host "      Cleaning up wedged gvproxy/WSL state for '$machineName'..."
+            Stop-Process -Name "gvproxy" -Force -ErrorAction SilentlyContinue
+            [void](Invoke-BoundedCommand -FilePath "wsl.exe" -Arguments @("--terminate", $machineName) -TimeoutSeconds 10)
+        }
+
+        Write-Host "      Starting '$machineName'..."
+        $startRes = Invoke-BoundedCommand -FilePath $podmanExe -Arguments @("machine", "start") -TimeoutSeconds 35
+        $verifyRes = Invoke-BoundedCommand -FilePath $podmanExe -Arguments @("info", "--format", "{{.Host.OCIRuntime.Name}}") -TimeoutSeconds 10
+        if (-not $startRes.TimedOut -and $startRes.ExitCode -eq 0 -and -not $verifyRes.TimedOut -and $verifyRes.ExitCode -eq 0) {
+            Write-Host "      Podman sandbox VM recovered and ready (socket verified)." -ForegroundColor Green
         } else {
-            Write-Warning "Failed to start podman-machine-default. Coding Lab execution will remain fail-closed."
+            Write-Warning "Podman VM recovery failed (socket still unreachable). Run 'podman machine stop' then 'podman machine start' in PowerShell. Study Buddy will continue launching (AI Tutor, PDFs, and MCQs remain available; Coding Lab will remain fail-closed)."
         }
     }
 } else {

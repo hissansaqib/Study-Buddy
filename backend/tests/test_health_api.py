@@ -2,7 +2,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from alembic import command
 from alembic.config import Config
@@ -12,16 +12,19 @@ from app.api.health import (
     get_health,
     inspect_database_health,
 )
+from app.services.execution_adapter import reset_podman_runtime_state
 from app.storage_paths import StoragePaths
 
 
 class HealthApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        reset_podman_runtime_state()
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self._tmp.name)
         self.expected_head = get_expected_migration_head()
 
     def tearDown(self) -> None:
+        reset_podman_runtime_state()
         self._tmp.cleanup()
 
     def _alembic_cfg(self, db_path: Path) -> Config:
@@ -115,6 +118,26 @@ class HealthApiTests(unittest.TestCase):
         self.assertFalse(res.schema_ready)
         self.assertEqual(res.current_migration_revision, "0001_initial")
         self.assertEqual(res.expected_migration_revision, self.expected_head)
+
+    def test_health_refresh_reflects_recovered_podman_readiness(self) -> None:
+        db_path = self.root / "health_podman.db"
+        command.upgrade(self._alembic_cfg(db_path), "head")
+
+        def _podman_ready(cmd, **kwargs):
+            if cmd[1] == "info":
+                return MagicMock(returncode=0, stdout="crun\n", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with (
+            patch("app.config.Settings.storage_paths", new_callable=lambda: property(lambda _s: self._mock_storage_paths(db_path))),
+            patch("app.services.execution_adapter.shutil.which", return_value="podman"),
+            patch("app.services.execution_adapter.subprocess.run", side_effect=_podman_ready),
+        ):
+            res = get_health(refresh=True)
+
+        self.assertEqual(res.status, "ok")
+        self.assertTrue(res.sandbox_available)
+        self.assertEqual(res.sandbox_status_reason, "ready")
 
 
 if __name__ == "__main__":

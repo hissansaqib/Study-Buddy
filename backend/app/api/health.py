@@ -9,6 +9,11 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
 from app.config import settings
+from app.services.execution_adapter import (
+    ContainerExecutionAdapter,
+    get_cached_sandbox_status,
+    trigger_background_sandbox_probe,
+)
 
 router = APIRouter(prefix="/api", tags=["health"])
 
@@ -25,6 +30,8 @@ class HealthResponse(BaseModel):
     current_migration_revision: str | None
     expected_migration_revision: str
     status_detail: str
+    sandbox_available: bool | None = None
+    sandbox_status_reason: str | None = None
 
 
 @lru_cache(maxsize=1)
@@ -83,9 +90,25 @@ def inspect_database_health(
 
 
 @router.get("/health", response_model=HealthResponse)
-def get_health() -> HealthResponse:
+def get_health(refresh: bool = False) -> HealthResponse:
     configured = bool(settings.sqlalchemy_database_url)
     expected_rev = get_expected_migration_head()
+
+    sandbox_available: bool | None = None
+    sandbox_status_reason: str | None = None
+    if refresh:
+        sb = ContainerExecutionAdapter().check_status(force_refresh=True, attempt_recovery=False)
+        sandbox_available = sb.available
+        sandbox_status_reason = sb.status_reason
+    else:
+        cached_sb = get_cached_sandbox_status()
+        if cached_sb is not None:
+            sandbox_available = cached_sb.available
+            sandbox_status_reason = cached_sb.status_reason
+        else:
+            trigger_background_sandbox_probe()
+            sandbox_status_reason = "probing"
+
     if not configured:
         return HealthResponse(
             status="degraded",
@@ -97,6 +120,8 @@ def get_health() -> HealthResponse:
             current_migration_revision=None,
             expected_migration_revision=expected_rev,
             status_detail="Database is not configured.",
+            sandbox_available=sandbox_available,
+            sandbox_status_reason=sandbox_status_reason,
         )
 
     connected, schema_ready, current_rev, detail = inspect_database_health(
@@ -113,4 +138,6 @@ def get_health() -> HealthResponse:
         current_migration_revision=current_rev,
         expected_migration_revision=expected_rev,
         status_detail=detail,
+        sandbox_available=sandbox_available,
+        sandbox_status_reason=sandbox_status_reason,
     )

@@ -1839,3 +1839,24 @@ Chronological, append-only record of implementation tasks.
   - `POST /api/weakness/explain/stream` returned HTTP 200 SSE (`has_token=True`, `has_done=True`, `18,109` bytes).
   - `POST /api/weakness/practice/mcq` persisted a real `AssessmentSession` and answering it updated `/api/analytics/roadmap/cpp` (`mcq_attempts=3`, `mcq_score=7.5`).
   - Active DB `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` verified byte-for-byte unchanged (`983040` bytes, SHA-256 `E0E284752957D3DC05B35EC7DFD35B66B9DBB8D0BB8B35F3EB159E8E8AC5E9BB`) and `%TEMP%\study_buddy_weakness_verify` deleted.
+
+---
+
+## Self-Healing Windows Podman-WSL Socket Recovery (`2026-12-15`)
+
+### Summary of Changes
+- **Launcher Socket Verification & Recovery (`start_study_buddy.ps1`)**:
+  - Replaced `podman machine list` status-only checking with bounded `Invoke-BoundedCommand` (`System.Diagnostics.Process`) running `podman info --format "{{.Host.OCIRuntime.Name}}"` (`10s` timeout).
+  - On socket failure/timeout, resolves the default machine name, runs `podman machine stop` (`15s` timeout), cleans up wedged `gvproxy` + `wsl --terminate <machine>` if stop fails/times out, runs `podman machine start` (`35s` timeout), and re-verifies `podman info`; continues launching Study Buddy non-fatally if recovery fails.
+- **Runtime Non-Sticky Availability & Auto-Recovery (`backend/app/services/execution_adapter.py`)**:
+  - Added `WINDOWS_PODMAN_FALLBACK` (`C:\Program Files\RedHat\Podman\podman.exe`) resolution, `<= 15s` `True`-only status caching (`STATUS_CACHE_TTL_SECONDS`, never caching `False`), and thread-safe `recover_podman_machine()` guarded by `threading.Lock` + `60s` cooldown (`PODMAN_RECOVERY_COOLDOWN_SECONDS`).
+  - Integrated transparent single-retry recovery into `ContainerExecutionAdapter.execute_batch()` (on dead socket probe or container run failures, never on student compile/runtime errors) and `check_status(attempt_recovery=True)`, returning `PODMAN_SOCKET_UNREACHABLE_MESSAGE` if recovery fails.
+- **API & Service Wiring (`backend/app/api/health.py`, `backend/app/api/coding_lab.py`, `backend/app/services/coding_lab_service.py`, `backend/app/services/practical_challenge_service.py`)**:
+  - Added `sandbox_available` / `sandbox_status_reason` to `GET /api/health` (synchronous `force_refresh=True` when `refresh=true`, non-blocking cache/background probe on default polls).
+  - Wired `GET /api/coding-lab/status?refresh=true`, `POST /api/coding-lab/check-sandbox` (`force_refresh=True, attempt_recovery=True`), and `submit_challenge_attempt()` (`attempt_recovery=True`).
+
+### Verification
+- **PowerShell Parse & Focused Tests**: `start_study_buddy.ps1` parsed with 0 errors; `tests.test_execution_adapter`, `tests.test_health_api`, and `tests.test_sandbox_diagnostics_and_reset` passed (`19/19` in `8.250s`).
+- **Live Read-Only Podman Check**: `podman info` returned `crun`; trivial C++ `ContainerExecutionAdapter().execute(...)` returned `status="passed"`, `exit_code=0`, `stdout="podman-ok\n"`, with zero stray containers in `podman ps -a`.
+- **Full Backend Suite**: `python -m unittest discover -s tests -v` in `backend/` ran `298` tests in `561.146s` — `OK` (`297` passed, `1` skipped Windows symlink privilege check in `test_backup.py`).
+- **Active DB & Exclusions**: `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` SHA-256 verified unchanged (`E0E284752957D3DC05B35EC7DFD35B66B9DBB8D0BB8B35F3EB159E8E8AC5E9BB`); zero Alembic migrations (`0015_conversation_tags_and_categories`); `stop_study_buddy.ps1` and `project-reference/` untouched.

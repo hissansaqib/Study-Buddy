@@ -12,7 +12,7 @@
   - Communicates exclusively with the FastAPI backend via typed `fetch` / WebSocket clients (`src/api/client.ts`) and unified error parsing (`parseApiErrorResponse`).
 - **Backend (`backend/`):** FastAPI modular monolith running in an external CPython `3.12.10` virtual environment (`%LOCALAPPDATA%\StudyBuddy\venv`) on `127.0.0.1:8000`.
   - Strict dependency direction: `UI → Backend API → Domain Services → Repositories / Adapters (SQLite, Local Ollama, Podman Container Sandbox, Local Whisper)`.
-  - Exposes `GET /api/health` (`app/api/health.py`) with read-only SQLite + Alembic head (`0015_conversation_tags_and_categories`) verification.
+  - Exposes `GET /api/health` (`app/api/health.py`) with read-only SQLite + Alembic head (`0015_conversation_tags_and_categories`) verification and non-blocking sandbox readiness status (`refresh=true` probes synchronously; default polls read cached status or trigger a background probe).
   - Domain modules: `curriculum`, `curriculum_catalog`, `curriculum_mastery_service`, `learning_events`, `learning_profile`, `recommendations`, `assessments`, `weakness`, `challenges`, `coding_lab`, `code_library`, `cross_language`, `revision`, `analytics`, `tutor`, `prerequisite_readiness`, `temp_chat`, `hints`, `pdfs`, `stt`, `student`, `settings`, `backup`, and `ai`.
 - **Persistence, Curriculum & Mastery Engine (`backend/app/db/`, `backend/alembic/`, `curriculum_catalog.py`, `curriculum_mastery_service.py`):**
   - SQLite in WAL mode (`PRAGMA foreign_keys=ON`) managed via SQLAlchemy 2 + Alembic (`0001_initial` through `0015_conversation_tags_and_categories`), defaulting to `%LOCALAPPDATA%\StudyBuddy\data\study_buddy.db` (outside OneDrive), with managed local PDF assets under `<data_root>/pdfs` and STT models under `%LOCALAPPDATA%\StudyBuddy\models\whisper`.
@@ -27,8 +27,9 @@
   - Deterministic fallbacks keep Recommendations, Hints, Cross-Language, Quick Revision, Personalized Revision, and syntax partial-credit handling resilient when Ollama is unavailable or busy.
 - **Local Speech-to-Text (`backend/app/services/stt_service.py`, `backend/app/api/stt.py`, `frontend/src/useSpeechToText.ts`):**
   - Offline `faster-whisper` (`base.en` default, `"tiny.en"` fallback) isolated behind `STTAdmissionLock(max_active=1)`, local `Origin` check (`1008`), RMS silence detection, coalesced `asyncio.to_thread` transcription, and offline-bundled `AudioWorkletNode` capture in permanent chats only (`TutorPage.tsx`, `PdfWorkspacePage.tsx`).
-- **Out-of-Process Execution Sandbox (`backend/app/services/execution_adapter.py`):**
+- **Out-of-Process Execution Sandbox (`backend/app/services/execution_adapter.py`, `start_study_buddy.ps1`):**
   - Hardened WSL2 + Podman container execution behind `threading.Semaphore(1)` running digest-pinned `python:3.12-slim`, `gcc:14`, and `eclipse-temurin:25-jdk` with `--rm`, `--network=none`, `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, `--user=65534:65534`, `BaseException` cleanup, and fail-closed `sandbox_unavailable`.
+  - Self-healing Windows Podman-WSL socket recovery: `start_study_buddy.ps1` verifies `podman info` directly (`<= 10s`) and recovers wedged `gvproxy`/WSL VM state before launching; `ContainerExecutionAdapter` resolves `C:\Program Files\RedHat\Podman\podman.exe` fallback, caches `available=True` briefly (`<= 15s`) without ever caching `False`, and uses a `threading.Lock` + `60s` cooldown (`recover_podman_machine()`) to transparently recover dead sockets and retry container execution once.
 - **Backup & Restore (`backup_service.py`, `restore_service.py`):**
   - SHA-256-verified `.zip` exports via `VACUUM INTO` (`POST /api/backup`) including `generated-content`, `code`, and `pdfs`, with staged validation and integrity/FK/checksum checks on restore.
 

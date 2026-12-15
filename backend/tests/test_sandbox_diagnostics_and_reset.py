@@ -37,6 +37,7 @@ from app.services.execution_adapter import (
     ExecutionRequest,
     ExecutionResult,
     SandboxStatus,
+    reset_podman_runtime_state,
 )
 from app.services.tutor_persistence import create_conversation
 from app.storage_paths import resolve_storage_paths
@@ -60,6 +61,7 @@ class _PassingAdapter:
 
 class SandboxDiagnosticsAndResetTests(unittest.TestCase):
     def setUp(self) -> None:
+        reset_podman_runtime_state()
         self.temp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.temp_dir.name)
         self.paths = resolve_storage_paths({"STUDY_BUDDY_DATA_ROOT": str(self.root)})
@@ -75,6 +77,7 @@ class SandboxDiagnosticsAndResetTests(unittest.TestCase):
         self.Session = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
 
     def tearDown(self) -> None:
+        reset_podman_runtime_state()
         self.engine.dispose()
         self.temp_dir.cleanup()
 
